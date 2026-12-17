@@ -25,6 +25,9 @@ const AGENT_SUPPORT: Record<string, string> = {
 const HUMAN_ONLY: Record<string, string> = {
   'POST /api/me/profile': 'Name and profile choices belong to the person, not to something acting for them.',
   'POST /api/me/visibility': 'Whether the person is shown to other trackers is their own decision.',
+  'GET /api/events/:/share-ref': 'Share-link references are issued to a person in a signed-in browser.',
+  'GET /api/public/events/:': 'The signed-out event preview is for people opening public event links.',
+  'HEAD /api/public/events/:': 'The signed-out event preview is for people opening public event links.',
   'POST /api/me/avatar': 'Profile picture.',
   'DELETE /api/me/avatar': 'Profile picture.',
   'GET /api/avatars/:': 'Serves profile pictures to the dashboard.',
@@ -102,6 +105,7 @@ function workerRoutes(): Map<string, Set<string>> {
       for (const variant of variants) add(prefix + variant.replace('/.+', '/:rest'), []);
     }
   }
+  if (source.includes('const publicPreview = url.pathname.match(')) add('/api/public/events/:', ['GET', 'HEAD']);
   return found;
 }
 

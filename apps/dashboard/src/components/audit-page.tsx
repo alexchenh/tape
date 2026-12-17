@@ -70,7 +70,7 @@ export function AuditPage() {
       </div>
       <Select value={table || ALL} onValueChange={(next) => setTable(next === ALL ? '' : String(next))}>
         <SelectTrigger aria-label="Table" className="min-w-36"><SelectValue>{table || 'All tables'}</SelectValue></SelectTrigger>
-        <SelectContent className="w-auto min-w-(--anchor-width)"><SelectItem value={ALL}>All tables</SelectItem>{TABLES.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+        <SelectContent><SelectItem value={ALL}>All tables</SelectItem>{TABLES.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
       </Select>
     </div>
     {audit.isError ? <p role="alert" className="text-sm text-destructive">Couldn’t load the audit log. Try again.</p> : <>

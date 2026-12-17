@@ -59,7 +59,7 @@ export function CollectionSchedule({ eventId, collecting, running, canManage, on
                   {adjustable
                     ? <Select value={String(mine)} disabled={saving} onValueChange={(next) => void save({ cadence: Array.from({ length: schedule.tiers.length }, (_, tierIndex) => tierIndex === index ? (Number(next) === tier.defaultMinutes ? null : Number(next)) : schedule.mine?.[tierIndex] ?? null) })}>
                       <SelectTrigger size="sm" aria-label={'Collection frequency, tier ' + (index + 1)} className="min-w-44"><SelectValue>{everyLabel(mine)}</SelectValue></SelectTrigger>
-                      <SelectContent className="w-auto min-w-(--anchor-width)">{tier.options.map((minutes) => <SelectItem key={minutes} value={String(minutes)}>{everyLabel(minutes)}{minutes === tier.defaultMinutes ? ' (default)' : ''}</SelectItem>)}</SelectContent>
+                      <SelectContent>{tier.options.map((minutes) => <SelectItem key={minutes} value={String(minutes)}>{everyLabel(minutes)}{minutes === tier.defaultMinutes ? ' (default)' : ''}</SelectItem>)}</SelectContent>
                     </Select>
                     : everyLabel(tier.minutes)}
                   {tier.state === 'current' && <Badge variant="secondary">Now</Badge>}

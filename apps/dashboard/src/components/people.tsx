@@ -35,7 +35,7 @@ export function Trackers({ trackers, count }: { trackers: Person[]; count: numbe
   if (trackers.length === 0) return summary;
   return <Popover>
     <PopoverTrigger openOnHover className="rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={'Everyone tracking this event, ' + pluralize('person', count, true)} onClick={(event) => { event.stopPropagation(); }}>{summary}</PopoverTrigger>
-    <PopoverContent className="w-auto max-w-72 gap-1 p-3" align="start">
+    <PopoverContent className="w-auto max-w-72 gap-1 p-3">
       <p className="text-xs text-muted-foreground">Tracking this event</p>
       <ul className="flex flex-col gap-1.5 text-sm">
         {trackers.map((person, index) => <li key={index} className="flex items-center gap-2"><UserAvatar url={person.avatarUrl} name={person.name} email="" size="sm" />{label(person)}</li>)}
@@ -109,7 +109,14 @@ export function TrackedRowActions({ eventId, title, trackerCount, onStopped, onE
 
 /** Copies the link to this event's public preview. People without an account see a small preview there and are asked to sign up. */
 export async function copyShareLink(eventId: string) {
-  try { await navigator.clipboard.writeText(window.location.origin + shareHref(eventId)); return true; } catch { return false; }
+  try {
+    const response = await fetch('/api/events/' + encodeURIComponent(eventId) + '/share-ref', { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) return false;
+    const payload = await response.json() as { ref?: unknown };
+    const ref = typeof payload.ref === 'string' && /^[0-9a-f]{32}$/.test(payload.ref) ? payload.ref : null;
+    await navigator.clipboard.writeText(window.location.origin + shareHref(eventId, ref));
+    return true;
+  } catch { return false; }
 }
 
 export function ShareButton({ eventId }: { eventId: string }) {

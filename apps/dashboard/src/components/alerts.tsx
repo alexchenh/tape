@@ -119,7 +119,7 @@ function AlertForm({ ticketTypes, editing, disabled, saving, onSubmit, onCancel 
         <FieldLabel htmlFor="alert-ticket-type">Ticket type</FieldLabel>
         <Select value={ticketType} onValueChange={(next) => { setTicketType(String(next)); }}>
           <SelectTrigger id="alert-ticket-type" className="max-w-full min-w-44"><SelectValue>{ticketType === ANY ? 'Any ticket type' : ticketType}</SelectValue></SelectTrigger>
-          <SelectContent className="w-auto min-w-(--anchor-width)">
+          <SelectContent>
             <SelectItem value={ANY}>Any ticket type</SelectItem>
             {types.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
           </SelectContent>

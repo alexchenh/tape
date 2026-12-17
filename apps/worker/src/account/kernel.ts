@@ -15,5 +15,5 @@ export async function openAccountBrowser(_token: string, _profileName?: string, 
 export async function saveAccountProfile(_token: string, _sessionId: string, _profileName: string): Promise<void> { throw new Error(UNAVAILABLE); }
 export async function inspectAccountBrowser(_token: string, _sessionId: string): Promise<'signed_in' | 'signed_out' | 'unconfirmed'> { throw new Error(UNAVAILABLE); }
 export async function readAccountSummary(_token: string, _sessionId: string): Promise<AccountSummary | null> { throw new Error(UNAVAILABLE); }
-export async function closeAccountBrowser(_token: string, _sessionId: string): Promise<void> { throw new Error(UNAVAILABLE); }
+export async function closeAccountBrowser(_token: string, _sessionId: string): Promise<boolean> { throw new Error(UNAVAILABLE); }
 export async function accountLiveView(_token: string, _sessionId: string): Promise<string> { throw new Error(UNAVAILABLE); }

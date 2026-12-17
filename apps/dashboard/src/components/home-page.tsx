@@ -30,7 +30,7 @@ const ALL = '__all__';
 function Filter({ label, value, allLabel, options, onChange }: { label: string; value: string; allLabel: string; options: string[]; onChange: (value: string) => void }) {
   return <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : String(next))}>
     <SelectTrigger aria-label={label} className="min-w-36"><SelectValue>{value || allLabel}</SelectValue></SelectTrigger>
-    <SelectContent className="w-auto min-w-(--anchor-width)"><SelectItem value={ALL}>{allLabel}</SelectItem>{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+    <SelectContent><SelectItem value={ALL}>{allLabel}</SelectItem>{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
   </Select>;
 }
 
@@ -39,7 +39,7 @@ function MultiFilter({ label, noun, picked, allLabel, options, onChange }: { lab
   const values = picked ?? options;
   return <Select multiple value={values} onValueChange={(next) => { const chosen = next as string[]; onChange(chosen.length === 0 || chosen.length === options.length ? null : chosen); }}>
     <SelectTrigger aria-label={label} className="min-w-36"><SelectValue>{picked === null ? allLabel : picked.length === 1 ? picked[0] : picked.length + ' ' + noun}</SelectValue></SelectTrigger>
-    <SelectContent className="w-auto min-w-(--anchor-width)">{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+    <SelectContent>{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
   </Select>;
 }
 

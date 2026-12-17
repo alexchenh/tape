@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { eventHref } from '@/lib/router';
@@ -29,7 +30,7 @@ const feedQuery = {
 export function Notifications() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const { data } = useQuery(feedQuery);
+  const { data, isError } = useQuery(feedQuery);
   const markRead = useMutation({
     mutationFn: async (id: string | null) => {
       const response = await fetch('/api/notifications/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(id ? { id } : {}) });
@@ -48,7 +49,10 @@ export function Notifications() {
     </PopoverTrigger>
     <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] gap-0 p-0">
       <PopoverHeader className="flex-row items-center justify-between gap-2 border-b p-3">
-        <div className="flex flex-col gap-0.5"><PopoverTitle>Notifications</PopoverTitle><PopoverDescription>{unread > 0 ? `${unread} unread` : 'You’re all caught up.'}</PopoverDescription></div>
+        <div className="flex flex-col gap-0.5">
+          <PopoverTitle>Notifications</PopoverTitle>
+          {unread > 0 && <PopoverDescription>{unread} unread</PopoverDescription>}
+        </div>
         {unread > 0 && <Button size="sm" variant="ghost" disabled={markRead.isPending} onClick={() => markRead.mutate(null)}>Mark all read</Button>}
       </PopoverHeader>
       {data && data.notifications.length > 0
@@ -62,7 +66,13 @@ export function Notifications() {
             </ItemContent>
           </Item>)}
         </ItemGroup>
-        : <p className="p-6 text-center text-sm text-muted-foreground">{data ? 'Nothing yet. When a price alert you set is reached, it shows up here.' : 'Loading…'}</p>}
+        : data
+          ? <Empty className="flex-none border-0 p-6">
+            <EmptyHeader>
+              <EmptyDescription>No notifications yet. You’ll see one here when a price alert you set is reached.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+          : <p className="p-6 text-center text-sm text-muted-foreground">{isError ? 'Couldn’t load notifications.' : 'Loading…'}</p>}
     </PopoverContent>
   </Popover>;
 }

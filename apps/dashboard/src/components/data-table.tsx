@@ -52,7 +52,7 @@ export function DataTable<T extends RowData>({ columns, data, filterColumn, plac
         const label = filter.options.find((option) => option.value === current)?.label;
         return <Select key={filter.column} value={current || ALL} onValueChange={(next) => table.getColumn(filter.column)?.setFilterValue(next === ALL ? undefined : String(next))}>
           <SelectTrigger aria-label={filter.label} className="min-w-36"><SelectValue>{filter.label}: {label ?? 'all'}</SelectValue></SelectTrigger>
-          <SelectContent className="w-auto min-w-(--anchor-width)"><SelectItem value={ALL}>{filter.label}: all</SelectItem>{filter.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+          <SelectContent><SelectItem value={ALL}>{filter.label}: all</SelectItem>{filter.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>;
       })}
     </div>

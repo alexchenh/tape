@@ -18,6 +18,10 @@ async function transition(env: Env, from: Phase, to: Phase, operationId: string,
   return changed(result);
 }
 
+function isExpiredBrowser(error: unknown): boolean {
+  return error instanceof Error && 'status' in error && (error.status === 404 || error.status === 410);
+}
+
 /** The stored summary of the connected account, or null when none was read. */
 function summaryOf(row: State): AccountSummary | null {
   try { return row.accountSummary ? JSON.parse(row.accountSummary) as AccountSummary : null; } catch { return null; }
@@ -50,7 +54,13 @@ export async function accountConnection(env: Env, action: 'status' | 'start' | '
   if (!current.sessionId || !['login', 'verify'].includes(current.phase)) return { status: 409, body: { error: 'no_active_browser' } };
   if (action === 'resume') {
     try { return { status: 200, body: { phase: current.phase, liveViewUrl: await accountLiveView(token, current.sessionId) } }; }
-    catch { return { status: 502, body: { error: 'browser_unavailable' } }; }
+    catch (error) {
+      if (isExpiredBrowser(error)) {
+        await transition(env, current.phase, 'idle', operation, null, current.operationId || undefined);
+        return { status: 409, body: { error: 'browser_expired' } };
+      }
+      return { status: 502, body: { error: 'browser_unavailable' } };
+    }
   }
   if (action === 'finish') {
     if (current.phase !== 'login' || !await transition(env, 'login', 'saving', operation, current.sessionId, current.operationId || undefined)) return { status: 409, body: { error: 'connection_in_progress' } };
@@ -60,10 +70,17 @@ export async function accountConnection(env: Env, action: 'status' | 'start' | '
         return { status: 409, body: { error: 'still_signed_out' } };
       }
       // Which account this is, so a sign-in to the wrong or an empty one is visible. Not being able to read it never stops a connect.
-      const summary = await readAccountSummary(token, current.sessionId).catch(() => null);
+      const summary = await readAccountSummary(token, current.sessionId).catch((error: unknown) => {
+        if (isExpiredBrowser(error)) throw error;
+        return null;
+      });
       await saveAccountProfile(token, current.sessionId, PROFILE);
       await env.DB.prepare("UPDATE account_connection SET session_check_enabled = 1, session_health = 'unchecked', session_checked_at = NULL, session_check_owner = NULL, session_check_expires_at = NULL, account_summary = ? WHERE id = 1 AND phase = 'saving' AND operation_id = ?").bind(summary ? JSON.stringify(summary) : null, operation).run();
-    } catch {
+    } catch (error) {
+      if (isExpiredBrowser(error)) {
+        await transition(env, 'saving', 'idle', operation, null, operation);
+        return { status: 409, body: { error: 'browser_expired' } };
+      }
       await transition(env, 'saving', 'login', operation, current.sessionId, operation);
       return { status: 502, body: { error: 'profile_save_failed' } };
     }
@@ -82,8 +99,9 @@ export async function accountConnection(env: Env, action: 'status' | 'start' | '
   }
   if (!await transition(env, current.phase, 'closing', operation, current.sessionId, current.operationId || undefined)) return { status: 409, body: { error: 'connection_in_progress' } };
   try {
-    await closeAccountBrowser(token, current.sessionId);
+    const expired = await closeAccountBrowser(token, current.sessionId);
     await transition(env, 'closing', 'idle', operation, null, operation);
+    if (expired) return { status: 409, body: { error: 'browser_expired' } };
     return { status: 200, body: { phase: 'idle' } };
   } catch {
     await transition(env, 'closing', current.phase, operation, current.sessionId, operation);

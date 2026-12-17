@@ -19,6 +19,7 @@ import { authenticateToken, bearerSecret, createToken, listTokens, revokeToken, 
 import { describeError } from '../../../packages/contracts/src/agent.ts';
 import { cadenceMinutes, type EventConfig, type Side } from '../../../packages/contracts/src/index.ts';
 import { previewApi, sharePage } from './public-events.ts';
+import { createShareRef } from './share-ref.ts';
 import { avatarPath, detectImageType, MAX_AVATAR_BYTES, removeAvatar, saveAvatar, serveAvatar } from './avatars.ts';
 import { nameState, parseProfile, saveProfile, setVisibility } from './profile.ts';
 import { publicOrigin } from './email-layout.ts';
@@ -566,10 +567,17 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   if (url.pathname === '/api/me/collection' && request.method === 'POST') return updateMyCollection(request, env, viewer);
   if (url.pathname === '/api/collector-state' && request.method === 'POST') return admin ? updateCollectorState(request, env) : adminOnly();
   // Everything below is scoped to one event. A member who does not track it gets the same 404 as an unknown id.
-  const eventMatch = url.pathname.match(/^\/api\/events\/([^/]+)\/(refresh|schedule|history|tracking|alerts(?:\/[^/]+)?|order-book\/.+)$/);
+  const eventMatch = url.pathname.match(/^\/api\/events\/([^/]+)\/(refresh|schedule|history|tracking|share-ref|alerts(?:\/[^/]+)?|order-book\/.+)$/);
   if (eventMatch) {
     const eventId = decodeURIComponent(eventMatch[1]);
     const action = eventMatch[2];
+    if (action === 'share-ref') {
+      if (request.method !== 'GET') return notFound();
+      const ref = !viewer.impersonatedBy && env.AUTH_SECRET && await tracksEvent(env.DB, viewer, eventId)
+        ? await createShareRef(env.AUTH_SECRET, viewer.id, eventId)
+        : null;
+      return json({ ref }, { headers: { 'cache-control': 'no-store' } });
+    }
     if (action === 'tracking') {
       if (request.method === 'DELETE') return stopTrackingApi(eventId, env, viewer);
       return request.method === 'POST' ? joinEventApi(eventId, env, viewer) : notFound();
@@ -619,7 +627,7 @@ export default {
     const share = url.pathname.match(/^\/e\/([^/]+)\/?$/);
     if (share && (request.method === 'GET' || request.method === 'HEAD')) {
       // Someone already signed in goes straight to the event. Everyone else gets the preview.
-      if (await resolveViewer(request, env)) return Response.redirect(new URL('/events/' + share[1], url), 302);
+      if (await resolveViewer(request, env)) return new Response(null, { status: 302, headers: { location: new URL('/events/' + share[1], url).toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
       return sharePage(request, env, decodeURIComponent(share[1]));
     }
     if (url.pathname.startsWith('/api/')) {

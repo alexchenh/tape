@@ -64,7 +64,7 @@ export function OrderBook({ rows, loading }: { rows: QuoteRow[]; loading: boolea
   return <div className="flex flex-col gap-4">
     {ticketTypes.length > 1 && <Select value={current} onValueChange={(next) => { setType(String(next)); }}>
       <SelectTrigger aria-label="Ticket type" className="min-w-48 self-start"><SelectValue>{current === ALL ? 'All ticket types' : current}</SelectValue></SelectTrigger>
-      <SelectContent className="w-auto min-w-(--anchor-width)">
+      <SelectContent>
         <SelectItem value={ALL}>All ticket types</SelectItem>
         {ticketTypes.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
       </SelectContent>

@@ -2,6 +2,7 @@ import { headlineTicketType } from './headline.ts';
 import { consume } from './limits.ts';
 import type { Env } from './platform.ts';
 import { errorResponse, json } from './http.ts';
+import { resolveSharedBy } from './share-ref.ts';
 import pluralize from 'pluralize';
 
 /**
@@ -11,6 +12,7 @@ import pluralize from 'pluralize';
 export type EventPreview = {
   id: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string;
   trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean;
+  sharedBy?: { firstName: string };
 };
 
 const PER_IP = { limit: 60, windowSeconds: 60 };
@@ -18,7 +20,7 @@ const PER_IP = { limit: 60, windowSeconds: 60 };
 /** `PUBLIC_PREVIEWS=off` turns the public pages off without a deploy of code. */
 export const previewsOn = (env: Env) => env.PUBLIC_PREVIEWS !== 'off';
 
-export async function loadPreview(env: Env, eventId: string, now = new Date()): Promise<EventPreview | null> {
+export async function loadPreview(env: Env, eventId: string, now = new Date(), ref?: string): Promise<EventPreview | null> {
   const event = await env.DB.prepare(
     `SELECT e.id, e.title, e.venue, e.city, e.starts_at AS startsAt, e.time_zone AS timeZone, e.collection_cutoff_at AS cutoff,
        (SELECT COUNT(*) FROM user_events ue LEFT JOIN users u ON u.id = ue.user_id WHERE ue.event_id = e.id AND (u.id IS NULL OR u.archived_at IS NULL)) AS trackerCount,
@@ -33,10 +35,12 @@ export async function loadPreview(env: Env, eventId: string, now = new Date()): 
        (SELECT MAX(price_cents) FROM quote_rows WHERE observation_id = s.observation_id AND ticket_type = ${headlineTicketType('s.observation_id')} AND side = 'bid' AND status = 'available' AND price_cents IS NOT NULL) AS bid
      FROM snapshots s WHERE s.observation_id = ?`
   ).bind(event.observationId).first<{ asOf: string; ask: number | null; bid: number | null }>() : null;
+  const sharedBy = ref === undefined ? null : await resolveSharedBy(env.DB, env.AUTH_SECRET, event.id, ref);
   return {
     id: event.id, title: event.title, venue: event.venue, city: event.city, startsAt: event.startsAt, timeZone: event.timeZone,
     trackerCount: event.trackerCount, bestAskCents: prices?.ask ?? null, bestBidCents: prices?.bid ?? null, asOf: prices?.ask == null && prices?.bid == null ? null : prices.asOf,
-    ended: Date.parse(event.cutoff) <= now.getTime(), signupsOpen: env.SIGNUPS === 'open'
+    ended: Date.parse(event.cutoff) <= now.getTime(), signupsOpen: env.SIGNUPS === 'open',
+    ...(sharedBy ? { sharedBy } : {})
   };
 }
 
@@ -46,9 +50,12 @@ const ip = (request: Request) => request.headers.get('cf-connecting-ip') ?? 'unk
 export async function previewApi(request: Request, env: Env, eventId: string): Promise<Response> {
   if (!previewsOn(env)) return errorResponse(404, 'not_found');
   if (!await consume(env.DB, 'public:ip:' + ip(request), PER_IP)) return errorResponse(429, 'rate_limited');
-  const preview = await loadPreview(env, eventId);
+  const url = new URL(request.url);
+  const hasRef = url.searchParams.has('ref');
+  const ref = hasRef ? url.searchParams.get('ref') ?? '' : undefined;
+  const preview = await loadPreview(env, eventId, new Date(), ref);
   if (!preview) return errorResponse(404, 'not_found');
-  return json(preview, { headers: { 'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex' } });
+  return json(preview, { headers: { 'cache-control': hasRef ? 'no-store' : 'public, max-age=300', 'x-robots-tag': 'noindex' } });
 }
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
@@ -80,5 +87,5 @@ export async function sharePage(request: Request, env: Env, eventId: string): Pr
   if (!shell.ok) return errorResponse(404, 'not_found');
   const preview = await loadPreview(env, eventId);
   const html = withUnfurlTags(await shell.text(), preview, new URL(request.url).origin + '/e/' + encodeURIComponent(eventId));
-  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } });
+  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
 }

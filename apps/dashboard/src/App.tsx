@@ -236,7 +236,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
     {deleteError && <ErrorNotice message={deleteError} />}
     {observationId && <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm"><span>Viewing snapshot from {time(snapshot?.observedAt)}{snapshot?.status === 'partial' && ' (partial)'}{snapshot?.source === 'agent' && ' (submitted by your agent, only you can see it)'}</span><Button size="sm" variant="outline" render={<a href={eventHref(eventId, undefined, ticketType)} />}>Back to latest</Button></div>}
     {loading && !ticketType && <Skeleton className="h-8 w-72 max-w-full" aria-hidden />}
-    {ticketType && <div className="flex flex-wrap items-center gap-3"><label htmlFor="ticket-type" className="text-sm font-medium">Ticket type</label><Select value={ticketType} onValueChange={(next) => { navigate(eventHref(eventId, observationId, String(next))); }}><SelectTrigger id="ticket-type" className="max-w-full"><SelectValue /></SelectTrigger><SelectContent className="w-auto min-w-(--anchor-width)">{(priceTypes.includes(ticketType) ? priceTypes : [ticketType, ...priceTypes]).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent></Select></div>}
+    {ticketType && <div className="flex flex-wrap items-center gap-3"><label htmlFor="ticket-type" className="text-sm font-medium">Ticket type</label><Select value={ticketType} onValueChange={(next) => { navigate(eventHref(eventId, observationId, String(next))); }}><SelectTrigger id="ticket-type" className="max-w-full"><SelectValue /></SelectTrigger><SelectContent>{(priceTypes.includes(ticketType) ? priceTypes : [ticketType, ...priceTypes]).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent></Select></div>}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Metric label="Best visible ask" value={money(selectedPrice?.bestAskCents)} />
       <Metric label="Best visible bid" value={money(selectedPrice?.bestBidCents)} />
@@ -260,23 +260,74 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
   </div>;
 }
 
-function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, switching, setCollectorPaused, setMyPaused, refresh, setError }: { isAdmin: boolean; account: AccountStatus | null; viewer: ViewerSession; collector: CollectorStatus | null; switching: boolean; setCollectorPaused: (paused: boolean) => Promise<void>; setMyPaused: (paused: boolean) => Promise<void>; refresh: () => Promise<void>; setError: (message: string | null) => void; theme: Theme; onTheme: (theme: Theme) => void }) {
+function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, switching, setCollectorPaused, setMyPaused, refresh }: { isAdmin: boolean; account: AccountStatus | null; viewer: ViewerSession; collector: CollectorStatus | null; switching: boolean; setCollectorPaused: (paused: boolean) => Promise<void>; setMyPaused: (paused: boolean) => Promise<void>; refresh: () => Promise<void>; theme: Theme; onTheme: (theme: Theme) => void }) {
   const [busy, setBusy] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [url, setUrl] = useState('');
   const phase = account?.phase ?? 'idle';
 
-  async function act(action: 'start' | 'finish' | 'close' | 'resume' | 'check') {
-    setBusy(true); setError(null);
+  function connectionActionMessage(action: 'start' | 'finish' | 'close' | 'resume' | 'check', code: string | undefined) {
+    if (code === 'browser_expired') {
+      if (phase === 'verify') return 'The private browser timed out; your login is saved, so select Check session to confirm it.';
+      if (phase === 'login') return 'The private browser timed out before you signed in; connect the account again.';
+      return 'The private browser timed out; connect the account again.';
+    }
+    if (code === 'browser_unavailable') return "Couldn't open the private browser; try again.";
+    if (code === 'provider_not_configured') return "Private browser access isn't configured; try again later.";
+    if (code === 'connection_in_progress') return 'A CrowdVolt connection is already in progress; try again shortly.';
+    if (code === 'no_active_browser') return 'The private browser is no longer available; connect the account again.';
+    if (action === 'check' && code === 'busy') return 'A session check is already running; try again shortly.';
+    if (action === 'check' && code === 'disabled') return "Couldn't check the CrowdVolt session; try again later.";
+    if (action === 'finish' && code === 'still_signed_out') return 'Sign in to CrowdVolt, then select “I’m signed in”.';
+    if (action === 'finish' && code === 'profile_save_failed') return "Couldn't save your CrowdVolt login; try again.";
+    if (action === 'finish' && code === 'verification_browser_failed') return "Couldn't open the private browser to verify your login; try again.";
+    if (action === 'close' && code === 'browser_close_failed') return "Couldn't close the private browser; try again.";
+    if (action === 'start' && code === 'connection_start_failed') return "Couldn't start the private browser; try again.";
+    if (action === 'check') return "Couldn't check the CrowdVolt session; try again.";
+    if (action === 'finish') return "Couldn't finish connecting your CrowdVolt account; try again.";
+    if (action === 'close') return "Couldn't close the private browser; try again.";
+    if (action === 'start') return "Couldn't start the private browser; try again.";
+    return "Couldn't open the private browser; try again.";
+  }
+
+  async function act(action: 'start' | 'finish' | 'close' | 'resume' | 'check', browserTab?: Window | null) {
+    setBusy(true); setConnectionError(null);
+    let errorCode: string | undefined;
+    let requestSucceeded = false;
     try {
       const response = await fetch('/api/account/connection/' + action, { method: 'POST' });
       const result = await response.json() as { phase?: string; liveViewUrl?: string; error?: string };
-      if (!response.ok) throw new Error(result.error === 'still_signed_out' ? 'Sign in to CrowdVolt first.' : 'Couldn’t connect the account. Try again.');
+      if (!response.ok) {
+        errorCode = result.error;
+        if (errorCode === 'browser_expired') await refresh().catch(() => {});
+        throw new Error('account connection action failed');
+      }
+      if (action === 'resume' && !result.liveViewUrl) {
+        errorCode = 'browser_unavailable';
+        throw new Error('account browser URL missing');
+      }
       setUrl(result.liveViewUrl || '');
+      if (browserTab && result.liveViewUrl) browserTab.location.href = result.liveViewUrl;
+      requestSucceeded = true;
       await refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Account connection failed'); }
+    } catch {
+      if (browserTab && !requestSucceeded) browserTab.close();
+      setConnectionError(requestSucceeded ? "Couldn't refresh the connection status; try again." : connectionActionMessage(action, errorCode));
+    }
     finally { setBusy(false); }
+  }
+
+  function openPrivateBrowser() {
+    setConnectionError(null);
+    const browserTab = window.open('about:blank', '_blank');
+    if (!browserTab) {
+      setConnectionError('Allow pop-ups to open the private browser; try again.');
+      return;
+    }
+    browserTab.opener = null;
+    void act('resume', browserTab);
   }
 
   async function signOut() {
@@ -358,6 +409,7 @@ function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, swit
         <CardAction><Badge variant="outline" className={connection.className}>{connection.label}</Badge></CardAction>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
+        {connectionError && <ErrorNotice message={connectionError} />}
         {health === 'signed_out' && <ErrorNotice message="Your CrowdVolt session expired. Reconnect to use your account." />}
         {health === 'signed_out' && account?.sessionAlertStatus === 'sent' && <p className="text-muted-foreground">We emailed you an alert.</p>}
         {health === 'signed_out' && ['failed', 'unconfigured'].includes(account?.sessionAlertStatus ?? '') && <p className="text-amber-600 dark:text-amber-400">The alert email didn’t send. We’ll retry.</p>}
@@ -375,7 +427,7 @@ function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, swit
         {(phase === 'login' || phase === 'verify') && <Item variant="outline" className="flex-col items-stretch">
           <ItemContent><ItemDescription>{phase === 'login' ? 'Log in to CrowdVolt in the private browser with the same sign-in method you normally use, or CrowdVolt may create a second account. Then come back and select “I’m signed in”.' : 'Check that this is your account, then close the private browser.'}</ItemDescription></ItemContent>
           <div className="flex flex-wrap gap-2">
-            {url ? <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>Open private browser <ExternalLink /></Button> : <Button variant="outline" disabled={busy} onClick={() => void act('resume')}>Open private browser</Button>}
+            {url ? <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>Open private browser <ExternalLink /></Button> : <Button variant="outline" disabled={busy} onClick={openPrivateBrowser}>Open private browser</Button>}
             {phase === 'login' && <Button disabled={busy} onClick={() => void act('finish')}>I’m signed in</Button>}
             <Button variant="ghost" disabled={busy} onClick={() => void act('close')}>{phase === 'login' ? 'Cancel' : 'Close browser'}</Button>
           </div>
@@ -513,11 +565,14 @@ function Dashboard() {
         </SidebarGroup>}
       </SidebarContent>
       <SidebarFooter>
-        <SidebarMenu><SidebarMenuItem><SidebarMenuButton size="lg" tooltip="Account" isActive={activePage === 'account'} render={<a href="/account" aria-label="Account settings" aria-current={activePage === 'account' ? 'page' : undefined} />}>
-          {viewer.state === 'ready' && viewer.profile ? <UserAvatar url={viewer.profile.avatarUrl} name={[viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ')} email={viewer.email} /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent group-data-[collapsible=icon]:bg-transparent"><UserRound className="size-4" /></span>}
-          <span className="grid min-w-0 flex-1 text-left leading-tight"><span className="truncate text-sm font-medium">Account</span><span className="truncate text-xs text-muted-foreground">{viewer.state === 'ready' ? viewer.email : 'Settings'}</span></span>
-          {collectionPaused && <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="Collection paused" />}
-        </SidebarMenuButton></SidebarMenuItem></SidebarMenu>
+        <SidebarMenu>
+          <SidebarMenuItem><SidebarMenuButton tooltip="Give feedback" aria-label="Give feedback" onClick={openFeedback}><MessageSquareText /><span>Give feedback</span></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem><SidebarMenuButton size="lg" tooltip="Account" isActive={activePage === 'account'} render={<a href="/account" aria-label="Account settings" aria-current={activePage === 'account' ? 'page' : undefined} />}>
+            {viewer.state === 'ready' && viewer.profile ? <UserAvatar url={viewer.profile.avatarUrl} name={[viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ')} email={viewer.email} /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent group-data-[collapsible=icon]:bg-transparent"><UserRound className="size-4" /></span>}
+            <span className="grid min-w-0 flex-1 text-left leading-tight"><span className="truncate text-sm font-medium">Account</span><span className="truncate text-xs text-muted-foreground">{viewer.state === 'ready' ? viewer.email : 'Settings'}</span></span>
+            {collectionPaused && <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="Collection paused" />}
+          </SidebarMenuButton></SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
     <SidebarInset className="min-w-0">
@@ -528,10 +583,7 @@ function Dashboard() {
           {eventName ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/events" />}>Events</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" />{route.page === 'event' && route.observationId ? <><BreadcrumbItem><BreadcrumbLink render={<a href={eventHref(route.eventId, undefined, route.ticketType)} />}>{eventName}</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Snapshot</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem><BreadcrumbPage>{eventName}</BreadcrumbPage></BreadcrumbItem>}</>
             : <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>}
         </BreadcrumbList></Breadcrumb>
-        <div className="ml-auto flex items-center gap-1">
-          <Notifications />
-          <Button size="icon-sm" variant="ghost" aria-label="Give feedback" title="Give feedback" onClick={openFeedback}><MessageSquareText /></Button>
-        </div>
+        <div className="ml-auto flex items-center gap-1"><Notifications /></div>
       </header>
       <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 space-y-6 px-4 py-6 md:px-8 md:py-8">
         {error && route.page !== 'account' && <ErrorNotice message={error} />}
@@ -552,7 +604,7 @@ function Dashboard() {
         {route.page === 'users' && (isAdmin ? <AdminUsersPage /> : <EventNotFound />)}
         {route.page === 'events' && <><h1 className="text-2xl font-semibold tracking-tight">Events</h1><EventsPage events={events} loading={eventsLoading} adding={!!route.adding} onTracked={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} /></>}
         {route.page === 'event' && (!eventsLoading && !events.some((item) => item.id === route.eventId) ? <EventNotFound /> : <EventPage eventId={route.eventId} observationId={route.observationId} selectedType={route.ticketType} join={route.join} event={events.find((item) => item.id === route.eventId)} collecting={collectorOk} isAdmin={isAdmin} onRefreshed={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} />)}
-        {route.page === 'account' && <>{error && <ErrorNotice message={error} />}<AccountPage theme={theme} onTheme={chooseTheme} isAdmin={isAdmin} account={account} viewer={viewer} collector={status} switching={switching} setCollectorPaused={setCollectorPaused} setMyPaused={setMyPaused} refresh={refreshAccount} setError={setError} /></>}
+        {route.page === 'account' && <>{error && <ErrorNotice message={error} />}<AccountPage theme={theme} onTheme={chooseTheme} isAdmin={isAdmin} account={account} viewer={viewer} collector={status} switching={switching} setCollectorPaused={setCollectorPaused} setMyPaused={setMyPaused} refresh={refreshAccount} /></>}
       </main>
     </SidebarInset>
     <Toaster theme={theme} />
@@ -562,6 +614,6 @@ function Dashboard() {
 export default function App() {
   const route = useRoute();
   if (route.page === 'authorize') return <ConsentPage />;
-  if (route.page === 'shared') return <SharedEventPage eventId={route.eventId} />;
+  if (route.page === 'shared') return <SharedEventPage eventId={route.eventId} shareRef={route.shareRef} />;
   return <Dashboard />;
 }

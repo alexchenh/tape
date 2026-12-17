@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { displayName } from '../src/tenancy.ts';
+import { createShareRef } from '../src/share-ref.ts';
 import { createAuthHarness, MIGRATIONS } from './support.ts';
 
 type Person = { name: string; avatarUrl: string | null; you: boolean };
@@ -204,6 +205,121 @@ test('anyone can open a small preview of an event with no account, and it holds 
   s.sqlite.close();
 });
 
+test('a share reference is issued only to the signed-in viewer for an event they currently track', async () => {
+  const s = await sharing();
+  const untracked = await s.api(s.cookie, '/api/events/one/share-ref?user_id=p1');
+  assert.equal(untracked.status, 200);
+  assert.deepEqual(await untracked.json(), { ref: null }, 'a query cannot choose another user');
+  s.name('alice@example.test', 'Alex', 'Chen');
+  s.watch(s.id('alice@example.test'), 'one');
+  const response = await s.api(s.cookie, '/api/events/one/share-ref');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+  const body = await response.json() as { ref: string | null };
+  assert.ok(body.ref);
+  assert.match(body.ref, /^[0-9a-f]{32}$/, 'the reference carries 128 bits as URL-safe hex');
+  assert.ok(!body.ref.includes('alice@example.test') && !body.ref.includes(s.id('alice@example.test')) && !body.ref.includes('Alex'));
+  const publicResponse = await s.anon('/api/public/events/one?ref=' + body.ref);
+  assert.equal(publicResponse.status, 200);
+  assert.match(publicResponse.headers.get('cache-control') ?? '', /no-store/);
+  const preview = await publicResponse.json() as Record<string, unknown>;
+  assert.equal(preview.trackerCount, 2);
+  assert.deepEqual(preview.sharedBy, { firstName: 'Alex' });
+  assert.ok(!JSON.stringify(preview).includes('alice@example.test') && !JSON.stringify(preview).includes(s.id('alice@example.test')) && !JSON.stringify(preview).includes('Alex Chen'));
+  s.sqlite.close();
+});
+
+test('the share reference is bound to its tracker and event, and the solo tracker is named without an others count', async () => {
+  const s = await sharing();
+  const aliceId = s.id('alice@example.test');
+  s.name('alice@example.test', 'Alex', 'Chen');
+  s.watch(aliceId, 'one');
+  s.event('two'); s.watch(aliceId, 'two');
+  const issued = await s.api(s.cookie, '/api/events/one/share-ref');
+  const token = (await issued.json() as { ref: string }).ref;
+  const secret = s.env.AUTH_SECRET!;
+  const changedUser = await createShareRef(secret, 'fake-untracked-user', 'one');
+  const changedEvent = await createShareRef(secret, aliceId, 'two');
+  assert.notEqual(changedUser, token);
+  assert.notEqual(changedEvent, token);
+
+  const responseFor = async (path: string) => {
+    const response = await s.anon(path);
+    return { status: response.status, body: await response.text() };
+  };
+  const valid = await responseFor('/api/public/events/one?ref=' + token);
+  const validBody = JSON.parse(valid.body) as Record<string, unknown>;
+  assert.equal(valid.status, 200);
+  assert.deepEqual(validBody.sharedBy, { firstName: 'Alex' });
+  assert.equal(validBody.trackerCount, 2);
+
+  const baseTwo = await responseFor('/api/public/events/two');
+  for (const invalid of [token, 'bad', '0'.repeat(32), '']) {
+    const result = await responseFor('/api/public/events/two?ref=' + invalid);
+    assert.deepEqual(result, baseTwo, 'an invalid, malformed, or empty token has the no-token response');
+  }
+  const baseOne = await responseFor('/api/public/events/one');
+  for (const invalid of [changedUser, changedEvent]) {
+    const result = await responseFor('/api/public/events/one?ref=' + invalid);
+    assert.deepEqual(result, baseOne, 'changing the user or event cannot forge a reference');
+  }
+
+  s.event('solo'); s.watch(aliceId, 'solo');
+  const soloToken = (await (await s.api(s.cookie, '/api/events/solo/share-ref')).json() as { ref: string }).ref;
+  const solo = await responseFor('/api/public/events/solo?ref=' + soloToken);
+  const soloBody = JSON.parse(solo.body) as Record<string, unknown>;
+  assert.deepEqual(soloBody.sharedBy, { firstName: 'Alex' });
+  assert.equal(soloBody.trackerCount, 1);
+  s.sqlite.close();
+});
+
+test('stopped, archived, hidden, and unnamed trackers resolve exactly like a preview without a reference', async () => {
+  const s = await sharing();
+  const aliceId = s.id('alice@example.test');
+  s.name('alice@example.test', 'Alex', 'Chen');
+  s.watch(aliceId, 'one');
+  const token = (await (await s.api(s.cookie, '/api/events/one/share-ref')).json() as { ref: string }).ref;
+  const responseFor = async (path: string) => {
+    const response = await s.anon(path);
+    return { status: response.status, body: await response.text() };
+  };
+  const assertSameAsNoRef = async () => {
+    const base = await responseFor('/api/public/events/one');
+    const withRef = await responseFor('/api/public/events/one?ref=' + token);
+    assert.deepEqual(withRef, base);
+  };
+
+  s.sqlite.prepare('DELETE FROM user_events WHERE user_id = ? AND event_id = ?').run(aliceId, 'one');
+  await assertSameAsNoRef();
+  s.watch(aliceId, 'one');
+  s.sqlite.prepare("UPDATE users SET archived_at = '2026-12-17T00:00:00Z' WHERE id = ?").run(aliceId);
+  await assertSameAsNoRef();
+  s.sqlite.prepare('UPDATE users SET archived_at = NULL WHERE id = ?').run(aliceId);
+  s.sqlite.prepare('UPDATE users SET public_profile = 0 WHERE id = ?').run(aliceId);
+  await assertSameAsNoRef();
+  s.sqlite.prepare('UPDATE users SET public_profile = 1, first_name = NULL, last_name = NULL, name = NULL WHERE id = ?').run(aliceId);
+  await assertSameAsNoRef();
+  s.sqlite.close();
+});
+
+test('share names are first words, capped, never derived from email, and stay out of link-preview tags', async () => {
+  const s = await sharing();
+  const aliceId = s.id('alice@example.test');
+  s.watch(aliceId, 'one');
+  const longName = '<img>' + 'A'.repeat(60) + ' Second';
+  s.sqlite.prepare('UPDATE users SET first_name = ?, name = ?, public_profile = 1 WHERE id = ?').run(longName, longName, aliceId);
+  const token = (await (await s.api(s.cookie, '/api/events/one/share-ref')).json() as { ref: string }).ref;
+  const response = await s.anon('/api/public/events/one?ref=' + token);
+  const preview = await response.json() as { sharedBy?: { firstName: string } };
+  assert.equal(preview.sharedBy?.firstName, longName.slice(0, 40));
+  const page = await s.anon('/e/one?ref=' + token);
+  const html = await page.text();
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.doesNotMatch(html, /<img>/);
+  assert.doesNotMatch(html, /Second/);
+  s.sqlite.close();
+});
+
 test('the preview is rate limited per address and can be turned off', async () => {
   const s = await sharing();
   for (let i = 0; i < 60; i++) assert.equal((await s.anon('/api/public/events/one')).status, 200);
@@ -218,6 +334,7 @@ test('the share link shows the app with unfurl tags for a visitor, and sends a s
   const s = await sharing();
   const page = await s.anon('/e/one');
   assert.equal(page.status, 200);
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
   const html = await page.text();
   assert.match(html, /<meta property="og:title" content="Event one on Tape">/);
   assert.match(html, /1 person tracking its ticket prices/);
@@ -231,6 +348,7 @@ test('the share link shows the app with unfurl tags for a visitor, and sends a s
   assert.match(generic, /og:title" content="Tape"/, 'an unknown id gets the generic page');
   const redirect = await s.api(s.cookie, '/e/one', { redirect: 'manual' });
   assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(new URL(redirect.headers.get('location')!).pathname, '/events/one');
   s.sqlite.close();
 });

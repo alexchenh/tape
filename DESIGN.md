@@ -58,6 +58,7 @@ Theme: System, Light or Dark, chosen under Appearance on the Account page. Syste
 - Every field (input, textarea, input group, select trigger) is 32px tall (28px for `size="sm"`) with the same corner radius and border, so a row of mixed fields lines up. Use the shadcn parts and pass props; do not restyle a field's box.
 - Text you type is 16px on a phone and 14px from the `md` breakpoint up (`text-base md:text-sm`), and so is an input group's addon beside it. A text input under 16px makes iOS Safari zoom the page when it takes focus. A select trigger is a button, so it stays 14px (`text-sm`) everywhere, matching the buttons and toggles around it. Do not raise it to match a text input.
 - Every field has an accessible name: a `FieldLabel` tied with `htmlFor`, or an `aria-label` where a label would repeat the heading (filters, search).
+- Menus and selects open below their trigger with a 4px gap, flip above only when space is short, and never cover the trigger; these defaults live in `apps/dashboard/src/components/ui/select.tsx`, `dropdown-menu.tsx` and `popover.tsx`.
 - Every text input says what it is with `autocomplete`: a real token (`email`, `given-name`, `family-name`) where one fits, and `off` for a search box, a filter, a link or an id, so the browser does not offer addresses or logins there. Set `inputMode` where a keypad helps (`decimal` for a price).
 - An invalid field has `aria-invalid` and `aria-describedby` pointing at the message (`FieldError` does this), shown beside the field, not in a toast.
 - `pnpm audit:forms` checks all of this against the running app. Fields are 32px, under the 44px touch target many platforms recommend and above WCAG 2.2's 24px minimum; raising them means raising buttons too, so it is a deliberate change, not a field tweak.
@@ -101,9 +102,9 @@ Theme: System, Light or Dark, chosen under Appearance on the Account page. Syste
 
 ## Notifications
 
-- The bell sits in the page header, left of Give feedback. It is a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
+- Give feedback lives in the sidebar footer above Account, with a tooltip when the sidebar is collapsed. The page header holds only the notifications bell, a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
 - Clicking a notification opens its event and marks it read. The link in an alert email does the same through `/api/notifications/:id/open`. Emails carry no tracking image, so opening an email alone does not mark anything read.
-- The empty state says what fills the feed: "Nothing yet. When a price alert you set is reached, it shows up here."
+- The header description shows the unread count only when notifications are unread. The empty state has no header description and says what fills the feed: "No notifications yet. You’ll see one here when a price alert you set is reached."
 
 ## Emails
 

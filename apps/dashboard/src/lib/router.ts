@@ -1,4 +1,4 @@
-export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string };
+export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
 
 /** Parses a path like /events/:id/:snapshot?ticketType=… into a route. Unknown paths show the home page. */
 export function parseLocation(pathname: string, search = ''): Route {
@@ -9,7 +9,10 @@ export function parseLocation(pathname: string, search = ''): Route {
   // Where an MCP client sends the browser to approve a connection (OAuth). It has its own page, outside the dashboard shell.
   if (parts[0] === 'authorize' && parts.length === 1) return { page: 'authorize' };
   // A shared link. Signed-out visitors see a small preview here, and signed-in people are sent to the event.
-  if (parts[0] === 'e' && parts[1] && parts.length === 2) return { page: 'shared', eventId: parts[1] };
+  if (parts[0] === 'e' && parts[1] && parts.length === 2) {
+    const params = new URLSearchParams(search);
+    return { page: 'shared', eventId: parts[1], ...(params.has('ref') && { shareRef: params.get('ref') ?? '' }) };
+  }
   if (parts[0] === 'events' && !parts[1]) return new URLSearchParams(search).get('track') === '1' ? { page: 'events', adding: true } : { page: 'events' };
   if (parts[0] === 'events' && parts[1]) {
     const params = new URLSearchParams(search);
@@ -19,10 +22,14 @@ export function parseLocation(pathname: string, search = ''): Route {
 }
 
 /** The link people share for an event. */
-export const shareHref = (eventId: string) => '/e/' + encodeURIComponent(eventId);
+export const shareHref = (eventId: string, ref?: string | null) => '/e/' + encodeURIComponent(eventId) + (ref == null ? '' : '?ref=' + encodeURIComponent(ref));
 
 /** Where someone goes after signing up from a share link: the event, with a note to track it for them once they are in. */
-export const joinHref = (eventId: string) => eventHref(eventId) + '?join=1';
+export const joinHref = (eventId: string, ref?: string | null) => {
+  const params = new URLSearchParams({ join: '1' });
+  if (ref != null) params.set('ref', ref);
+  return eventHref(eventId) + '?' + params.toString();
+};
 
 /** The Events page with the Add event form open. The Add event buttons go here. */
 export const TRACK_EVENT_HREF = '/events?track=1';

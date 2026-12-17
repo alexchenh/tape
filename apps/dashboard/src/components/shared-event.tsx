@@ -12,10 +12,14 @@ import { TapeLogo } from '@/components/tape-logo';
 import { useExternalEffect } from '@/lib/effects';
 import { joinHref } from '@/lib/router';
 
-type Preview = { id: string; title: string; venue: string | null; city: string | null; startsAt: string; timeZone: string | null; trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean };
+type Preview = { id: string; title: string; venue: string | null; city: string | null; startsAt: string; timeZone: string | null; trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean; sharedBy?: { firstName: string } };
 
 const money = (cents: number | null) => cents == null ? '—' : '$' + (cents / 100).toFixed(2);
 const when = (value: string, timeZone: string | null) => new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
+const trackedByText = (preview: Preview) => {
+  if (!preview.sharedBy) return pluralize('person', preview.trackerCount, true);
+  return preview.trackerCount > 1 ? `${preview.sharedBy.firstName} and ${pluralize('other', preview.trackerCount - 1, true)}` : preview.sharedBy.firstName;
+};
 
 /** Decorative lines that stand in for the chart. They are drawn here, never from the event's prices, and sit under a blur. */
 function ChartStandIn() {
@@ -27,19 +31,22 @@ function ChartStandIn() {
 }
 
 /** What a signed-out visitor sees at /e/:id: the app's own event page, with the real facts filled in and the rest blurred behind a sign-up card. */
-export function SharedEventPage({ eventId }: { eventId: string }) {
+export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareRef?: string }) {
   const preview = useQuery({
-    queryKey: ['shared-event', eventId],
+    queryKey: ['shared-event', eventId, shareRef ?? ''],
     retry: false,
     queryFn: async (): Promise<Preview | null> => {
-      const response = await fetch('/api/public/events/' + encodeURIComponent(eventId));
+      const params = new URLSearchParams();
+      if (shareRef !== undefined) params.set('ref', shareRef);
+      const query = params.size ? '?' + params.toString() : '';
+      const response = await fetch('/api/public/events/' + encodeURIComponent(eventId) + query);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error('Preview failed');
       return await response.json() as Preview;
     }
   });
   const data = preview.data;
-  const signIn = '/api/auth/signin?callbackUrl=' + encodeURIComponent(joinHref(eventId));
+  const signIn = '/api/auth/signin?callbackUrl=' + encodeURIComponent(joinHref(eventId, shareRef));
   const cta = data?.signupsOpen === false ? 'Sign in to see more' : 'Sign up to see more';
   const title = preview.isPending ? 'Event' : data ? data.title : 'Event not found';
   useExternalEffect(() => { document.title = title + ' · Tape'; }, [title], 'set the browser tab title');
@@ -79,7 +86,7 @@ export function SharedEventPage({ eventId }: { eventId: string }) {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{data.title}</h1>
             <p className="text-sm text-muted-foreground">{[data.venue, data.city].filter(Boolean).join(', ')}{(data.venue || data.city) && ' · '}{when(data.startsAt, data.timeZone)}{data.ended && <Badge variant="outline" className="ml-2 align-middle">Ended</Badge>}</p>
-            <p className="mt-2 text-sm text-muted-foreground">Tracked by <span className="text-foreground tabular-nums">{pluralize('person', data.trackerCount, true)}</span></p>
+            <p className="mt-2 text-sm text-muted-foreground">Tracked by <span className="text-foreground tabular-nums">{trackedByText(data)}</span></p>
           </div>
           <div className="flex flex-col gap-6">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
