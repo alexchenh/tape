@@ -236,7 +236,7 @@ test('event schedules follow the shared tiers and can only be paused or resumed 
 
   const initial = (await get(`/api/events/${id}/schedule`)).schedule;
   assert.deepEqual({ minutes: initial.minutes, paused: initial.paused }, { minutes: 10080, paused: false });
-  assert.deepEqual(initial.tiers.map((tier: any) => [tier.minutes, tier.state]), [[10080, 'current'], [1440, 'upcoming'], [480, 'upcoming'], [240, 'upcoming'], [60, 'upcoming']]);
+  assert.deepEqual(initial.tiers.map((tier: any) => [tier.minutes, tier.state]), [[10080, 'current'], [1440, 'upcoming'], [480, 'upcoming'], [240, 'upcoming'], [120, 'upcoming'], [60, 'upcoming']]);
   assert.equal(initial.timeZone, 'America/New_York');
   assert.ok(initial.nextRunAt, 'a new event runs at the next tick');
   assert.equal(Date.parse(initial.nextRunAt) % (15 * 60_000), 0, 'runs land on the 15-minute cron ticks');
@@ -337,37 +337,37 @@ test('admins speed up events they track, collection uses the fastest pick per ti
   const path = `/api/events/${id}/schedule`;
 
   const before = (await get(admin, path)).schedule;
-  assert.deepEqual(before.tiers.map((tier: any) => [tier.defaultMinutes, tier.minutes]), [[10080, 10080], [1440, 1440], [480, 480], [240, 240], [60, 60]]);
-  assert.deepEqual(before.tiers.map((tier: any) => tier.options), [[10080, 2880, 1440], [1440, 720, 480], [480, 360, 240], [240, 180, 120, 60], [60, 30, 15]]);
+  assert.deepEqual(before.tiers.map((tier: any) => [tier.defaultMinutes, tier.minutes]), [[10080, 10080], [1440, 1440], [480, 480], [240, 240], [120, 120], [60, 60]]);
+  assert.deepEqual(before.tiers.map((tier: any) => tier.options), [[10080, 2880, 1440], [1440, 720, 480], [480, 360, 240], [240, 180, 120], [120, 60], [60, 30, 15]]);
   assert.equal(before.mine, null);
 
   const save = async (headers: Record<string, string>, cadence: unknown) => post(headers, path, { cadence });
-  assert.equal((await save(admin, [1440, null, null, null, 15])).status, 200);
+  assert.equal((await save(admin, [1440, null, null, null, null, 15])).status, 200);
   const merged = (await get(admin, path)).schedule;
-  assert.deepEqual(merged.tiers.map((tier: any) => tier.minutes), [1440, 1440, 480, 240, 15]);
-  assert.deepEqual(merged.mine, [1440, null, null, null, 15]);
+  assert.deepEqual(merged.tiers.map((tier: any) => tier.minutes), [1440, 1440, 480, 240, 120, 15]);
+  assert.deepEqual(merged.mine, [1440, null, null, null, null, 15]);
   assert.equal(merged.minutes, 1440, 'the current tier runs at the new cadence');
   assert.equal(((await get(admin, '/api/events')).events.find((event: any) => event.id === id)).cadenceMinutes, 1440);
 
   // Changing a schedule is for admins. A member who tracks the event is refused. Picks stored before this rule (here written directly) still count: the fastest per tier wins.
   assert.equal((await post(member, '/api/events/lookup', { url: details.url })).status, 200, 'a member joins an event that is already tracked');
-  assert.equal((await save(member, [2880, 480, null, null, 30])).status, 403);
-  sqlite.prepare("UPDATE user_events SET cadence = ? WHERE user_id = 'dev-sam' AND event_id = ?").run(JSON.stringify([2880, 480, null, null, 30]), id);
+  assert.equal((await save(member, [2880, 480, null, null, null, 30])).status, 403);
+  sqlite.prepare("UPDATE user_events SET cadence = ? WHERE user_id = 'dev-sam' AND event_id = ?").run(JSON.stringify([2880, 480, null, null, null, 30]), id);
   const both = (await get(admin, path)).schedule;
-  assert.deepEqual(both.tiers.map((tier: any) => tier.minutes), [1440, 480, 480, 240, 15]);
-  assert.deepEqual((await get(member, path)).schedule.mine, [2880, 480, null, null, 30], 'a person only sees their own pick');
+  assert.deepEqual(both.tiers.map((tier: any) => tier.minutes), [1440, 480, 480, 240, 120, 15]);
+  assert.deepEqual((await get(member, path)).schedule.mine, [2880, 480, null, null, null, 30], 'a person only sees their own pick');
 
   // A person who pauses their collection stops counting toward the speed.
   sqlite.exec("INSERT INTO users(id, email) VALUES ('dev-sam', 'sam@example.test')");
   sqlite.prepare("UPDATE users SET collection_paused = 1 WHERE id = 'dev-sam'").run();
-  assert.deepEqual((await get(admin, path)).schedule.tiers.map((tier: any) => tier.minutes), [1440, 1440, 480, 240, 15]);
+  assert.deepEqual((await get(admin, path)).schedule.tiers.map((tier: any) => tier.minutes), [1440, 1440, 480, 240, 120, 15]);
   sqlite.prepare("UPDATE users SET collection_paused = 0 WHERE id = 'dev-sam'").run();
 
   // Resetting every tier to the default clears the stored pick.
-  assert.equal((await save(admin, [null, null, null, null, null])).status, 200);
+  assert.equal((await save(admin, [null, null, null, null, null, null])).status, 200);
   assert.equal((sqlite.prepare("SELECT cadence FROM user_events WHERE user_id = 'dev-agent' AND event_id = ?").get(id) as any).cadence, null);
 
-  for (const bad of [[1440], [60, null, null, null, null], [null, null, null, null, 5], [null, null, null, null, 120], ['60', null, null, null, null], [10080, 1440, 480, 240, 60, 15], 'fast', null]) {
+  for (const bad of [[1440], [60, null, null, null, null, null], [null, null, null, null, null, 5], [null, null, null, null, null, 120], ['60', null, null, null, null, null], [10080, 1440, 480, 240, 120, 60, 15], 'fast', null]) {
     const response = await save(admin, bad);
     assert.equal(response.status, 400, JSON.stringify(bad));
     assert.equal(((await response.json()) as any).error, 'invalid_schedule');
@@ -376,11 +376,11 @@ test('admins speed up events they track, collection uses the fastest pick per ti
 
   // An admin who does not track the event cannot set a pick for it.
   sqlite.prepare("DELETE FROM user_events WHERE user_id = 'dev-agent' AND event_id = ?").run(id);
-  assert.equal((await save(admin, [1440, null, null, null, null])).status, 409);
+  assert.equal((await save(admin, [1440, null, null, null, null, null])).status, 409);
 
   const audit = sqlite.prepare("SELECT actor, op, old_json, new_json FROM audit_log WHERE table_name = 'user_events' AND op = 'update' ORDER BY id").all() as any[];
   assert.ok(audit.length >= 2, 'every pick is audited');
-  assert.match(audit[0].new_json, /1440,null,null,null,15/);
+  assert.match(audit[0].new_json, /1440,null,null,null,null,15/);
   sqlite.close();
 });
 

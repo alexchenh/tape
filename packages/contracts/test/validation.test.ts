@@ -111,17 +111,22 @@ test('uses the adaptive cadence and stops after the configured cutoff', () => {
   assert.equal(at('2026-09-10T00:00:00Z'), 480, '9 days out');
   assert.equal(at('2026-09-14T00:00:00Z'), 480, '5 days out');
   assert.equal(at('2026-09-16T00:00:00Z'), 240, '3 days out');
-  assert.equal(at('2026-09-18T12:00:00Z'), 60, 'under a day out');
+  assert.equal(at('2026-09-17T12:00:00Z'), 240, 'before 9 AM on the day before');
+  assert.equal(at('2026-09-18T00:00:00Z'), 120, 'the day before');
+  assert.equal(at('2026-09-18T12:00:00Z'), 120, 'the morning of the day, before 9 AM');
+  assert.equal(at('2026-09-18T20:00:00Z'), 60, 'the day of');
   assert.equal(at('2026-09-20T11:00:00Z'), null);
   assert.equal(cadenceMinutes({ ...event, active: false }, new Date('2026-09-05T18:00:00Z')), null);
 });
 
 test('the automatic tiers list matches what cadenceMinutes does inside each tier', () => {
   const tiers = autoCadenceTiers(event);
-  assert.deepEqual(tiers.map((tier) => tier.minutes), [10080, 1440, 480, 240, 60]);
+  assert.deepEqual(tiers.map((tier) => tier.minutes), [10080, 1440, 480, 240, 120, 60]);
   assert.equal(tiers[0].from, null);
   assert.equal(tiers[1].from, '2026-08-19T13:00:00.000Z', 'tier edges snap to 9 AM local (EDT)');
-  assert.equal(tiers[4].until, '2026-09-20T10:00:00.000Z');
+  assert.equal(tiers[4].from, '2026-09-17T13:00:00.000Z', 'the day before starts at 9 AM local');
+  assert.equal(tiers[5].from, '2026-09-18T13:00:00.000Z', 'the day of starts at 9 AM local');
+  assert.equal(tiers[5].until, '2026-09-20T10:00:00.000Z');
   tiers.forEach((tier, index) => {
     if (index) assert.equal(tier.from, tiers[index - 1].until, 'tiers are contiguous');
     const inside = new Date(Date.parse(tier.until) - 60_000);
@@ -169,23 +174,23 @@ test('sub-daily runs sit on a grid anchored at 9 AM local, and tier changes land
 
 test('each tier can be sped up to the next default tier, and the last tier to every 15 minutes', () => {
   const defaults = TIER_OPTIONS.map((options) => options[0]);
-  assert.deepEqual(defaults, [10080, 1440, 480, 240, 60]);
+  assert.deepEqual(defaults, [10080, 1440, 480, 240, 120, 60]);
   TIER_OPTIONS.forEach((options, index) => {
     const fastest = index + 1 < defaults.length ? defaults[index + 1] : 15;
     assert.equal(Math.min(...options), fastest, 'the fastest option is the next default tier');
     assert.deepEqual([...options].sort((a, b) => b - a), [...options], 'options run slowest to fastest');
     options.forEach((minutes) => assert.equal(minutes % 15, 0, 'every option is a multiple of the 15-minute cron tick'));
   });
-  assert.equal(validCadenceChoice([null, 720, null, 60, 15]), true);
-  assert.equal(validCadenceChoice([null, 720, null, 30, 15]), false, '30 is faster than the 4 hour tier allows');
-  assert.equal(validCadenceChoice([null, null, null, null]), false, 'one entry per tier');
+  assert.equal(validCadenceChoice([null, 720, null, 120, 60, 15]), true);
+  assert.equal(validCadenceChoice([null, 720, null, 60, null, 15]), false, '60 is faster than the 4 hour tier allows');
+  assert.equal(validCadenceChoice([null, null, null, null, null]), false, 'one entry per tier');
 });
 
 test('a chosen cadence changes the tier it belongs to and only that tier, and bad picks are ignored', () => {
-  const fast = { ...event, cadenceOverrides: [null, 720, null, null, 15] };
-  assert.deepEqual(autoCadenceTiers(fast).map((tier) => tier.minutes), [10080, 720, 480, 240, 15]);
-  assert.deepEqual(autoCadenceTiers(fast).map((tier) => tier.defaultMinutes), [10080, 1440, 480, 240, 60]);
+  const fast = { ...event, cadenceOverrides: [null, 720, null, null, null, 15] };
+  assert.deepEqual(autoCadenceTiers(fast).map((tier) => tier.minutes), [10080, 720, 480, 240, 120, 15]);
+  assert.deepEqual(autoCadenceTiers(fast).map((tier) => tier.defaultMinutes), [10080, 1440, 480, 240, 120, 60]);
   assert.equal(cadenceMinutes(fast, new Date('2026-08-25T00:00:00Z')), 720);
-  assert.equal(cadenceMinutes(fast, new Date('2026-09-18T12:00:00Z')), 15);
-  assert.equal(cadenceMinutes({ ...event, cadenceOverrides: [5, 1, null, 99999, 7] }, new Date('2026-09-18T12:00:00Z')), 60, 'a value outside the tier list falls back to the default');
+  assert.equal(cadenceMinutes(fast, new Date('2026-09-18T20:00:00Z')), 15);
+  assert.equal(cadenceMinutes({ ...event, cadenceOverrides: [5, 1, null, 99999, 7, 3] }, new Date('2026-09-18T20:00:00Z')), 60, 'a value outside the tier list falls back to the default');
 });

@@ -29,7 +29,7 @@ jobs:
       - name: Bundle the Worker without deploying
         run: pnpm --filter @crowdvolt/worker exec cf deploy --dry-run --no-provision
 
-  # The pull request rules from AGENTS.md (title, Verification section, migrations, and a screenshots warning). See .github/danger/rules.cjs.
+  # The pull request rules from AGENTS.md (title, Verification section, migrations, and a screenshots warning). See .github/danger/rules.ts.
   danger:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

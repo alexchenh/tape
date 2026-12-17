@@ -461,7 +461,8 @@ const AUTO_TIERS = [
   { beforeStartMs: 30 * DAY_MS },
   { beforeStartMs: 14 * DAY_MS },
   { beforeStartMs: 4 * DAY_MS },
-  { beforeStartMs: DAY_MS }
+  { beforeStartMs: DAY_MS },
+  { beforeStartMs: 0 }
 ] as const;
 export const DAILY_MINUTES = 1440;
 export const DAILY_HOUR = 9;
@@ -474,7 +475,8 @@ export const TIER_OPTIONS: readonly (readonly number[])[] = [
   [7 * 1440, 2 * 1440, 1440],
   [1440, 720, 480],
   [480, 360, 240],
-  [240, 180, 120, 60],
+  [240, 180, 120],
+  [120, 60],
   [60, 30, 15]
 ];
 export const TIER_COUNT = TIER_OPTIONS.length;

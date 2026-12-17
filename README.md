@@ -1,67 +1,140 @@
-# Tape
+<div align="center">
+  <img src="apps/dashboard/public/tape-logo.png" alt="Tape logo" width="112" />
+  <h1>Tape</h1>
+  <p>Collect ticket asks and bids for live events, then query their price history.</p>
+  <p>
+    <a href="https://github.com/alexchenh/tape/actions/workflows/ci.yml"><img src="https://github.com/alexchenh/tape/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+    <img src="https://img.shields.io/badge/TypeScript-5.9.3-blue" alt="TypeScript 5.9.3" />
+    <img src="https://img.shields.io/badge/Cloudflare-Workers-orange" alt="Cloudflare Workers" />
+    <img src="https://img.shields.io/badge/Node.js-22.23%2B%20%7C%2024.22%2B%20%7C%2026.12%2B-green" alt="Node.js 22.23+, 24.22+, or 26.12+" />
+  </p>
+</div>
 
-Tape tracks ticket prices over time. A Cloudflare Worker checks which events are due, asks a collector adapter for a price snapshot, validates it, and stores it in D1. The same Worker serves a React dashboard behind email sign-in, a JSON API, and an MCP server and `tape` CLI so AI agents can use the data too.
+Tape records event ticket prices as snapshots in D1. Developers can browse ask and bid history in the dashboard, call the JSON API, or use the MCP server and `tape` CLI. The public repository includes the collector boundary, but no marketplace adapter.
 
-> **Not affiliated with CrowdVolt.** Tape is an independent project. It is not made, endorsed or sponsored by CrowdVolt, and "CrowdVolt" is their name and trademark, used here only to say which marketplace the original deployment reads. If you point an adapter at any site, you are responsible for following that site's terms of service and `robots.txt` and for the load you put on it.
+> **Not affiliated with CrowdVolt.** Tape is an independent project. CrowdVolt does not make, endorse, or sponsor it. CrowdVolt is the company's name and trademark. This README uses it only to identify the marketplace in the original deployment. If you point an adapter at any site, you are responsible for following that site's terms of service and `robots.txt` and for the load you put on it.
+
+![Tape dashboard with synthetic local event data](docs/images/dashboard-hero.png)
+
+## Features
+
+- Schedules collections in six cadence tiers. People tracking an event can choose a faster cadence.
+- Validates snapshots and stores event price history in Cloudflare D1.
+- Serves a React dashboard, JSON API, and MCP endpoint from a Cloudflare Worker.
+- Provides the `tape` CLI for the same API and agent tools.
+- Tracks events, controls collection, and sends price alerts.
+- Runs locally with a simulated D1 database and no Cloudflare account.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Cron[Cron] --> Queue[Collection queue]
+  Queue --> Seam[Collector seam]
+  Seam --> Validate[Snapshot validation]
+  Validate --> D1[(D1)]
+  Dashboard[Dashboard] --> API[Worker API]
+  CLI[tape CLI] --> API
+  MCPClient[MCP client] --> MCP[MCP server]
+  API --> Routes[Shared route handlers]
+  MCP --> Routes
+  Routes --> D1
+```
 
 ## What is in this repository
 
-This is the public part of a larger project. Everything that runs the product is here: the scheduler, validation, alerts, auth and accounts, the audit log, the API, the dashboard, the agent tools, the MCP server and the CLI. The part that reads a marketplace page is **not** included. It lives in a private repository.
+This repository contains the Worker, scheduler, queue consumer, snapshot validation, D1 migrations, API, dashboard, MCP server, agent tools, and CLI. It does not contain a marketplace collector implementation.
 
-The seam is two functions, both stubs here:
+The collector boundary has two stub functions in `apps/worker/src/collector/browser.ts` and `apps/worker/src/collector/event-lookup.ts`. One returns a price snapshot; the other reads event details. Until you add an adapter, collection returns `provider_not_configured`. You can develop the dashboard, API, MCP server, and CLI with local data and fixtures.
 
-- `collectBrowserObservation` in `apps/worker/src/collector/browser.ts` returns a price snapshot for an event, or a reason it could not.
-- `lookupEvent` in `apps/worker/src/collector/event-lookup.ts` reads an event's title, venue and start time from its page.
+## Writing an adapter
 
-Until you supply adapters, collection reports `provider_not_configured`, and the dashboard, sign-in, API and agent tools all run on whatever data is in the database. The tests use fixtures, so `pnpm check` needs no outside account.
+Implement `collectBrowserObservation(input)` and `lookupEvent(token, canonicalUrl)` at the collector seam. Each example exports those functions and a `parseTargetPage(html)` stub. The parser returns `null` until you implement it; a working parser returns `{ observation, details }` for a permitted target site. `collectBrowserObservation` uses the observation, while `lookupEvent` uses the event details.
 
-## Repository layout
+| Provider | Retrieval method | Environment variables | Source |
+| --- | --- | --- | --- |
+| [Context.dev](https://docs.context.dev/) | Scrape API: `POST /v1/web/scrape`, returning HTML. | `CONTEXT_DEV_API_KEY` | [context-dev.ts](examples/adapters/context-dev.ts) |
+| [Kernel](https://www.kernel.sh/docs) | Hosted browser: create a session, navigate once with Playwright, read `page.content()`, then delete the session. | `KERNEL_API_KEY`, `KERNEL_API_URL` | [kernel.ts](examples/adapters/kernel.ts) |
+| [Browserbase](https://docs.browserbase.com/) | Fetch API: `POST /v1/fetch`, returning page HTML. | `BROWSERBASE_API_KEY` | [browserbase.ts](examples/adapters/browserbase.ts) |
 
-- `apps/worker`: the Worker (cron, queue consumer, API, auth, alerts) and the D1 migrations.
-- `apps/dashboard`: the React dashboard, built with Vite and shadcn/ui.
-- `packages/contracts`: the observation schema, validation, event cadence and the agent tool registry.
-- `packages/cli`: the `tape` command line.
-- `docs/agent-access.md`: connect an agent through MCP or the CLI, and what agents can and cannot do.
-- `DESIGN.md`: copy, color and layout conventions for the dashboard.
+All examples check the target's `robots.txt`, use request timeouts, and fail closed when access is disallowed. They do not include a site-specific parser or require provider SDK dependencies. See [adapter example notes](examples/adapters/README.md) for API references, tests, and the full implementation limits. Check the target site's terms of service and keep request volume low; do not retry around a block.
 
-## Collection schedule
+## Quick start
 
-Each event collects on a schedule that gets faster as the event nears.
+Requirements: Node.js `^22.23.0`, `^24.22.0`, or `^26.12.0`; pnpm `9.15.9`.
 
-| Time until the event starts | Collects |
-| --- | --- |
-| More than 30 days | once a week |
-| 14 to 30 days | once a day |
-| 4 to 14 days | every 8 hours |
-| 1 to 4 days | every 4 hours |
-| Under 1 day, until 7 hours after start | every hour |
-
-The cron fires every 15 minutes and queues one message per due event. The queue consumer runs at most two collections at a time. A person can speed a tier up for events they track, and a run uses the fastest pick among the people tracking the event.
-
-## Local development
-
-Requirements: Node.js 22.23+, 24.22+ or 26.12+, and pnpm 9.15.9. No Cloudflare account is needed.
-
-~~~sh
+```sh
 pnpm install
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars
 pnpm --filter @crowdvolt/worker exec cf d1 migrations apply 11111111-1111-4111-8111-111111111111 --dir migrations --local
+pnpm dashboard:build
 pnpm worker:dev
+```
+
+In another terminal, start the dashboard:
+
+```sh
 pnpm dashboard:dev
-~~~
+```
 
-Open http://localhost:4173. Scripts and agents that call the Worker directly (http://localhost:8787) can sign in by visiting `/api/dev/signin` (add `?as=member` for a non-admin). It only works when `ENVIRONMENT=development`, with no Cloudflare edge headers, from a loopback address.
+Open <http://localhost:4173>. The dashboard dev server signs in with the local admin identity. The Worker runs at <http://localhost:8787>. For direct API access, visit <http://localhost:8787/api/dev/signin> or add `?as=member` for a non-admin. This route works only when `ENVIRONMENT=development` and the request comes from loopback without Cloudflare edge headers. Local development uses a simulated D1 database and does not need a Cloudflare account.
 
-`pnpm check` runs lint, the tests, both typechecks and the dashboard build. CI runs the same command.
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Runtime and API | Cloudflare Workers, TypeScript |
+| Database | Cloudflare D1 (SQLite) |
+| Dashboard | React, Vite, shadcn/ui |
+| Agent access | Worker MCP server and `tape` CLI |
+| Local tooling | Node.js 22.23+, 24.22+, or 26.12+; pnpm 9.15.9 |
+
+## Repository layout
+
+- `apps/worker`: Worker routes, scheduled and queued collection, and D1 migrations.
+- `apps/dashboard`: React dashboard.
+- `packages/contracts`: shared schemas, validation, cadence rules, and agent tool definitions.
+- `packages/cli`: `tape` command line.
+- [docs/agent-access.md](docs/agent-access.md): MCP and CLI setup and capabilities.
+- [DESIGN.md](DESIGN.md): dashboard copy and design conventions.
+
+## Collection schedule
+
+The default cadence gets faster as an event approaches. People tracking an event can choose a faster cadence for each tier.
+
+| Tier window | Default collection frequency |
+| --- | --- |
+| More than 30 days before the event date | Every 7 days |
+| 14 to 30 days before the event date | Every 2 days |
+| 4 to 14 days before the event date | Every 8 hours |
+| 1 to 4 days before the event date | Every 4 hours |
+| The day before the event | Every 2 hours |
+| The event day, until the collection cutoff | Every hour |
+
+Tier boundaries follow the event's local calendar date and are snapped to 9 AM. Collection ends at the configured cutoff. Cron checks for due events every 15 minutes, and the queue consumer runs up to two collections at once.
 
 ## Running your own copy
 
-`apps/worker/cloudflare.config.ts` is a template. Create a D1 database, a KV namespace and an R2 bucket, put their ids in it, and set the hostname and addresses marked `CHANGE ME`. Set `AUTH_SECRET` (a long random value) and any adapter key as Worker secrets with `cf workers secrets update`, apply the migrations, and deploy with `pnpm worker:deploy`. Sign-in links are sent by Cloudflare Email Sending, which needs a verified sending domain and the Workers Paid plan to reach arbitrary addresses.
+The public Worker configuration is a template. Create a D1 database, KV namespace, R2 bucket, and queue, then replace the marked values in `apps/worker/cloudflare.config.ts`. Set `AUTH_SECRET` and adapter credentials as Worker secrets. Configure email sending if you enable email sign-in. Apply the D1 migrations and deploy with `pnpm worker:deploy`. The template disables collection; set `COLLECTOR_ENABLED=true` after adding a working adapter for live snapshots.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm worker:dev` | Run the local Worker and D1 database. |
+| `pnpm dashboard:dev` | Run the Vite dashboard. |
+| `pnpm dashboard:build` | Build the dashboard. |
+| `pnpm test` | Run the repository tests. |
+| `pnpm typecheck` | Type-check the Worker and dashboard. |
+| `pnpm lint` | Run Oxlint on apps and packages. |
+| `pnpm check` | Run lint, tests, typechecks, and dashboard build. |
+| `pnpm worker:deploy` | Deploy the Worker using its Cloudflare configuration. |
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance and [SECURITY.md](SECURITY.md) for reporting security issues.
 
 ## License
 
-[MIT](LICENSE).
+Tape is available under the [MIT License](LICENSE).

@@ -1,8 +1,8 @@
 /**
- * The pull request rules from AGENTS.md that a compiler or linter cannot see. Pure on purpose: dangerfile.cjs feeds it the
- * PR as data and reports what it returns, and rules.test.cjs runs it on made-up PRs.
+ * The pull request rules from AGENTS.md that a compiler or linter cannot see. Pure on purpose: dangerfile.ts feeds it the
+ * PR as data and reports what it returns, and rules.test.ts runs it on made-up PRs.
  */
-const TITLE = /^(feat|fix|chore|refactor|docs|test|perf|ci|build|style|revert)(\([a-z0-9][a-z0-9-]*\))?!?: \S.*$/;
+export const TITLE = /^(feat|fix|chore|refactor|docs|test|perf|ci|build|style|revert)(\([a-z0-9][a-z0-9-]*\))?!?: \S.*$/;
 const UI_FILE = /^apps\/dashboard\/src\/.+\.(tsx|css)$/;
 const GENERATED_UI = /^apps\/dashboard\/src\/components\/ui\//;
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
@@ -11,13 +11,19 @@ const IMAGE_ALLOWED_FILES = new Set(['.claude/skills/record-demo/assets/wallpape
 const ATTACHED_IMAGE = /user-attachments\/assets|!\[[^\]]*\]\(|<img\b/i;
 const LONG_BODY_LINES = 40;
 
-/**
- * @param {{ title: string, body: string | null, draft: boolean, created: string[], modified: string[], deleted: string[], comments: string[] }} pr
- * `comments` are the bodies of the PR's conversation comments; evidence may live there when the description would pass 40 lines.
- * @returns {{ fails: string[], warns: string[] }}
- */
-function checkPullRequest(pr) {
-  const fails = [], warns = [];
+export type PullRequest = {
+  title: string;
+  body: string | null;
+  draft: boolean;
+  created: string[];
+  modified: string[];
+  deleted: string[];
+  /** The bodies of the PR's conversation comments. Evidence may live there when the description would pass 40 lines. */
+  comments: string[];
+};
+
+export function checkPullRequest(pr: PullRequest): { fails: string[]; warns: string[] } {
+  const fails: string[] = [], warns: string[] = [];
   const body = pr.body ?? '';
   const changed = [...pr.created, ...pr.modified];
 
@@ -41,5 +47,3 @@ function checkPullRequest(pr) {
   if (body.split('\n').length > LONG_BODY_LINES) warns.push(`The description is over ${LONG_BODY_LINES} lines. Move screenshots and long logs to a PR comment (\`gh pr comment --attach\`) and link to it.`);
   return { fails, warns };
 }
-
-module.exports = { checkPullRequest, TITLE };

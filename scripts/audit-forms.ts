@@ -10,16 +10,24 @@
 //   autofill    a text input that can be typed in says what it is with an explicit `autocomplete`, "off" for a search box or an id, so the browser does not guess.
 //   invalid     a field marked aria-invalid points at the message that explains it (aria-describedby).
 // Exits 1 with a list of what is wrong.
-import { walk, DESKTOP, PHONE } from './audit-walk.mjs';
+import type { BrowserContextOptions, Page } from 'playwright-core';
+import { walk, DESKTOP, PHONE } from './audit-walk.ts';
 
 const base = process.argv[2] || 'http://localhost:8787';
 
+type Field = {
+  addon: boolean; command: boolean; focused: boolean; ownInvalid: boolean; tag: string; slot: string; type: string; size: 'sm' | 'default'; inGroup: boolean; control: boolean;
+  name: string; named: boolean; h: number; radius: string; border: string; font: string; readonly: boolean; disabled: boolean; autocomplete: string | null; invalid: boolean; described: boolean;
+};
+type Observed = Field & { device: string; where: string };
+type Problem = { rule: string; device: string; field: string; detail: string; where: Set<string> };
+
 /** Runs in the page. One record per visible field, with everything the checks need. */
-function collect() {
+function collect(): Field[] {
   const FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]), textarea, [data-slot=select-trigger], [data-slot=input-group], [data-slot=input-group-addon]';
-  const text = (id) => id ? (document.getElementById(id)?.textContent ?? '').trim() : '';
-  const nameOf = (el) => (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')?.split(' ').map(text).join(' ') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent) || el.closest('label')?.textContent || '').trim();
-  const out = [];
+  const text = (id: string | null | undefined) => id ? (document.getElementById(id)?.textContent ?? '').trim() : '';
+  const nameOf = (el: Element) => (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')?.split(' ').map(text).join(' ') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent) || el.closest('label')?.textContent || '').trim();
+  const out: Field[] = [];
   for (const el of document.querySelectorAll(FIELD)) {
     if (el.closest('[aria-hidden=true]')) continue;
     const rect = el.getBoundingClientRect(); if (rect.width < 2 || rect.height < 2) continue; // Base UI's hidden select input, for one
@@ -40,16 +48,16 @@ function collect() {
   return out;
 }
 
-const records = [];
-async function audit(device, page, where) {
+const records: Observed[] = [];
+async function audit(device: string, page: Page, where: string) {
   await page.waitForTimeout(350);
   for (const record of await page.evaluate(collect)) records.push({ ...record, device, where });
 }
 
-const mode = (values) => { const counts = new Map(); for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1); return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+const mode = <T>(values: T[]) => { const counts = new Map<T, number>(); for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1); return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]; };
 const TEXT_TYPES = new Set(['', 'text', 'email', 'url', 'tel', 'search', 'password', 'number']);
 
-for (const [device, config] of [['desktop', DESKTOP], ['phone', PHONE]]) {
+for (const [device, config] of [['desktop', DESKTOP], ['phone', PHONE]] as [string, BrowserContextOptions][]) {
   await walk({ base, device: config, trackEvent: true }, async (page, where, tag) => {
     await audit(device, page, where);
     if (tag === 'event page') {
@@ -60,15 +68,15 @@ for (const [device, config] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   });
 }
 
-const problems = new Map(); let checked = 0;
-const flag = (rule, record, detail) => {
+const problems = new Map<string, Problem>(); let checked = 0;
+const flag = (rule: string, record: Observed, detail: string) => {
   const key = [rule, record.device, record.slot || record.tag, record.name, detail].join('|');
   const entry = problems.get(key) ?? { rule, device: record.device, field: `${record.slot || record.tag}${record.type ? `[${record.type}]` : ''} ${JSON.stringify(record.name)}`, detail, where: new Set() };
   entry.where.add(record.where); problems.set(key, entry);
 };
 for (const device of ['desktop', 'phone']) {
   const here = records.filter((record) => record.device === device);
-  const standard = {};
+  const standard: { [size: string]: { h: number | undefined; radius: string | undefined; border: string | undefined } } = {};
   for (const size of ['default', 'sm']) {
     const same = here.filter((record) => !record.addon && !record.command && !record.focused && !record.invalid && record.tag !== 'textarea' && (record.control && !record.inGroup || record.slot === 'input-group')).filter((record) => record.size === size);
     standard[size] = { h: mode(same.map((r) => r.h)), radius: mode(same.map((r) => r.radius)), border: mode(same.map((r) => r.border)) };
@@ -79,7 +87,7 @@ for (const device of ['desktop', 'phone']) {
     const fieldLike = !record.addon && (record.slot === 'input-group' || (record.control && !record.inGroup));
     if (record.control && !record.addon && !record.named) flag('name', record, 'has no label or aria-label');
     if (fieldLike) {
-      const want = standard[record.size];
+      const want = standard[record.size]!;
       if (!record.command) {
         if (record.h !== want.h && record.tag !== 'textarea') flag('size', record, `is ${record.h}px tall, the standard is ${want.h}px`);
         if (record.radius !== want.radius) flag('size', record, `has corner radius ${record.radius}, the standard is ${want.radius}`);

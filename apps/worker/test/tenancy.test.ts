@@ -86,9 +86,9 @@ test('anyone signed in can read any event, but changing one needs tracking it', 
   for (const path of ['/api/events/beta/history', '/api/events/beta/order-book/latest', '/api/events/beta/order-book/obs-beta', '/api/events/beta/schedule']) assert.equal((await alice(path)).status, 200, path);
   const post = (body: unknown) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   assert.equal((await alice('/api/events/beta/refresh', { method: 'POST' })).status, 409);
-  assert.deepEqual(await (await alice('/api/events/beta/schedule', post({ cadence: [null, null, null, null, null] }))).json(), { error: 'admin_required' }, 'members never change a schedule');
-  assert.deepEqual(await (await alice('/api/events/alpha/schedule', post({ cadence: [null, null, null, null, null] }))).json(), { error: 'admin_required' }, 'not even on their own event');
-  assert.deepEqual(await (await admin('/api/events/beta/schedule', post({ cadence: [null, null, null, null, null] }))).json(), { error: 'not_tracking' }, 'an admin needs to track the event to set their own pick');
+  assert.deepEqual(await (await alice('/api/events/beta/schedule', post({ cadence: [null, null, null, null, null, null] }))).json(), { error: 'admin_required' }, 'members never change a schedule');
+  assert.deepEqual(await (await alice('/api/events/alpha/schedule', post({ cadence: [null, null, null, null, null, null] }))).json(), { error: 'admin_required' }, 'not even on their own event');
+  assert.deepEqual(await (await admin('/api/events/beta/schedule', post({ cadence: [null, null, null, null, null, null] }))).json(), { error: 'not_tracking' }, 'an admin needs to track the event to set their own pick');
   assert.equal((await alice('/api/events/beta/tracking', { method: 'DELETE' })).status, 404, 'you cannot stop tracking what you do not track');
   assert.equal((await admin('/api/events/beta/schedule', post({ paused: true }))).status, 200, 'an admin may pause any event');
   assert.equal((await alice('/api/events/missing/history')).status, 404);

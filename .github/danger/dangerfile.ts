@@ -1,6 +1,7 @@
-const { checkPullRequest } = require('./rules.cjs');
+import { danger, fail, schedule, warn } from 'danger';
+import { checkPullRequest } from './rules.ts';
 
-module.exports = (async () => {
+schedule(async () => {
   const pr = danger.github.pr;
   const { owner, repo } = danger.github.thisPR;
   const comments = await danger.github.api.paginate(danger.github.api.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
@@ -15,4 +16,4 @@ module.exports = (async () => {
   });
   for (const message of fails) fail(message);
   for (const message of warns) warn(message);
-})();
+});

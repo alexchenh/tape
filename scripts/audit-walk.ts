@@ -3,22 +3,26 @@
 // (`pnpm dashboard:build`, then `pnpm worker:dev`) and Google Chrome installed.
 //   tag marks a view an audit may add its own check to: 'event page'.
 // `trackEvent` makes the member and the admin track the event they are shown first, so the event page has its tracking-only parts (the alerts form).
-import { chromium } from 'playwright-core';
+import { chromium, type BrowserContextOptions, type Page } from 'playwright-core';
 
-export const DESKTOP = { viewport: { width: 1280, height: 900 } };
+export const DESKTOP: BrowserContextOptions = { viewport: { width: 1280, height: 900 } };
 /** A phone: a narrow touch screen, so `pointer-coarse` and the small-screen breakpoints apply. */
-export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
+export const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
 
-const dismiss = async (page) => { await page.keyboard.press('Escape'); await page.waitForTimeout(250); };
+/** Called once per view. `tag` marks a view an audit may add its own check to. */
+export type Audit = (page: Page, where: string, tag?: string) => Promise<void>;
+type EventRow = { id: string; tracking: boolean; ended: boolean };
 
-export async function walk({ base, device = DESKTOP, trackEvent = false }, audit) {
+const dismiss = async (page: Page) => { await page.keyboard.press('Escape'); await page.waitForTimeout(250); };
+
+export async function walk({ base, device = DESKTOP, trackEvent = false }: { base: string; device?: BrowserContextOptions; trackEvent?: boolean }, audit: Audit) {
   const browser = await chromium.launch({ channel: 'chrome' });
   for (const role of ['admin', 'member']) {
     const page = await (await browser.newContext(device)).newPage();
-    const go = async (path) => { await page.goto(`${base}/api/dev/signin?as=${role}&next=${path}`); await page.waitForTimeout(1000); };
-    const at = (name) => `${role}: ${name}`;
+    const go = async (path: string) => { await page.goto(`${base}/api/dev/signin?as=${role}&next=${path}`); await page.waitForTimeout(1000); };
+    const at = (name: string) => `${role}: ${name}`;
     await go('/');
-    const events = (await (await page.request.get(`${base}/api/events?scope=all`)).json()).events ?? [];
+    const events = ((await (await page.request.get(`${base}/api/events?scope=all`)).json()) as { events?: EventRow[] }).events ?? [];
     const event = events.find((item) => item.tracking && !item.ended) ?? events.find((item) => !item.ended) ?? events[0];
     if (trackEvent && event && !event.tracking && !event.ended) await page.request.post(`${base}/api/events/${event.id}/tracking`, { headers: { origin: base } });
 

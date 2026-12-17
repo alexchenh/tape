@@ -1,9 +1,9 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { checkPullRequest } = require('./rules.cjs');
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkPullRequest, type PullRequest } from './rules.ts';
 
-const ok = { title: 'fix(dashboard): wrap the chart legend', body: '## Summary\nx\n\n## Verification\n- pnpm check passes', draft: false, created: [], modified: ['apps/worker/src/index.ts'], deleted: [], comments: [] };
-const check = (patch) => checkPullRequest({ ...ok, ...patch });
+const ok: PullRequest = { title: 'fix(dashboard): wrap the chart legend', body: '## Summary\nx\n\n## Verification\n- pnpm check passes', draft: false, created: [], modified: ['apps/worker/src/index.ts'], deleted: [], comments: [] };
+const check = (patch: Partial<PullRequest>) => checkPullRequest({ ...ok, ...patch });
 
 test('a conforming pull request passes clean', () => {
   assert.deepEqual(check({}), { fails: [], warns: [] });
