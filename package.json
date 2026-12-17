@@ -1,0 +1,29 @@
+{
+  "name": "crowdvolt-market-data",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "test": "node --experimental-strip-types --test packages/contracts/test/*.test.ts packages/cli/test/*.test.ts apps/worker/test/*.test.ts apps/dashboard/test/*.test.ts scripts/*.test.ts .github/danger/*.test.cjs",
+    "danger": "danger ci --dangerfile .github/danger/dangerfile.cjs --failOnErrors",
+    "tape": "node packages/cli/src/tape.ts",
+    "dashboard:dev": "pnpm --filter @crowdvolt/dashboard dev",
+    "dashboard:build": "pnpm --filter @crowdvolt/dashboard build",
+    "worker:dev": "pnpm --filter @crowdvolt/worker dev",
+    "worker:deploy": "pnpm --filter @crowdvolt/worker run deploy",
+    "typecheck": "pnpm --filter @crowdvolt/worker typecheck && pnpm --filter @crowdvolt/dashboard typecheck",
+    "lint": "oxlint apps packages",
+    "check": "pnpm lint && pnpm test && pnpm typecheck && pnpm dashboard:build",
+    "audit:cursors": "node scripts/audit-cursors.mjs",
+    "audit:forms": "node scripts/audit-forms.mjs"
+  },
+  "engines": {
+    "node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+  },
+  "devDependencies": {
+    "danger": "^14.2.0",
+    "oxlint": "^1.98.0",
+    "playwright-core": "^1.66.0"
+  }
+}

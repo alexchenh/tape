@@ -1,0 +1,119 @@
+# Agent access
+
+Let an AI agent use Tape without a browser: through a remote MCP server or the `tape` CLI. Both are thin clients of the Worker's own API, so every tenancy rule, quota and limit that applies to you in the dashboard applies to your agent.
+
+## Set up
+
+1. Sign in, open **Account** in the sidebar and scroll to **Agent access** and select **Copy prompt**.
+2. Paste the prompt into your agent. It explains Tape, the MCP server URL, how to add it to Claude Code, Codex, Cursor and Claude, the CLI, and three example tasks.
+3. For MCP, your client opens a browser where you sign in to Tape and approve it. No token is involved (see [Connecting by sign-in](#connecting-by-sign-in)).
+
+API tokens are the fallback for the CLI, scripts and clients that cannot sign in. Create one on the same page. The real token is in the prompt only while it is shown, right after you create it. Later the prompt holds a `YOUR_TOKEN` placeholder. Tape stores only a SHA-256 hash, so a lost token cannot be shown again; revoke it and create a new one.
+
+## Connecting by sign-in
+
+The MCP server follows the MCP authorization spec, so a client needs only the URL, `https://<your-tape-host>/mcp`:
+
+- The client reads the protected resource metadata (RFC 9728, `/.well-known/oauth-protected-resource/mcp`) and the authorization server metadata (RFC 8414, `/.well-known/oauth-authorization-server`).
+- It registers itself (dynamic client registration, RFC 7591, `POST /oauth/register`), then sends your browser to `/authorize` with a PKCE S256 challenge (OAuth 2.1; the implicit flow and plain PKCE are off).
+- If you are not signed in to Tape you sign in first and come back. The consent page shows the app's name, the host its tokens are sent to (with a warning for an app on your own computer) and what it can and cannot do. You allow or deny.
+- The app trades the code for an access token (one hour) and a refresh token (idle for 30 days it lapses; 90 days at most). Refresh tokens rotate.
+
+An OAuth grant resolves to the same user and capabilities as an API token: the same route allowlist, request budget (120 a minute per user and app), write limits and agent-only data rules. It never reaches admin routes, token management or the CrowdVolt account connection, and its access token works only at `/mcp`. The owner is re-checked on every request, so removing or blocking the user stops it at once.
+
+**Connected apps** in the Agent access section of the Account page lists each grant. **Disconnect** deletes the grant and its tokens: the access token stops working on the next request (Workers KV can take up to about a minute to show a deletion in every location) and the refresh token no longer works.
+
+Scopes are not implemented yet: every grant has the access described above. `apps/worker/src/oauth.ts` (`grantedScopes`) and `apps/worker/src/entry.ts` mark where to add them.
+
+The OAuth state (registered apps, grants and tokens) lives in the Workers KV namespace bound as `OAUTH_KV`. Without that binding `/mcp` and the OAuth endpoints are off and the rest of Tape works as before.
+
+## Tokens
+
+- Format: `tape_` plus 43 random characters (32 bytes), so secret scanners can find a leaked one.
+- A token acts as its owner: same events, same role, same quotas. It never grants more than the owner has.
+- Up to 5 per user, 120 requests a minute per token.
+- Revoking deletes the token, and it stops working on the next request. Blocking the owner's address, removing the user or closing sign-ups (non-admins) stops it the same way.
+- A token reaches only the routes the agent tools use. It never reaches token management, admin routes (collector, schedules, coverage) or the CrowdVolt account connection, even when the owner is an admin.
+- Browser requests (cookies) keep the origin check. Token requests skip it, because a bearer header is not sent by a browser on its own.
+
+## MCP
+
+Endpoint: `POST /mcp` (streamable HTTP, stateless, JSON responses), built on the official `@modelcontextprotocol/sdk`. It accepts an OAuth access token or an API token as `Authorization: Bearer <token>`. The tools come from the registry in `packages/contracts/src/agent.ts` (zod schemas), which the CLI also uses.
+
+With sign-in (no token):
+
+~~~sh
+claude mcp add --transport http tape https://<your-tape-host>/mcp   # then /mcp in Claude Code, Authenticate
+codex mcp add tape --url https://<your-tape-host>/mcp && codex mcp login tape
+~~~
+
+With an API token:
+
+~~~sh
+claude mcp add --transport http tape https://<your-tape-host>/mcp --header "Authorization: Bearer $TAPE_TOKEN"
+~~~
+
+Codex, in `~/.codex/config.toml` with `TAPE_TOKEN` exported:
+
+~~~toml
+[mcp_servers.tape]
+url = "https://<your-tape-host>/mcp"
+bearer_token_env_var = "TAPE_TOKEN"
+~~~
+
+| Tool | What it does | API route |
+| --- | --- | --- |
+| `list_events` | Your tracked events with latest collector prices. `scope: "all"` browses every event, with whether you track it | `GET /api/events` (`?scope=all`) |
+| `track_event` | Look up a CrowdVolt URL and track it (one call) | `POST /api/events/track` |
+| `join_event` | Start tracking an event Tape already has, by id. No page read. Brings back an event nobody tracks now, unless it has ended or Tape is at its event limit | `POST /api/events/:id/tracking` |
+| `take_snapshot` | Start a live snapshot (daily quota applies). Returns `started` at once; the snapshot appears in `get_history` within a minute or two | `POST /api/events/:id/refresh` |
+| `get_order_book` | Latest, or a given snapshot | `GET /api/events/:id/order-book/:snapshot` |
+| `get_history` | Recent snapshots, `source` is `collector` or `agent` | `GET /api/events/:id/history` |
+| `get_schedule` | Collection cadence and next run | `GET /api/events/:id/schedule` |
+| `set_collection_paused` | Pause or resume collection for your events | `POST /api/me/collection` |
+| `stop_tracking` | Remove an event from your list | `DELETE /api/events/:id/tracking` |
+| `list_alerts` | Your price alerts on an event, with whether each is waiting or reached | `GET /api/events/:id/alerts` |
+| `create_alert` | Email the owner when the best ask or bid reaches a price (`side`, `direction`, `price` in dollars, optional `ticketType`). Needs the event tracked | `POST /api/events/:id/alerts` |
+| `update_alert` | Replace an alert's whole rule | `PATCH /api/events/:id/alerts/:alertId` |
+| `delete_alert` | Delete an alert | `DELETE /api/events/:id/alerts/:alertId` |
+| `list_notifications` | Your notifications, newest first, with the unread count. A firing alert adds one | `GET /api/notifications` |
+| `mark_notifications_read` | Mark one read by `id`, or all of them when it is left out | `POST /api/notifications/read` |
+
+A failed tool call returns `isError` with `<code>: <sentence>`, for example `rate_limited: A usage limit was reached. Try again later.` The HTTP routes return the same codes in `{"error": "<code>"}`.
+
+## CLI
+
+Run from the repository with Node 22.18 or newer (no build step): `pnpm tape --help`.
+
+~~~sh
+pnpm tape login --url https://<your-tape-host> --token tape_...   # saves ~/.config/tape/config.json (mode 600)
+pnpm tape events           # yours; add --all to browse every event
+pnpm tape track https://www.crowdvolt.com/event/<slug>
+pnpm tape join <event-id>   # an event Tape already has, from events --all
+pnpm tape snapshot <event-id>
+pnpm tape book <event-id>
+pnpm tape history <event-id>
+pnpm tape pause   # and: resume, untrack <id>, schedule <id>
+pnpm tape alerts <event-id>
+pnpm tape alert <event-id> ask below 120 --type "General Admission"   # best ask, at or below $120.00
+pnpm tape edit-alert <event-id> <alert-id> bid above 90                # replaces the whole rule
+pnpm tape delete-alert <event-id> <alert-id>
+pnpm tape notifications
+pnpm tape read <notification-id>   # and: read-all
+~~~
+
+Or set `TAPE_URL` and `TAPE_TOKEN`. Every command takes `--json`. Exit codes: 0 success, 1 the request failed (with `--json` the error is printed to stdout as `{"error","message"}`), 2 bad usage or missing configuration. Plain `http` is refused except for localhost.
+
+## Keeping up with the dashboard
+
+`apps/worker/test/agent-parity.test.ts` is part of `pnpm check`. It reads the signed-in routes from `route()` in `src/index.ts` and asks the router which methods the per-event routes answer. Each route must be covered by a tool, listed as agent support (`GET /api/me`, used by `tape login`), or listed as `HUMAN_ONLY` with a reason. It also checks that the token allowlist opens every tool's route and refuses every human-only one. Adding a route, or a method on a per-event route, without deciding fails the build and names the route. It does not see a method added to a literal route that is not one of the per-event routes unless the path and method sit in one `url.pathname === '…' && request.method === '…'` line, which is how those routes are written today.
+
+## Price data is read-only
+
+An agent can do what the dashboard does: add an event to track, take a snapshot of one you track, pause or resume your collection, stop tracking, manage your own price alerts, read and clear your notifications, and read events, order books, history and schedules. It cannot write price data. Prices come only from Tape's own collector, so what everyone sees is the same.
+
+Snapshots an agent submitted before this change stay in the database, still visible only to their author and marked Agent in the history. Nothing can add or delete them now.
+
+## Not covered
+
+Per-member CrowdVolt logins and trading, scopes narrower than the owner's permissions (for tokens and OAuth grants), Client ID Metadata Documents for OAuth clients, and npm publishing.

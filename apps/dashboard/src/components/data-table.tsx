@@ -1,0 +1,79 @@
+import { useState } from 'react';
+import { columnFilteringFeature, columnVisibilityFeature, createFilteredRowModel, createPaginatedRowModel, createSortedRowModel, filterFn_includesString, rowPaginationFeature, rowSortingFeature, sortFn_alphanumeric, sortFn_basic, sortFn_text, tableFeatures, useTable, type Column, type ColumnDef, type ColumnFiltersState, type RowData, type SortingState } from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from './ui/pagination';
+import { Skeleton } from './ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
+import { cn } from '@/lib/utils';
+import pluralize from 'pluralize';
+
+export const tableFeaturesConfig = tableFeatures({
+  columnFilteringFeature, columnVisibilityFeature, rowPaginationFeature, rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(), paginatedRowModel: createPaginatedRowModel(), sortedRowModel: createSortedRowModel(),
+  filterFns: { includesString: filterFn_includesString }, sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text, basic: sortFn_basic }
+});
+export type TableFeatures = typeof tableFeaturesConfig;
+
+/** Zero-based page indexes to show: first, last and the current page with its neighbours, with gaps between. */
+function pageItems(current: number, count: number): (number | 'gap')[] {
+  const shown = [...new Set([0, current - 1, current, current + 1, count - 1])].filter((page) => page >= 0 && page < count).sort((a, b) => a - b);
+  return shown.flatMap((page, i) => (i && page - shown[i - 1]! > 1 ? ['gap' as const, page] : [page]));
+}
+const disabled = (off: boolean) => (off ? 'pointer-events-none opacity-50' : undefined);
+const go = (action: () => void) => (event: { preventDefault(): void }) => { event.preventDefault(); action(); };
+
+export function SortHeader<T extends RowData>({ column, label, className }: { column: Column<TableFeatures, T, unknown>; label: string; className?: string }) {
+  const sorted = column.getIsSorted();
+  const Icon = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown;
+  return <Button variant="ghost" size="sm" className={cn('-ml-2.5', className)} onClick={column.getToggleSortingHandler()}>{label}<Icon /></Button>;
+}
+
+const ALL = '__all__';
+export type TableFilter = { column: string; label: string; options: { value: string; label: string }[] };
+
+export function DataTable<T extends RowData>({ columns, data, filterColumn, placeholder, empty, loading = false, onRowClick, filters = [], pageSize = 10, initialSorting = [] }: {
+  columns: ColumnDef<TableFeatures, T>[]; data: T[]; filterColumn: string; placeholder: string; empty: string; loading?: boolean; onRowClick?: (row: T) => void;
+  filters?: TableFilter[]; pageSize?: number; initialSorting?: SortingState;
+}) {
+  const [sorting, setSorting] = useState<SortingState>(initialSorting);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const table = useTable({ features: tableFeaturesConfig, data, columns, onSortingChange: setSorting, onColumnFiltersChange: setColumnFilters, state: { sorting, columnFilters }, initialState: { pagination: { pageIndex: 0, pageSize } } });
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-2.5">
+      <div className="relative w-full sm:max-w-xs">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input className="pl-8" autoComplete="off" aria-label={placeholder} placeholder={placeholder} value={(table.getColumn(filterColumn)?.getFilterValue() as string) ?? ''} onChange={(event) => table.getColumn(filterColumn)?.setFilterValue(event.target.value)} />
+      </div>
+      {filters.map((filter) => {
+        const current = (table.getColumn(filter.column)?.getFilterValue() as string) ?? '';
+        const label = filter.options.find((option) => option.value === current)?.label;
+        return <Select key={filter.column} value={current || ALL} onValueChange={(next) => table.getColumn(filter.column)?.setFilterValue(next === ALL ? undefined : String(next))}>
+          <SelectTrigger aria-label={filter.label} className="min-w-36"><SelectValue>{filter.label}: {label ?? 'all'}</SelectValue></SelectTrigger>
+          <SelectContent className="w-auto min-w-(--anchor-width)"><SelectItem value={ALL}>{filter.label}: all</SelectItem>{filter.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+        </Select>;
+      })}
+    </div>
+    <div className="overflow-hidden rounded-lg border border-border/80">
+      <Table>
+        <TableHeader className="bg-muted/40">{table.getHeaderGroups().map(group => <TableRow key={group.id}>{group.headers.map(header => <TableHead key={header.id} aria-sort={header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : undefined}>{header.isPlaceholder ? null : <table.FlexRender header={header} />}</TableHead>)}</TableRow>)}</TableHeader>
+        <TableBody>{loading ? Array.from({ length: 5 }, (_, row) => <TableRow key={row}>{columns.map((_, cell) => <TableCell key={cell}><Skeleton className={cell === 0 ? 'h-9 w-40' : 'h-4 w-16'} /></TableCell>)}</TableRow>) : table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <TableRow key={row.id} className={onRowClick ? 'cursor-pointer' : undefined} onClick={onRowClick ? () => onRowClick(row.original) : undefined}>{row.getVisibleCells().map((cell, index) => <TableCell key={cell.id}>{onRowClick && index === 0 ? <button type="button" className="w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => { event.stopPropagation(); onRowClick(row.original); }}><table.FlexRender cell={cell} /></button> : <table.FlexRender cell={cell} />}</TableCell>)}</TableRow>) : null}</TableBody>
+      </Table>
+      {!loading && !table.getRowModel().rows.length && <div role="status" className="flex min-h-32 items-center justify-center px-6 text-center text-sm text-muted-foreground">{empty}</div>}
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <span className="text-xs tabular-nums text-muted-foreground">{pluralize('result', table.getFilteredRowModel().rows.length, true)}</span>
+      {table.getPageCount() > 1 && <Pagination className="mx-0 w-auto">
+      <PaginationContent>
+        <PaginationItem><PaginationPrevious href="#" aria-disabled={!table.getCanPreviousPage()} className={disabled(!table.getCanPreviousPage())} onClick={go(() => table.previousPage())} /></PaginationItem>
+        {pageItems(table.state.pagination.pageIndex, table.getPageCount()).map((item, i) => <PaginationItem key={item === 'gap' ? 'gap' + i : item}>
+          {item === 'gap' ? <PaginationEllipsis /> : <PaginationLink href="#" isActive={item === table.state.pagination.pageIndex} onClick={go(() => table.setPageIndex(item))}>{item + 1}</PaginationLink>}
+        </PaginationItem>)}
+        <PaginationItem><PaginationNext href="#" aria-disabled={!table.getCanNextPage()} className={disabled(!table.getCanNextPage())} onClick={go(() => table.nextPage())} /></PaginationItem>
+      </PaginationContent>
+      </Pagination>}
+    </div>
+  </div>;
+}

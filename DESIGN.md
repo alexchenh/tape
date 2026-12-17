@@ -1,0 +1,132 @@
+# Design conventions
+
+Read this before changing anything in `apps/dashboard`. AGENTS.md says how to build UI (shadcn first); this file says how it should look and read. Keep it short and update it when a convention changes.
+
+## Copy
+
+- Sentence case everywhere: headings, buttons, labels, badges, table headers, errors. Only brand and product names keep their capitals (Tape, CrowdVolt).
+- Say what happened and what to do next: "Your CrowdVolt session expired. Reconnect to resume collecting." Not "Session appears signed in".
+- Error messages are complete sentences without codes unless a code helps: "Request failed (500)".
+- Buttons name the action: "Check session", "Connect account", "Sign out". No "Click here" or "Submit".
+- A snapshot's status reads Full or Partial, never Complete. The stored `complete` means the whole order book was read, and Complete in a table reads as finished.
+
+## Headings and titles
+
+- A page's heading, its sidebar label, its breadcrumb and its browser tab title (`<name> · Tape`) are the same word: Overview, Events, Account, Audit log, Users. An event page uses the event's title for all of them.
+- A card never repeats its page's heading. Cards say what is in them: Price history, My events, Upcoming events, Past events.
+- Sentence case everywhere. The shared event page (`/e/:id`) sets its tab title the same way.
+
+## Adding events
+
+The main job is tracking events, so the Events page's card carries an "Add event" button in its header, next to the list it adds to. The Overview's My events card has an "All events" button with a trailing chevron instead, which only navigates to Events. The page header has no Add event button. It opens `/events?track=1`, where the paste-a-link form sits above the table. Do not add a second entry point that opens a different form. The button says Add, not Track, because Track is the verb on each row for an event someone else already added.
+
+The Account page collection switch is personal for everyone, admins included: it pauses only the events you alone track. Pausing for everyone is a separate admin action (the banner's Resume, or `POST /api/collector-state`), never the default switch.
+
+## Buttons and icons
+
+Buttons are text-only by default. Add an icon only to:
+
+1. Direction: Previous and Next chevrons, trailing for forward, leading for back.
+2. A link that leaves the app: trailing external-link icon (Open CrowdVolt, Open private browser).
+3. An action that shows progress in place: a leading icon that becomes a spinner while it runs (Refresh snapshot).
+
+Progress and success feedback for an action stay out of the page body. The button shows the progress (spinner, label like "Refreshing…"), and a `toast` from `sonner` (the shadcn Sonner `Toaster`, mounted once in `App`) reports success: `toast.success` for a saved result, `toast.warning` for a partial one. Failures that need a decision or a retry stay inline as an `ErrorNotice` or `Alert`, because a toast disappears. Call `toast` from the code that finishes the work (the refresh store does), not from a render.
+
+Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. Icon-only buttons need an `aria-label` and a tooltip. Place icons with `data-icon="inline-start"` or `"inline-end"`, not a literal space.
+
+## Color
+
+Use theme tokens from `apps/dashboard/src/styles.css`, never raw colors.
+
+| Meaning | Token | Used for |
+| --- | --- | --- |
+| Ask | `chart-1` (blue) | Ask chips, ask series in charts |
+| Bid | `chart-2` (orange) | Bid chips, bid series in charts |
+| Good, healthy | `chart-3` (green) | Active, Connected |
+| Needs attention | `amber-500` | Paused, Partial, stale or unverified |
+| Error, expired | `destructive` | Expired session, failures |
+| Neutral | `secondary` or `outline` Badge | Full, Available, No data |
+
+A price change is a signed dollar amount, `+$12.00` in `chart-3` or `−$8.00` in `destructive`, and flat reads "Flat" in muted text with no icon. The sign carries the direction, so color is never the only cue. Up is not good for every reader (it is bad for a buyer), so use this only for change over time, not for a status.
+
+Status chips are outline Badges, tinted with the token at 10% background and 40% border.
+
+Theme: System, Light or Dark, chosen under Appearance on the Account page. System is the default and follows the device, including when it changes. Only Light and Dark are saved (`localStorage` key `theme`).
+
+## Form fields
+
+- Every field (input, textarea, input group, select trigger) is 32px tall (28px for `size="sm"`) with the same corner radius and border, so a row of mixed fields lines up. Use the shadcn parts and pass props; do not restyle a field's box.
+- Text you type is 16px on a phone and 14px from the `md` breakpoint up (`text-base md:text-sm`), and so is an input group's addon beside it. A text input under 16px makes iOS Safari zoom the page when it takes focus. A select trigger is a button, so it stays 14px (`text-sm`) everywhere, matching the buttons and toggles around it. Do not raise it to match a text input.
+- Every field has an accessible name: a `FieldLabel` tied with `htmlFor`, or an `aria-label` where a label would repeat the heading (filters, search).
+- Every text input says what it is with `autocomplete`: a real token (`email`, `given-name`, `family-name`) where one fits, and `off` for a search box, a filter, a link or an id, so the browser does not offer addresses or logins there. Set `inputMode` where a keypad helps (`decimal` for a price).
+- An invalid field has `aria-invalid` and `aria-describedby` pointing at the message (`FieldError` does this), shown beside the field, not in a toast.
+- `pnpm audit:forms` checks all of this against the running app. Fields are 32px, under the 44px touch target many platforms recommend and above WCAG 2.2's 24px minimum; raising them means raising buttons too, so it is a deliberate change, not a field tweak.
+
+## Layout
+
+- Clickable rows (tables and lists) show hover with a muted background only. Never underline the text on hover.
+- A chart draws at most as many series as the chart palette has colors (five), so no two series share a color. The overview starts with the earliest events and offers "Show N more" and "Show fewer" under the chart; past five, colors repeat.
+- Page: `h1` at `text-2xl font-semibold tracking-tight`, one line of muted description under it.
+- Group related settings in a Card with a CardTitle and CardDescription. Put the status in CardAction as a Badge.
+- A setting row (label, helper text, control) is an `Item variant="outline"` with the control in `ItemActions`. On or off settings use a `Switch`, not a button.
+- Favicon: one SVG (`public/favicon.svg`) that switches tile and mark colors with the system color scheme, because browsers pick the tab icon by the system, not by the app's Appearance setting. A dark tile shows on light browsers and a light tile on dark ones.
+- Logo: 32px in the sidebar, 56px on the sign-in and access pages.
+- The order book is two lists side by side, asks on the left and bids on the right (stacked on a phone, asks first), narrowed by one ticket type dropdown that starts at All ticket types and is hidden when there is only one type. Each list shows 10 rows and "Show N more". A row has its place, price and quantity, with the ticket type under the price while All is selected. A status shows only when a row is not simply available.
+- No layout shift. A skeleton or empty state takes the final content's height (a chart skeleton is `h-80` like the chart, a text skeleton is the line height, `h-5` for `text-sm`), and a row that appears after load (the event page's Ticket type select) gets a skeleton of its own height while loading. `html` keeps `scrollbar-gutter: stable`, so a page that grows past the viewport does not move sideways. Measure with a `layout-shift` PerformanceObserver and delayed fetches before merging a page change.
+
+## People and shared events
+
+- Overview is the viewer's own events, for admins too. Events is every event anyone added, in two sections: upcoming, and a collapsed Past events card. Each row shows Added by, who is Tracking, and a Track button, or a Tracking badge with a More actions menu whose Stop tracking item asks first, the same confirmation as the event page. A row never says Delete: leaving an event is Stop tracking. Clicks on the badge, menu and dialog do not open the row.
+- A person is shown as first name and last initial ("Alex C.") with an avatar, never an email. People who hid their profile count toward the number but are not named. Use `AddedBy`, `Trackers` and `TrackButton` from `components/people.tsx`.
+- Only admins change a collection schedule. Members see the schedule read-only.
+- The event page header is the More actions menu (an ellipsis icon button) plus at most two buttons. Someone who can join sees Track and the menu, and Refresh snapshot (admins) and Copy share link are menu items. Someone who tracks the event sees Refresh snapshot, Share and the menu. Open CrowdVolt and Stop tracking are always in the menu, and Stop tracking asks for confirmation. Do not add more buttons beside them; add a menu item. Header buttons keep the regular height on touch screens too.
+- Menu items run their `onClick` once per press. Use `DropdownMenuItem`, which absorbs Base UI's extra click, and never a raw `MenuPrimitive.Item`.
+- Anything clickable shows the pointer cursor, and a disabled control shows not-allowed. `styles.css` sets this by role (buttons, menu items, options, tabs, switches, checkboxes, radios), so a new component gets it for free. Never put `cursor-default` on a clickable element, which beats that rule (`scripts/cursor-classes.test.ts` fails on it). A surface that is clickable as a whole, like a chart, sets `cursor: pointer` in its `style` prop, because Recharts sets an inline `cursor: default` that a class cannot beat. Run `pnpm audit:cursors` against local dev after adding clickable UI: it reads the cursor at every clickable element on every page and open menu, select, dialog and popover.
+- A trigger that renders a `Button` (`render={<Button />}`) needs `Button` to forward its ref, which it does because the app is on React 18. Without the ref a menu has no anchor and mounts invisible at the page corner. Check a new menu by its position and opacity, not only that it is in the DOM.
+- Anyone can open `/e/:id` without an account: a small preview with the event, a tracker count, the best ask and best bid and when they were seen, and a Sign up button. The rule for what it shows: the present is free and the past is the reason to sign up. Current prices are what CrowdVolt already shows anyone, so they are shown. Anything only Tape has stays behind sign-in and blurred (the price history, the order book, seller and buyer counts, who tracks it). The sign-up card is centered over the blurred area. Use `ShareButton` to copy that link. The sign-up and sign-in buttons return to `/events/:id?join=1`: once the person is in, the event page tracks that event for them, drops the flag from the URL and shows a "Now tracking …" toast with Undo. An event that has ended, or that they already track, is left alone.
+- The Tracking cell shows up to three faces and a `+N` bubble for the rest. Never a bare number beside faces.
+- Dates in schedules and on events include the weekday ("Tue, Dec 15, 9:00 AM").
+
+## Alerts
+
+- Alerts are a regular card under the price chart, not a collapsible one, shown to people who track a live event. It starts with a one-line description of what an alert does.
+- The form reads as a sentence in order: Best ask or Best bid, At or below or At or above, an amount in dollars, a ticket type. Each alert is an `Item variant="outline"` with what it watches, a Waiting or Reached badge, and a remove icon button with an aria-label. Clicking anywhere on the row edits it: it loads into the form above with Save and Cancel, and the row is outlined while it is open. No separate edit icon. There is no empty-state line; the form is the empty state. Do not repeat the current price in a row, the metrics above already show it.
+- Say plainly that an alert emails once per crossing, so a quiet inbox is not mistaken for a broken alert.
+- Stopping tracking deletes the person's alerts on that event, so the confirmation says how many.
+
+## CrowdVolt connection
+
+- Connecting shows which account it signed in to: the end of its id, balance, sales and orders, and the date the session ends. An account with no sales or orders gets an amber warning that says it is probably a second account made by signing in a different way. Do not turn that into a blocker, because a new seller's account is legitimately empty.
+- The login step says to use the same sign-in method as on CrowdVolt itself.
+
+## Notifications
+
+- The bell sits in the page header, left of Give feedback. It is a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
+- Clicking a notification opens its event and marks it read. The link in an alert email does the same through `/api/notifications/:id/open`. Emails carry no tracking image, so opening an email alone does not mark anything read.
+- The empty state says what fills the feed: "Nothing yet. When a price alert you set is reached, it shows up here."
+
+## Emails
+
+- Every email Tape sends is rendered by `renderEmail` in `apps/worker/src/email-layout.ts`: the logo, one neutral card with a title, an optional lead line, a details panel or a quote of what a person wrote, at most one dark button, and a centered footer line. Do not write email HTML anywhere else.
+- Each email also has a plain-text body, and the subject names what happened. Escape every value a person can control; the layout does it.
+- Emails to the owner (feedback, new sign-ups, session expiry) carry the footer "You get this because you run Tape." and a button to the place to act.
+
+
+
+If collection is paused, every page except Account shows the "Collection is paused" Alert with a Resume button, and the sidebar Account item shows an amber dot. New account-wide states should be surfaced the same way, not only on the page that controls them.
+
+## Roles
+
+The dashboard has admins and members (see the README). Controls only an admin can use, such as pausing an event and the CrowdVolt connection, are hidden for members rather than shown disabled; members get a read-only status where it helps. The API enforces this independently, so hiding is for clarity, not security.
+
+## Secrets shown once
+
+A secret that Tape cannot show again (an API token) appears right after creation in an `Alert` titled "Copy your token now", with a read-only Input and a Copy button. It is kept in page state only, so it is gone after navigating away. Agent-submitted data is marked with an outline `Agent` Badge and stays out of charts and latest prices.
+
+## Consent pages
+
+A page that asks the user to approve access for another app (`/authorize`) sits outside the dashboard shell: the sign-in layout (muted background, 56px logo, one Card). It names the app in the title ("Connect {app} to Tape?"), shows the account it acts as and the host its tokens go to in an `Item variant="outline"`, warns in an `Alert` when that host is the user's own computer, and lists what the app can and cannot do in plain bullets. Deny is the outline Button and Allow access the primary one, side by side. Anything that came from the app (its name) is rendered as text, never as HTML.
+
+## Social preview
+
+Link previews use `apps/dashboard/public/og.png` (1200x630), with the Open Graph and Twitter tags in `index.html` and `signin.html`. Logged-out visitors are redirected to the sign-in page, so the tags must be on that page too. The exception is `/e/:id`, where the Worker swaps the title, description and URL tags for the event's, and keeps the image. The image is a screenshot of `docs/og-image.html`: edit that file, serve `docs/`, open it at a 1200x630 viewport with scale 1, and save the screenshot over `og.png`. Keep the title and tagline short and in sentence case. Chat apps cache previews, so a changed image can take a while to show.

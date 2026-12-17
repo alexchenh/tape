@@ -1,0 +1,19 @@
+{
+  "name": "@crowdvolt/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "tape: the Tape command line for people and agents. Runs TypeScript directly on Node 22.18+, no build step.",
+  "bin": {
+    "tape": "./src/tape.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "pluralize": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/pluralize": "^0.0.33"
+  }
+}

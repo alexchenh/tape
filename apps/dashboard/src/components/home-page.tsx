@@ -1,0 +1,220 @@
+import { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useExternalEffect } from '@/lib/effects';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { ChevronRight } from 'lucide-react';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Segmented } from '@/components/segmented';
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
+import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { buildSeries, citiesOf, venuesOf, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { cn } from '@/lib/utils';
+import pluralize from 'pluralize';
+
+type Overview = { ticketTypes: string[]; events: OverviewEvent[] };
+const money = (cents: number | null) => cents === null ? '—' : '$' + (cents / 100).toFixed(2);
+const dollars = (cents: number) => '$' + Math.round(cents / 100).toLocaleString();
+const PALETTE = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
+/** The chart starts with this many events, the earliest ones, so each has its own color. */
+const CHART_LIMIT = PALETTE.length;
+type View = Metric | 'both';
+const METRICS: { value: View; label: string }[] = [{ value: 'ask', label: 'Ask' }, { value: 'bid', label: 'Bid' }, { value: 'both', label: 'Both' }];
+const RANGES: Range[] = ['7d', '30d', '90d'];
+
+const ALL = '__all__';
+function Filter({ label, value, allLabel, options, onChange }: { label: string; value: string; allLabel: string; options: string[]; onChange: (value: string) => void }) {
+  return <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : String(next))}>
+    <SelectTrigger aria-label={label} className="min-w-36"><SelectValue>{value || allLabel}</SelectValue></SelectTrigger>
+    <SelectContent className="w-auto min-w-(--anchor-width)"><SelectItem value={ALL}>{allLabel}</SelectItem>{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+  </Select>;
+}
+
+/** `picked` is null while everything is selected, which is the default; clearing the last pick goes back to everything. */
+function MultiFilter({ label, noun, picked, allLabel, options, onChange }: { label: string; noun: string; picked: string[] | null; allLabel: string; options: string[]; onChange: (picked: string[] | null) => void }) {
+  const values = picked ?? options;
+  return <Select multiple value={values} onValueChange={(next) => { const chosen = next as string[]; onChange(chosen.length === 0 || chosen.length === options.length ? null : chosen); }}>
+    <SelectTrigger aria-label={label} className="min-w-36"><SelectValue>{picked === null ? allLabel : picked.length === 1 ? picked[0] : picked.length + ' ' + noun}</SelectValue></SelectTrigger>
+    <SelectContent className="w-auto min-w-(--anchor-width)">{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+  </Select>;
+}
+
+/** `bids` is set in Both mode: each event gets its ask line (solid) and bid line (dashed) in one color. */
+function Chart({ series, bids, focus, onOpen }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series, observationId: string) => void }) {
+  const bidOf = (item: Series) => bids?.find((candidate) => candidate.id === item.id);
+  // Hovering a dot shows that dot's price. The chart's own tooltip follows the x position, so events whose snapshots share a time would show the wrong one.
+  const [hover, setHover] = useState<{ id: string; key: string; value: number; row: Record<string, number | string>; x: number; y: number } | null>(null);
+  // Whatever the cursor is over, a dot or a line, is highlighted and the rest dim. Otherwise the event row being hovered below.
+  const [overLine, setOverLine] = useState<string | null>(null);
+  const current = hover?.id ?? overLine ?? focus;
+  // A hovered dot is redrawn under the cursor, so the browser never reports the pointer leaving it. Watch the pointer instead and clear
+  // the highlight as soon as it is over anything that is not a dot or a line.
+  useExternalEffect(() => {
+    if (!hover && !overLine) return;
+    const move = (event: MouseEvent) => {
+      if (!(event.target as Element | null)?.closest?.('[data-hit], .recharts-line-curve')) { setHover(null); setOverLine(null); }
+    };
+    window.addEventListener('mousemove', move);
+    return () => { window.removeEventListener('mousemove', move); };
+  }, [hover, overLine], 'clear the chart highlight when the pointer is over anything but a dot or a line');
+  const drawn = series.filter((item) => item.points.length > 0 || (bidOf(item)?.points.length ?? 0) > 0);
+  if (!drawn.length) return <p className="py-16 text-center text-sm text-muted-foreground">No snapshots match these filters.</p>;
+  const keyOf = (index: number) => 's' + index;
+  const bidKey = (index: number) => 'b' + index;
+  const config = Object.fromEntries(drawn.flatMap((item, index) => [
+    [keyOf(index), { label: item.title, color: PALETTE[index % PALETTE.length] }],
+    ...(bids ? [[bidKey(index), { label: item.title + ' bid', color: PALETTE[index % PALETTE.length] }]] : [])
+  ])) as ChartConfig;
+  // One row per snapshot, so a snapshot's ask and bid share an x position.
+  const rowsById = new Map<string, Record<string, number | string>>();
+  const put = (item: Series, key: string, point: Series['points'][number]) => {
+    const rowKey = item.id + '|' + point.observationId;
+    const row = rowsById.get(rowKey) ?? { at: point.at };
+    row[key] = point.value; row[key + 'Id'] = point.observationId;
+    rowsById.set(rowKey, row);
+  };
+  drawn.forEach((item, index) => {
+    item.points.forEach((point) => put(item, keyOf(index), point));
+    bidOf(item)?.points.forEach((point) => put(item, bidKey(index), point));
+  });
+  const rows = [...rowsById.values()].sort((x, y) => (x.at as number) - (y.at as number));
+  const spanDays = ((rows[rows.length - 1].at as number) - (rows[0].at as number)) / 86400e3;
+  const fmtX = (t: number) => new Date(t).toLocaleString([], spanDays > 1 ? { month: 'short', day: 'numeric' } : { hour: 'numeric', minute: '2-digit' });
+  const first = rows[0].at as number;
+  const last = rows[rows.length - 1].at as number;
+  const days: number[] = [];
+  for (const day = new Date(first); day.getTime() <= last; day.setDate(day.getDate() + 1)) {
+    day.setHours(0, 0, 0, 0);
+    if (day.getTime() >= first) days.push(day.getTime());
+  }
+  const step = Math.ceil(days.length / 4);
+  const even = [1, 3, 5].map((part) => Math.round(first + ((last - first) * part) / 6));
+  const ticks = spanDays > 1 && days.length > 1 ? days.filter((_, index) => index % step === 0) : last > first ? even : undefined;
+  return <ChartContainer config={config} className="aspect-auto h-80 w-full [&_.recharts-cartesian-axis_text]:pointer-events-none" role="img" aria-label="Price history for your events. Select a point to open its snapshot.">
+    <LineChart data={rows} margin={{ left: 4, right: 12, top: 8 }}>
+      <CartesianGrid vertical={false} />
+      <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} interval={0} tickLine={false} axisLine={false} tickMargin={8} minTickGap={56} tickFormatter={fmtX} />
+      <YAxis width={56} tickLine={false} axisLine={false} tickMargin={4} domain={[0, 'auto']} tickFormatter={(value: number) => dollars(value)} />
+      <ChartTooltip active={hover !== null} position={hover ? { x: hover.x, y: hover.y } : undefined} cursor={false} content={() => hover ? <ChartTooltipContent active indicator="dot" payload={[{ graphicalItemId: hover.key, dataKey: hover.key, name: hover.key, value: hover.value, color: 'var(--color-' + hover.key + ')', payload: hover.row }]} labelFormatter={(_, items) => items?.[0]?.payload ? new Date(items[0].payload.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''} formatter={(value, name) => <div className="flex w-full items-center justify-between gap-4"><span className="text-muted-foreground">{config[name as string]?.label}{bids && String(name).startsWith('s') ? ' ask' : ''}</span><span className="font-medium tabular-nums">{money(Number(value))}</span></div>} /> : null} />
+      {drawn.flatMap((item, index) => {
+        const dim = current !== null && current !== item.id;
+        const line = (key: string, dashed: boolean) => {
+          const open = (payload: Record<string, unknown> | undefined) => { const id = payload?.[key + 'Id']; if (typeof id === 'string') onOpen(item, id); };
+          return <Line key={item.id + key} dataKey={key} onMouseEnter={() => { setOverLine(item.id); }} onMouseLeave={() => { setOverLine(null); }} type="monotone" connectNulls stroke={'var(--color-' + key + ')'} strokeWidth={current === item.id ? 3 : 2} strokeOpacity={dim ? 0.2 : 1} strokeDasharray={dashed ? '5 4' : undefined} legendType={dashed ? 'none' : undefined} isAnimationActive={false}
+            dot={(dotProps: { cx?: number; cy?: number; payload?: Record<string, number | string>; index?: number }) => {
+              const { cx, cy, payload } = dotProps;
+              if (cx === undefined || cy === undefined || !payload || typeof payload[key] !== 'number') return <g key={item.id + key + String(dotProps.index)} />;
+              return <g key={item.id + key + String(dotProps.index)} data-hit="" className="cursor-pointer" onMouseEnter={(event) => { const box = event.currentTarget.ownerSVGElement?.getBoundingClientRect(); setHover({ id: item.id, key, value: payload[key] as number, row: payload, x: box && cx > box.width / 2 ? cx - 200 : cx + 12, y: box && cy > box.height / 2 ? cy - 70 : cy + 12 }); }} onMouseLeave={() => { setHover(null); }} onClick={() => { open(payload); }}>
+                <circle cx={cx} cy={cy} r={10} fill="transparent" />
+                <circle cx={cx} cy={cy} r={3} strokeWidth={2} stroke={'var(--color-' + key + ')'} fill="var(--background)" strokeOpacity={dim ? 0.2 : 1} />
+              </g>;
+            }}
+            activeDot={false} />;
+        };
+        return bids ? [line(keyOf(index), false), line(bidKey(index), true)] : [line(keyOf(index), false)];
+      })}
+      <ChartLegend content={<ChartLegendContent className="flex-wrap gap-y-2 [&>div]:whitespace-nowrap" />} />
+    </LineChart>
+  </ChartContainer>;
+}
+
+const NO_TYPES: string[] = [];
+const overviewQuery = (ticketType: string) => ({
+  queryKey: ['overview', ticketType],
+  queryFn: async () => {
+    const response = await fetch('/api/overview' + (ticketType ? '?ticketType=' + encodeURIComponent(ticketType) : ''));
+    if (!response.ok) throw new Error('Request failed (' + response.status + ')');
+    return await response.json() as Overview;
+  }
+});
+
+export function HomePage() {
+  const [ticketType, setTicketType] = useState('');
+  const [query, setQuery] = useState('');
+  const [venue, setVenue] = useState<string[] | null>(null);
+  const [cities, setCities] = useState<string[] | null>(null);
+  const [metric, setMetric] = useState<View>('ask');
+  const [range, setRange] = useState<Range>('30d');
+  const [focus, setFocus] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  // The unfiltered overview also lists every ticket type, so the type filter keeps its options while one type is picked.
+  const everything = useQuery(overviewQuery(''));
+  const picked = useQuery({ ...overviewQuery(ticketType), placeholderData: keepPreviousData });
+  const data = picked.data ?? null;
+  const error = picked.isError ? 'Couldn’t load price history. Try again.' : null;
+  const knownTypes = everything.data?.ticketTypes ?? NO_TYPES;
+
+  // The list and its change figures follow ask in Both mode; the chart adds the bid lines.
+  const series = useMemo(() => data ? buildSeries(data.events, { query, venues: venue ?? [], cities: cities ?? [], metric: metric === 'bid' ? 'bid' : 'ask', range }) : [], [data, query, venue, cities, metric, range]);
+  const bids = useMemo(() => data && metric === 'both' ? buildSeries(data.events, { query, venues: venue ?? [], cities: cities ?? [], metric: 'bid', range }) : undefined, [data, query, venue, cities, metric, range]);
+  const venues = useMemo(() => data ? venuesOf(data.events) : [], [data]);
+  const cityOptions = useMemo(() => data ? citiesOf(data.events) : [], [data]);
+  // Events with data, earliest first (buildSeries sorts by event date). Past the limit, colors repeat, so the rest start hidden.
+  const charted = series.filter((item) => item.points.length > 0 || (bids?.find((bid) => bid.id === item.id)?.points.length ?? 0) > 0);
+  const chartedIds = new Set((showAll ? charted : charted.slice(0, CHART_LIMIT)).map((item) => item.id));
+  const extra = charted.length - CHART_LIMIT;
+  const open = (item: Series, observationId?: string) => navigate(eventHref(item.id, observationId, ticketType || undefined));
+  const withData = series.filter((item) => item.points.length > 0 || (bids?.find((bid) => bid.id === item.id)?.points.length ?? 0) > 0).length;
+
+  // Nothing tracked yet: the overview is your own events, so point at the list of everyone's.
+  if (data && data.events.length === 0) return <div className="space-y-6">
+    <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyTitle>You aren’t tracking any events yet</EmptyTitle>
+        <EmptyDescription>Your overview charts the events you track. Pick from what others here already track, or add one from a CrowdVolt link.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent className="flex-row justify-center">
+        <Button render={<a href="/events" />}>Browse events</Button>
+        <Button variant="outline" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button>
+      </EmptyContent>
+    </Empty>
+  </div>;
+
+  return <div className="space-y-6">
+    <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+    <div className="flex flex-wrap items-center gap-2">
+      <Input className="w-full sm:min-w-52 sm:flex-1" type="search" autoComplete="off" aria-label="Search events" placeholder="Search events or venues…" value={query} onChange={(event) => setQuery(event.target.value)} />
+      {cityOptions.length > 0 && <MultiFilter label="Cities" noun="cities" picked={cities} allLabel="All cities" options={cityOptions} onChange={setCities} />}
+      <MultiFilter label="Venues" noun="venues" picked={venue} allLabel="All venues" options={venues} onChange={setVenue} />
+      <Filter label="Ticket type" value={ticketType} allLabel="Lowest-ask type" options={knownTypes} onChange={setTicketType} />
+      <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+        <Segmented label="Metric" value={metric} options={METRICS} onChange={setMetric} />
+        <Segmented label="Time range" value={range} options={RANGES.map((value) => ({ value, label: value }))} onChange={setRange} />
+      </div>
+    </div>
+    {error && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+    <Card>
+      <CardHeader><CardTitle>Price history</CardTitle><CardDescription>{data ? withData + ' of ' + pluralize('event', data.events.length, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : <Skeleton className="h-5 w-56" />}</CardDescription></CardHeader>
+      <CardContent>{data ? <Chart series={series.filter((item) => chartedIds.has(item.id))} bids={bids?.filter((item) => chartedIds.has(item.id))} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}{data && extra > 0 && <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 text-sm text-muted-foreground">
+        {showAll ? 'Showing all ' + pluralize('event', charted.length, true) + '.' : 'Showing the ' + CHART_LIMIT + ' earliest ' + pluralize('event', CHART_LIMIT) + '.'}
+        <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer' : 'Show ' + extra + ' more'}</Button>
+      </div>}</CardContent>
+    </Card>
+    <Card>
+      <CardHeader><CardTitle>My events</CardTitle><CardAction><Button size="sm" variant="outline" render={<a href="/events" />}>All events<ChevronRight data-icon="inline-end" /></Button></CardAction></CardHeader>
+      <CardContent className="px-0">
+        <ul className="divide-y">
+          {series.map((item) => <li key={item.id}>
+            <a href={eventHref(item.id, undefined, ticketType || undefined)} onMouseEnter={() => setFocus(item.id)} onMouseLeave={() => setFocus(null)} onFocus={() => setFocus(item.id)} onBlur={() => setFocus(null)}
+              className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-(--card-spacing) py-2 sm:grid-cols-[minmax(0,1fr)_11rem_6rem] outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50', focus === item.id && 'bg-muted')}>
+              <span className="min-w-0"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{item.venue} · {new Date(item.startsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></span>
+              <span className="hidden truncate text-xs text-muted-foreground sm:block">{item.ticketType ?? ''}</span>
+              <span className="text-right tabular-nums"><span className="block">{money(item.latest)}</span>
+                {item.changeCents === null ? <span className="block text-xs text-muted-foreground">{item.points.length ? 'One snapshot' : 'No data'}</span>
+                  : item.changeCents === 0 ? <span className="block text-xs text-muted-foreground">Flat</span>
+                  : <span className={cn('block text-xs', item.changeCents > 0 ? 'text-chart-3' : 'text-destructive')}>{item.changeCents > 0 ? '+' : '−'}{money(Math.abs(item.changeCents))}</span>}</span>
+            </a>
+          </li>)}
+          {!data && !error && Array.from({ length: 4 }, (_, i) => <li key={i} className="flex min-h-14 items-center justify-between gap-4 px-(--card-spacing) py-2" aria-hidden><div className="space-y-1.5"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-14" /></li>)}
+          {data && !series.length && <li className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</li>}
+        </ul>
+      </CardContent>
+    </Card>
+  </div>;
+}

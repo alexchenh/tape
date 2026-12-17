@@ -1,0 +1,84 @@
+import { headlineTicketType } from './headline.ts';
+import { consume } from './limits.ts';
+import type { Env } from './platform.ts';
+import { errorResponse, json } from './http.ts';
+import pluralize from 'pluralize';
+
+/**
+ * What a person without an account may see about an event. Facts, a count and the current best ask and bid. Not sent: the chart, the order book, history,
+ * who tracks it, who started it, the schedule, ticket types. The present is shown, the past and the depth stay behind sign-in. It reads D1 only, never a browser, and never the saved CrowdVolt login.
+ */
+export type EventPreview = {
+  id: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string;
+  trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean;
+};
+
+const PER_IP = { limit: 60, windowSeconds: 60 };
+
+/** `PUBLIC_PREVIEWS=off` turns the public pages off without a deploy of code. */
+export const previewsOn = (env: Env) => env.PUBLIC_PREVIEWS !== 'off';
+
+export async function loadPreview(env: Env, eventId: string, now = new Date()): Promise<EventPreview | null> {
+  const event = await env.DB.prepare(
+    `SELECT e.id, e.title, e.venue, e.city, e.starts_at AS startsAt, e.time_zone AS timeZone, e.collection_cutoff_at AS cutoff,
+       (SELECT COUNT(*) FROM user_events ue LEFT JOIN users u ON u.id = ue.user_id WHERE ue.event_id = e.id AND (u.id IS NULL OR u.archived_at IS NULL)) AS trackerCount,
+       (SELECT observation_id FROM snapshots WHERE event_id = e.id AND status = 'complete' AND source = 'collector' ORDER BY observed_at DESC, observation_id DESC LIMIT 1) AS observationId
+     FROM events e WHERE e.id = ?`
+  ).bind(eventId).first<{ id: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string; cutoff: string; trackerCount: number; observationId: string | null }>();
+  if (!event) return null;
+  // The best ask and best bid of the headline ticket type, as the signed-in events list quotes them.
+  const prices = event.observationId ? await env.DB.prepare(
+    `SELECT s.observed_at AS asOf,
+       (SELECT MIN(price_cents) FROM quote_rows WHERE observation_id = s.observation_id AND ticket_type = ${headlineTicketType('s.observation_id')} AND side = 'ask' AND status = 'available' AND price_cents IS NOT NULL) AS ask,
+       (SELECT MAX(price_cents) FROM quote_rows WHERE observation_id = s.observation_id AND ticket_type = ${headlineTicketType('s.observation_id')} AND side = 'bid' AND status = 'available' AND price_cents IS NOT NULL) AS bid
+     FROM snapshots s WHERE s.observation_id = ?`
+  ).bind(event.observationId).first<{ asOf: string; ask: number | null; bid: number | null }>() : null;
+  return {
+    id: event.id, title: event.title, venue: event.venue, city: event.city, startsAt: event.startsAt, timeZone: event.timeZone,
+    trackerCount: event.trackerCount, bestAskCents: prices?.ask ?? null, bestBidCents: prices?.bid ?? null, asOf: prices?.ask == null && prices?.bid == null ? null : prices.asOf,
+    ended: Date.parse(event.cutoff) <= now.getTime(), signupsOpen: env.SIGNUPS === 'open'
+  };
+}
+
+const ip = (request: Request) => request.headers.get('cf-connecting-ip') ?? 'unknown';
+
+/** GET /api/public/events/:id, no cookie needed. Unknown ids get the same generic answer, and it is cached for five minutes at the edge. */
+export async function previewApi(request: Request, env: Env, eventId: string): Promise<Response> {
+  if (!previewsOn(env)) return errorResponse(404, 'not_found');
+  if (!await consume(env.DB, 'public:ip:' + ip(request), PER_IP)) return errorResponse(429, 'rate_limited');
+  const preview = await loadPreview(env, eventId);
+  if (!preview) return errorResponse(404, 'not_found');
+  return json(preview, { headers: { 'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex' } });
+}
+
+const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+
+/** The text a link unfurl shows: the event and how many people track it, never a price history. */
+export function unfurl(preview: EventPreview | null): { title: string; description: string } {
+  if (!preview) return { title: 'Tape', description: 'Track CrowdVolt ticket prices.' };
+  const when = new Date(preview.startsAt).toLocaleDateString('en-US', { timeZone: preview.timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return {
+    title: `${preview.title} on Tape`,
+    description: `${[preview.venue, preview.city].filter(Boolean).join(', ')} · ${when} · ${pluralize('person', preview.trackerCount, true)} tracking its ticket prices. Sign up to see the prices.`
+  };
+}
+
+/** The app's HTML with preview tags added. Search engines are told not to index it. */
+export function withUnfurlTags(html: string, preview: EventPreview | null, url: string): string {
+  const { title, description } = unfurl(preview);
+  // The shell already carries generic tags, and crawlers read the first one they see, so the ones we replace are removed first.
+  const stripped = html.replace(/<meta\s+(?:property="og:(?:title|description|url)"|name="twitter:(?:title|description)")[^>]*>/g, '');
+  const tags = `<meta name="robots" content="noindex"><meta property="og:url" content="${escape(url)}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta name="twitter:title" content="${escape(title)}"><meta name="twitter:description" content="${escape(description)}">`;
+  return stripped.replace('</head>', () => tags + '</head>');
+}
+
+/** /e/:id for someone not signed in: the app shell, which shows the preview and asks them to sign up. */
+export async function sharePage(request: Request, env: Env, eventId: string): Promise<Response> {
+  if (!previewsOn(env) || !env.ASSETS) return errorResponse(404, 'not_found');
+  if (!await consume(env.DB, 'public:ip:' + ip(request), PER_IP)) return errorResponse(429, 'rate_limited');
+  const shell = await env.ASSETS.fetch(new Request(new URL('/index.html', request.url)));
+  if (!shell.ok) return errorResponse(404, 'not_found');
+  const preview = await loadPreview(env, eventId);
+  const html = withUnfurlTags(await shell.text(), preview, new URL(request.url).origin + '/e/' + encodeURIComponent(eventId));
+  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } });
+}

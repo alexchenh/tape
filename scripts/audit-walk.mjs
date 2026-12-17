@@ -1,0 +1,57 @@
+// Visits every route and open overlay of the running app, as an admin and as a member, and hands each view to `audit(page, where, tag)`.
+// Shared by the audits (`pnpm audit:cursors`, `pnpm audit:forms`) so they cover the same places. It needs the app running with some events
+// (`pnpm dashboard:build`, then `pnpm worker:dev`) and Google Chrome installed.
+//   tag marks a view an audit may add its own check to: 'event page'.
+// `trackEvent` makes the member and the admin track the event they are shown first, so the event page has its tracking-only parts (the alerts form).
+import { chromium } from 'playwright-core';
+
+export const DESKTOP = { viewport: { width: 1280, height: 900 } };
+/** A phone: a narrow touch screen, so `pointer-coarse` and the small-screen breakpoints apply. */
+export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
+
+const dismiss = async (page) => { await page.keyboard.press('Escape'); await page.waitForTimeout(250); };
+
+export async function walk({ base, device = DESKTOP, trackEvent = false }, audit) {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  for (const role of ['admin', 'member']) {
+    const page = await (await browser.newContext(device)).newPage();
+    const go = async (path) => { await page.goto(`${base}/api/dev/signin?as=${role}&next=${path}`); await page.waitForTimeout(1000); };
+    const at = (name) => `${role}: ${name}`;
+    await go('/');
+    const events = (await (await page.request.get(`${base}/api/events?scope=all`)).json()).events ?? [];
+    const event = events.find((item) => item.tracking && !item.ended) ?? events.find((item) => !item.ended) ?? events[0];
+    if (trackEvent && event && !event.tracking && !event.ended) await page.request.post(`${base}/api/events/${event.id}/tracking`, { headers: { origin: base } });
+
+    await audit(page, at('overview'));
+    await page.keyboard.press('Control+k'); await audit(page, at('command palette')); await dismiss(page);
+    const account = page.locator('[data-sidebar=footer] button, [data-slot=sidebar-footer] button').first();
+    if (await account.count()) { await account.click(); await audit(page, at('sidebar account menu')); await dismiss(page); }
+
+    await go('/events'); await audit(page, at('events'));
+    const filter = page.getByRole('combobox').first();
+    if (await filter.count()) { await filter.click(); await audit(page, at('events filter open')); await dismiss(page); }
+    const rowMenu = page.locator('[aria-label^="More actions for"]').first();
+    if (await rowMenu.count()) { await rowMenu.click(); await audit(page, at('events row menu open')); await page.getByRole('menuitem', { name: 'Stop tracking' }).click(); await audit(page, at('events row stop dialog')); await dismiss(page); }
+    await go('/events?track=1'); await audit(page, at('add event'));
+
+    if (event) {
+      await go('/events/' + event.id); await audit(page, at('event page'), 'event page');
+      const menu = page.locator('[aria-label="More actions"]');
+      if (await menu.count()) { await menu.click(); await audit(page, at('event menu open')); const stop = page.getByRole('menuitem', { name: 'Stop tracking' }); if (await stop.count()) { await stop.click(); await audit(page, at('event stop dialog')); } await dismiss(page); }
+      const ticket = page.locator('#ticket-type');
+      if (await ticket.count()) { await ticket.click(); await audit(page, at('ticket type open')); await dismiss(page); }
+      const trackers = page.locator('[aria-label^="Everyone tracking"]').first();
+      if (await trackers.count()) { await trackers.hover(); await audit(page, at('trackers popover')); await page.mouse.move(2, 2); }
+      await go('/e/' + event.id); await audit(page, at('shared preview'));
+    }
+    const feedback = page.getByRole('button', { name: /feedback/i }).first();
+    if (await feedback.count()) { await feedback.click(); await audit(page, at('feedback dialog')); await dismiss(page); }
+    await go('/account'); await audit(page, at('account'));
+    await go('/audit'); await audit(page, at('audit'));
+    const entry = page.locator('tbody tr').first();
+    if (await entry.count()) { await entry.click(); await audit(page, at('audit entry')); await dismiss(page); }
+    await go('/admin/users'); await audit(page, at('users'));
+    await page.close();
+  }
+  await browser.close();
+}
