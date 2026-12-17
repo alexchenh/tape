@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
 import { useExternalEffect } from '@/lib/effects';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, MessageSquareText, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, UserRound, Users } from 'lucide-react';
+import { CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, UserRound, Users } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -566,7 +566,6 @@ function Dashboard() {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem><SidebarMenuButton tooltip="Give feedback" aria-label="Give feedback" onClick={openFeedback}><MessageSquareText /><span>Give feedback</span></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton size="lg" tooltip="Account" isActive={activePage === 'account'} render={<a href="/account" aria-label="Account settings" aria-current={activePage === 'account' ? 'page' : undefined} />}>
             {viewer.state === 'ready' && viewer.profile ? <UserAvatar url={viewer.profile.avatarUrl} name={[viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ')} email={viewer.email} /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent group-data-[collapsible=icon]:bg-transparent"><UserRound className="size-4" /></span>}
             <span className="grid min-w-0 flex-1 text-left leading-tight"><span className="truncate text-sm font-medium">Account</span><span className="truncate text-xs text-muted-foreground">{viewer.state === 'ready' ? viewer.email : 'Settings'}</span></span>

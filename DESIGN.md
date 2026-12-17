@@ -102,7 +102,7 @@ Theme: System, Light or Dark, chosen under Appearance on the Account page. Syste
 
 ## Notifications
 
-- Give feedback lives in the sidebar footer above Account, with a tooltip when the sidebar is collapsed. The page header holds only the notifications bell, a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
+- Give feedback lives in the command palette only, opened with the Search row or the keyboard shortcut. The page header holds only the notifications bell, a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
 - Clicking a notification opens its event and marks it read. The link in an alert email does the same through `/api/notifications/:id/open`. Emails carry no tracking image, so opening an email alone does not mark anything read.
 - The header description shows the unread count only when notifications are unread. The empty state has no header description and says what fills the feed: "No notifications yet. You’ll see one here when a price alert you set is reached."
 
