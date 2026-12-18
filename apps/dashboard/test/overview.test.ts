@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { buildSeries, citiesOf, defaultEventSelection, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, toggleEventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, toggleEventSelection, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -47,14 +47,31 @@ test('event selection keeps its five-event cap and default selection is earliest
   const series = Array.from({ length: 8 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
   const initial = defaultEventSelection(series);
   assert.equal(initial.length, MAX_SELECTED_EVENTS);
-  assert.deepEqual(toggleEventSelection(initial, 'event-7', series), initial);
+  assert.deepEqual(toggleEventSelection({ kind: 'selected', ids: initial }, 'event-7', series), { kind: 'selected', ids: initial });
   assert.deepEqual(defaultEventSelection(series), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
 });
 
-test('event selection removes dropped events and falls back when every selection drops out', () => {
+test('initial event selection uses the default five and removing the last event chooses empty', () => {
+  const series = Array.from({ length: 8 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
+  assert.deepEqual(eventSelectionIds({ kind: 'default' }, series), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
+  assert.deepEqual(toggleEventSelection({ kind: 'selected', ids: ['event-0'] }, 'event-0', series), { kind: 'empty' });
+  assert.deepEqual(toggleEventSelection({ kind: 'empty' }, 'event-6', series), { kind: 'selected', ids: ['event-6'] });
+});
+
+test('explicit empty selection stays empty as filters change', () => {
+  const series = Array.from({ length: 8 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
+  const empty: EventSelection = { kind: 'empty' };
+  const filtered = series.filter((item) => Number(item.id.slice(-1)) >= 5);
+  assert.deepEqual(reconcileEventSelection(empty, series), empty);
+  assert.deepEqual(reconcileEventSelection(empty, filtered), empty);
+  assert.deepEqual(eventSelectionIds(empty, filtered), []);
+  assert.deepEqual(reconcileEventSelection(empty, []), empty);
+});
+
+test('event selection removes dropped events and falls back when every selected event drops out', () => {
   const series = Array.from({ length: 7 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
-  assert.deepEqual(reconcileEventSelection(['event-0', 'removed'], series), ['event-0']);
-  assert.deepEqual(reconcileEventSelection(['removed'], series), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
+  assert.deepEqual(reconcileEventSelection({ kind: 'selected', ids: ['event-0', 'removed'] }, series), { kind: 'selected', ids: ['event-0'] });
+  assert.deepEqual(reconcileEventSelection({ kind: 'selected', ids: ['removed'] }, series), { kind: 'selected', ids: ['event-0', 'event-1', 'event-2', 'event-3', 'event-4'] });
 });
 
 test('price domain fits only the supplied selected series', () => {

@@ -13,6 +13,7 @@ type Props = {
   selectedIds: string[];
   colorById: Map<string, string>;
   onToggle: (id: string) => void;
+  onDeselectAll: () => void;
   onReset: () => void;
 };
 
@@ -20,7 +21,7 @@ function eventDate(startsAt: string) {
   return new Date(startsAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function OverviewEventSelector({ events, selectedIds, colorById, onToggle, onReset }: Props) {
+export function OverviewEventSelector({ events, selectedIds, colorById, onToggle, onDeselectAll, onReset }: Props) {
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const selected = new Set(selectedIds);
@@ -40,6 +41,7 @@ export function OverviewEventSelector({ events, selectedIds, colorById, onToggle
     </div>
     {atLimit && <span className="text-xs text-muted-foreground">Up to {MAX_SELECTED_EVENTS} at a time</span>}
     <div className="ml-auto flex shrink-0 items-center gap-1">
+      <Button type="button" variant="ghost" size="sm" onClick={onDeselectAll} disabled={selectedIds.length === 0}>Deselect all</Button>
       <Button type="button" variant="ghost" size="sm" onClick={onReset}>Reset</Button>
     </div>
     <span className="sr-only" aria-live="polite">{countText}</span>
@@ -81,6 +83,7 @@ export function OverviewEventSelector({ events, selectedIds, colorById, onToggle
             </div>
           </FieldSet>
           <div className="flex shrink-0 items-center gap-1 border-t pt-3">
+            <Button type="button" variant="ghost" size="sm" onClick={onDeselectAll} disabled={selectedIds.length === 0}>Deselect all</Button>
             <Button type="button" variant="ghost" size="sm" onClick={onReset}>Reset</Button>
             <DrawerClose render={<Button type="button" className="ml-auto" size="sm">Done</Button>} />
           </div>

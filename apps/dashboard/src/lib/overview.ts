@@ -5,6 +5,7 @@ export type Metric = 'ask' | 'bid';
 export type Range = '7d' | '30d' | '90d';
 export type Filters = { query: string; venues: string[]; cities: string[]; metric: Metric; range: Range };
 export type Series = { id: string; title: string; venue: string; startsAt: string; points: { at: number; value: number; observationId: string }[]; latest: number | null; latestAt: number | null; ticketType: string | null; changeCents: number | null; trackedBy?: string[] };
+export type EventSelection = { kind: 'default' } | { kind: 'selected'; ids: string[] } | { kind: 'empty' };
 
 export const RANGE_DAYS: Record<Range, number> = { '7d': 7, '30d': 30, '90d': 90 };
 export const MAX_SELECTED_EVENTS = 5;
@@ -40,20 +41,33 @@ export function defaultEventSelection(series: Series[], bids?: Series[], limit =
   return series.filter((item) => hasVisibleData(item, bids)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, limit).map((item) => item.id);
 }
 
-export function reconcileEventSelection(selectedIds: string[], series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): string[] {
+export function reconcileEventSelection(selection: EventSelection, series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): EventSelection {
+  if (selection.kind !== 'selected') return selection;
   const available = series.filter((item) => hasVisibleData(item, bids));
   const availableIds = new Set(available.map((item) => item.id));
-  const retained = selectedIds.filter((id) => availableIds.has(id)).slice(0, limit);
-  return retained.length > 0 ? retained : defaultEventSelection(available, bids, limit);
+  const retained = selection.ids.filter((id) => availableIds.has(id)).slice(0, limit);
+  if (retained.length > 0) return { kind: 'selected', ids: retained };
+  const defaults = defaultEventSelection(available, bids, limit);
+  return defaults.length > 0 ? { kind: 'selected', ids: defaults } : { kind: 'default' };
 }
 
-export function toggleEventSelection(selectedIds: string[], id: string, series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): string[] {
+export function eventSelectionIds(selection: EventSelection, series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): string[] {
+  const reconciled = reconcileEventSelection(selection, series, bids, limit);
+  if (reconciled.kind === 'empty') return [];
+  if (reconciled.kind === 'selected') return reconciled.ids;
+  return defaultEventSelection(series, bids, limit);
+}
+
+export function toggleEventSelection(selection: EventSelection, id: string, series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): EventSelection {
   const available = series.filter((item) => hasVisibleData(item, bids));
-  if (!available.some((item) => item.id === id)) return reconcileEventSelection(selectedIds, available, bids, limit);
-  const selected = reconcileEventSelection(selectedIds, available, bids, limit);
-  return selected.includes(id)
-    ? reconcileEventSelection(selected.filter((selectedId) => selectedId !== id), available, bids, limit)
-    : selected.length >= limit ? selected : [...selected, id];
+  const current = reconcileEventSelection(selection, available, bids, limit);
+  const selectedIds = eventSelectionIds(current, available, bids, limit);
+  if (!available.some((item) => item.id === id)) return current;
+  if (selectedIds.includes(id)) {
+    const remaining = selectedIds.filter((selectedId) => selectedId !== id);
+    return remaining.length > 0 ? { kind: 'selected', ids: remaining } : { kind: 'empty' };
+  }
+  return selectedIds.length >= limit ? current : { kind: 'selected', ids: [...selectedIds, id] };
 }
 
 export function priceDomain(series: Series[], bids?: Series[]): [number, number] {

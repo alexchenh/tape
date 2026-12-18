@@ -68,7 +68,7 @@ Theme: System, Light or Dark, chosen under Appearance on the Account page. Syste
 ## Layout
 
 - Clickable rows (tables and lists) show hover with a muted background only. Never underline the text on hover.
-- A chart draws at most five selected event series, so no two series share a color. The Overview starts with the five earliest events with data. Use the event chips under the chart to choose which events appear; unselected events are disabled at the five-event limit.
+- A chart draws at most five selected event series, so no two series share a color. The Overview starts with the five earliest events with data, and the selection may be empty. Use the event chips under the chart to choose which events appear; unselected events are disabled at the five-event limit. Deselect all clears the selection, and Reset restores the default five.
 - Price history marks partial snapshots with hollow points. Only their tooltips say "Partial snapshot"; full snapshot tooltips have no status line.
 - Page: `h1` at `text-2xl font-semibold tracking-tight`, one line of muted description under it.
 - Group related settings in a Card with a CardTitle and CardDescription. Put the status in CardAction as a Badge.

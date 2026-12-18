@@ -14,7 +14,7 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { buildSeries, citiesOf, defaultEventSelection, priceDomain, reconcileEventSelection, toggleEventSelection, venuesOf, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, toggleEventSelection, venuesOf, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
 import { cn } from '@/lib/utils';
 import pluralize from 'pluralize';
@@ -76,7 +76,7 @@ function OverviewControls({ query, venue, cities, ticketType, metric, range, ven
 }
 
 /** `bids` is set in Both mode: each event gets its ask line (solid) and bid line (dashed) in one color. */
-function Chart({ series, bids, focus, onOpen, height = 'h-80' }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series, observationId: string) => void; height?: 'h-80' | 'h-full min-h-0' }) {
+function Chart({ series, bids, focus, onOpen, height = 'h-80', emptySelection = false }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series, observationId: string) => void; height?: 'h-80' | 'h-full min-h-0'; emptySelection?: boolean }) {
   const bidOf = (item: Series) => bids?.find((candidate) => candidate.id === item.id);
   // Hovering a dot shows that dot's price. The chart's own tooltip follows the x position, so events whose snapshots share a time would show the wrong one.
   const [hover, setHover] = useState<{ id: string; key: string; value: number; row: Record<string, number | string>; x: number; y: number } | null>(null);
@@ -94,7 +94,17 @@ function Chart({ series, bids, focus, onOpen, height = 'h-80' }: { series: Serie
     return () => { window.removeEventListener('mousemove', move); };
   }, [hover, overLine], 'clear the chart highlight when the pointer is over anything but a dot or a line');
   const drawn = series.filter((item) => item.points.length > 0 || (bidOf(item)?.points.length ?? 0) > 0);
-  if (!drawn.length) return <p className="py-16 text-center text-sm text-muted-foreground">No snapshots match these filters.</p>;
+  if (!drawn.length) {
+    const message = emptySelection
+      ? <Empty className={cn('border-0 gap-1 p-4', height === 'h-full min-h-0' ? 'min-h-0 flex-1' : 'h-80')}>
+        <EmptyHeader className="gap-1">
+          <EmptyTitle className="text-muted-foreground">No events selected</EmptyTitle>
+          <EmptyDescription>Choose up to 5 events below.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+      : <p className="py-16 text-center text-sm text-muted-foreground">No snapshots match these filters.</p>;
+    return height === 'h-full min-h-0' ? <div className="flex min-h-0 w-full flex-1 flex-col">{message}</div> : message;
+  }
   const domain = priceDomain(drawn, bids);
   const keyOf = (index: number) => 's' + index;
   const bidKey = (index: number) => 'b' + index;
@@ -174,7 +184,7 @@ export function HomePage() {
   const [range, setRange] = useState<Range>('30d');
   const [focus, setFocus] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
-  const [eventSelection, setEventSelection] = useState<{ key: string; ids: string[] }>({ key: '', ids: [] });
+  const [eventSelection, setEventSelection] = useState<{ key: string; selection: EventSelection }>({ key: '', selection: { kind: 'default' } });
   const expandButton = useRef<HTMLElement | null>(null);
 
   // The unfiltered overview also lists every ticket type, so the type filter keeps its options while one type is picked.
@@ -192,9 +202,11 @@ export function HomePage() {
   // The selection only contains events the current range and metric can draw.
   const charted = series.filter((item) => item.points.length > 0 || (bids?.find((bid) => bid.id === item.id)?.points.length ?? 0) > 0);
   const selectionKey = JSON.stringify(charted.map((item) => item.id));
-  const reconciledSelection = reconcileEventSelection(eventSelection.ids, charted, bids);
-  if (eventSelection.key !== selectionKey) setEventSelection({ key: selectionKey, ids: reconciledSelection });
-  const selectedEventIds = eventSelection.key === selectionKey ? eventSelection.ids : reconciledSelection;
+  const reconciledSelection = reconcileEventSelection(eventSelection.selection, charted, bids);
+  if (eventSelection.key !== selectionKey) setEventSelection({ key: selectionKey, selection: reconciledSelection });
+  const currentSelection = eventSelection.key === selectionKey ? eventSelection.selection : reconciledSelection;
+  const selectedEventIds = eventSelectionIds(currentSelection, charted, bids);
+  const noEventsSelected = currentSelection.kind === 'empty';
   const selectedSet = new Set(selectedEventIds);
   const chartedIds = new Set(charted.filter((item) => selectedSet.has(item.id)).map((item) => item.id));
   const open = (item: Series, observationId?: string) => navigate(eventHref(item.id, observationId, ticketType || undefined));
@@ -203,9 +215,13 @@ export function HomePage() {
   const chartSeries = charted.filter((item) => chartedIds.has(item.id));
   const chartBids = bids?.filter((item) => chartedIds.has(item.id));
   const colorById = new Map(chartSeries.map((item, index) => [item.id, PALETTE[index % PALETTE.length]]));
-  const toggleEvent = (id: string) => setEventSelection({ key: selectionKey, ids: toggleEventSelection(selectedEventIds, id, charted, bids) });
-  const resetEvents = () => setEventSelection({ key: selectionKey, ids: defaultEventSelection(charted, bids) });
-  const eventSelector = data && <OverviewEventSelector events={charted} selectedIds={selectedEventIds} colorById={colorById} onToggle={toggleEvent} onReset={resetEvents} />;
+  const toggleEvent = (id: string) => setEventSelection({ key: selectionKey, selection: toggleEventSelection(currentSelection, id, charted, bids) });
+  const deselectAllEvents = () => setEventSelection({ key: selectionKey, selection: { kind: 'empty' } });
+  const resetEvents = () => {
+    const ids = defaultEventSelection(charted, bids);
+    setEventSelection({ key: selectionKey, selection: ids.length > 0 ? { kind: 'selected', ids } : { kind: 'default' } });
+  };
+  const eventSelector = data && <OverviewEventSelector events={charted} selectedIds={selectedEventIds} colorById={colorById} onToggle={toggleEvent} onDeselectAll={deselectAllEvents} onReset={resetEvents} />;
 
   // Nothing tracked yet: the overview is your own events, so point at the list of everyone's.
   if (data && data.events.length === 0) return <div className="space-y-6">
@@ -239,7 +255,7 @@ export function HomePage() {
           </CardAction>
         </CardHeader>
         <CardContent>
-          {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
+          {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
           {eventSelector}
         </CardContent>
       </Card>
@@ -256,7 +272,7 @@ export function HomePage() {
           <OverviewControls {...controls} />
           {error && <div role="alert" className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
           <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col">
-            {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="h-full min-h-0" /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
+            {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="h-full min-h-0" emptySelection={noEventsSelected} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
           </div>
           {eventSelector}
         </div>
