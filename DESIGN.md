@@ -30,6 +30,8 @@ Buttons are text-only by default. Add an icon only to:
 2. A link that leaves the app: trailing external-link icon (Open CrowdVolt, Open private browser).
 3. An action that shows progress in place: a leading icon that becomes a spinner while it runs (Refresh snapshot).
 
+A dropdown trigger names its action and places a trailing chevron after it. A menu of destinations puts each target mark before its name, its destination kind at the right, and a copy action after a separator.
+
 Progress and success feedback for an action stay out of the page body. The button shows the progress (spinner, label like "Refreshing…"), and a `toast` from `sonner` (the shadcn Sonner `Toaster`, mounted once in `App`) reports success: `toast.success` for a saved result, `toast.warning` for a partial one. Failures that need a decision or a retry stay inline as an `ErrorNotice` or `Alert`, because a toast disappears. Call `toast` from the code that finishes the work (the refresh store does), not from a render.
 
 Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. Icon-only buttons need an `aria-label` and a tooltip. Place icons with `data-icon="inline-start"` or `"inline-end"`, not a literal space.

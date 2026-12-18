@@ -4,9 +4,11 @@ Let an AI agent use Tape without a browser: through a remote MCP server or the `
 
 ## Set up
 
-1. Sign in, open **Account** in the sidebar and scroll to **Agent access** and select **Copy prompt**.
-2. Paste the prompt into your agent. It explains Tape, the MCP server URL, how to add it to Claude Code, Codex, Cursor and Claude, the CLI, and three example tasks.
-3. For MCP, your client opens a browser where you sign in to Tape and approve it. No token is involved (see [Connecting by sign-in](#connecting-by-sign-in)).
+1. Sign in, open **Account** in the sidebar and scroll to **Agent access**, then open **Send to agent**.
+2. Select **Claude**, **Claude Code**, **ChatGPT** or **Grok** to open a prefilled prompt. Select **Devin** to copy the prompt and open Devin in a new tab. Choose **Copy prompt** to copy it without opening another app.
+3. If a prompt is too long for a target URL, select that target to copy the prompt, then paste it into the app.
+4. A prompt with a newly created token only offers **Copy prompt**. Tape never puts a token in a URL.
+5. For MCP, your client opens a browser where you sign in to Tape and approve it. No token is involved (see [Connecting by sign-in](#connecting-by-sign-in)).
 
 API tokens are the fallback for the CLI, scripts and clients that cannot sign in. Create one on the same page. The real token is in the prompt only while it is shown, right after you create it. Later the prompt holds a `YOUR_TOKEN` placeholder. Tape stores only a SHA-256 hash, so a lost token cannot be shown again; revoke it and create a new one.
 

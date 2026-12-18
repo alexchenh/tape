@@ -1,14 +1,22 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Menu as MenuPrimitive } from '@base-ui/react/menu';
+import { ChevronDownIcon, CopyIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AgentLogo } from '@/components/agent-logos';
 import { buildAgentPrompt } from '@/lib/agent-prompt';
+import { buildAgentPromptMenu, type AgentPromptTarget } from '@/lib/agent-links';
 import pluralize from 'pluralize';
 
 type Token = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
@@ -26,7 +34,7 @@ const ERRORS: Record<string, string> = {
 function useCopy() {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = useCallback(async (key: string, text: string) => {
-    try { await navigator.clipboard.writeText(text); setCopied(key); window.setTimeout(() => setCopied((current) => current === key ? null : current), 2000); } catch { setCopied(null); }
+    try { await navigator.clipboard.writeText(text); setCopied(key); window.setTimeout(() => setCopied((current) => current === key ? null : current), 2000); return true; } catch { setCopied(null); return false; }
   }, []);
   return { copied, copy };
 }
@@ -94,8 +102,32 @@ export function AgentAccessPage() {
   }
 
   const prompt = buildAgentPrompt(window.location.origin, fresh?.token, oauth);
+  const promptMenu = buildAgentPromptMenu(prompt, fresh !== null);
   const serverUrl = window.location.origin + '/mcp';
   const full = (tokens?.length ?? 0) >= MAX_TOKENS;
+
+  async function copyPrompt(notice?: string) {
+    const didCopy = await copy('prompt', prompt);
+    if (didCopy && notice) toast.success(notice);
+  }
+
+  function sendToAgent(target: AgentPromptTarget) {
+    if (target.action.kind === 'open') {
+      window.open(target.action.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (target.action.kind === 'protocol') {
+      const link = document.createElement('a');
+      link.href = target.action.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.click();
+      return;
+    }
+    if (target.action.kind === 'copy-and-open') window.open(target.action.url, '_blank', 'noopener,noreferrer');
+    void copyPrompt(`Copied. Paste it into ${target.name}.`);
+  }
+
   return <section aria-labelledby="agent-access-heading" className="space-y-6">
     <h2 id="agent-access-heading" className="text-xl font-semibold tracking-tight">Agent access</h2>
     {error && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
@@ -103,10 +135,47 @@ export function AgentAccessPage() {
     <Card>
       <CardHeader>
         <CardTitle>Copy the MCP setup prompt</CardTitle>
-        <CardDescription>{oauth ? 'Paste it into your agent. It connects by sign-in, so no token is needed.' : fresh ? 'Includes your new token. Paste it into your agent.' : 'Uses a YOUR_TOKEN placeholder. Create a token below to include a real one.'}{oauth && fresh ? ' Your new token is included for the fallback options.' : ''}</CardDescription>
-        <CardAction><Button onClick={() => void copy('prompt', prompt)}>{copied === 'prompt' ? 'Copied' : 'Copy prompt'}</Button></CardAction>
+        <CardDescription>{fresh ? 'Includes your new token. Paste it into your agent.' : oauth ? 'Paste it into your agent. It connects by sign-in, so no token is needed.' : 'Uses a YOUR_TOKEN placeholder. Create a token below to include a real one.'}</CardDescription>
+        <CardAction>
+          {promptMenu.kind === 'copy-only'
+            ? <Button onClick={() => void copyPrompt()}>{copied === 'prompt' ? 'Copied' : 'Copy prompt'}</Button>
+            : <DropdownMenu>
+              <ButtonGroup aria-label="Send the setup prompt">
+                <DropdownMenuTrigger render={<Button /> }>
+                  <span aria-hidden="true" className="flex items-center -space-x-1">
+                    {promptMenu.targets.slice(0, 4).map((target) => <AgentLogo key={target.id} target={target.id} size="trigger" />)}
+                  </span>
+                  Send to agent
+                </DropdownMenuTrigger>
+                <ButtonGroupSeparator />
+                <Tooltip>
+                  <TooltipTrigger render={<MenuPrimitive.Trigger render={<Button size="icon" aria-label="Open send to agent menu" />} />}>
+                    <ChevronDownIcon data-icon="inline-end" />
+                  </TooltipTrigger>
+                  <TooltipContent>Open send to agent menu</TooltipContent>
+                </Tooltip>
+              </ButtonGroup>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  {promptMenu.targets.map((target) => <DropdownMenuItem key={target.id} onClick={() => sendToAgent(target)}>
+                    <AgentLogo target={target.id} />
+                    <span>{target.name}</span>
+                    <span className="ml-auto pl-6 text-xs text-muted-foreground">{target.kind}</span>
+                  </DropdownMenuItem>)}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => void copyPrompt('Copied.')}>
+                    <CopyIcon data-icon="inline-start" />
+                    {copied === 'prompt' ? 'Copied' : 'Copy prompt'}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>}
+        </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
+        {promptMenu.kind === 'copy-only' && <p className="text-sm text-muted-foreground">Contains your token, so it can only be copied.</p>}
         {oauth && <div className="flex flex-wrap items-center gap-2"><Input readOnly value={serverUrl} aria-label="MCP server URL" className="max-w-md font-mono" onFocus={(event) => event.currentTarget.select()} /><Button type="button" variant="outline" onClick={() => void copy('url', serverUrl)}>{copied === 'url' ? 'Copied' : 'Copy server URL'}</Button></div>}
       </CardContent>
     </Card>
