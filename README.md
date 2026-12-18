@@ -2,6 +2,7 @@
   <img src="apps/dashboard/public/tape-logo.png" alt="Tape logo" width="112" />
   <h1>Tape</h1>
   <p>Collect ticket asks and bids for live events, then query their price history.</p>
+  <p><a href="https://tape.alexchen.dev"><strong>tape.alexchen.dev</strong></a></p>
   <p>
     <a href="https://github.com/alexchenh/tape/actions/workflows/ci.yml"><img src="https://github.com/alexchenh/tape/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
