@@ -162,7 +162,7 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
       })}
     </LineChart>
   </ChartContainer>;
-  return height === 'fill' ? <div className="flex min-h-0 w-full flex-1 flex-col">{chart}</div> : chart;
+  return height === 'fill' ? <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">{chart}</div> : chart;
 }
 
 const NO_TYPES: string[] = [];
@@ -275,7 +275,7 @@ export function HomePage() {
           </DialogHeader>
           <div className="min-w-0 [&>div>input]:max-w-full [&>div>input]:sm:max-w-72"><OverviewControls {...controls} /></div>
           {error && <div role="alert" className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
-          <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col">
+          <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col overflow-hidden">
             {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="fill" emptySelection={noEventsSelected} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
           </div>
           {eventSelector}
