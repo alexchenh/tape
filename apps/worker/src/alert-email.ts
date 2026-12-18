@@ -38,5 +38,5 @@ export function priceAlertEmail(alert: PriceAlertEmail): { subject: string; text
     showLink: true,
     footer: manage
   });
-  return { subject: `Tape alert: ${headline}`, text, html };
+  return { subject: `Tape alert for ${headline}`, text, html };
 }

@@ -34,6 +34,8 @@ Progress and success feedback for an action stay out of the page body. The butto
 
 Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. Icon-only buttons need an `aria-label` and a tooltip. Place icons with `data-icon="inline-start"` or `"inline-end"`, not a literal space.
 
+Charts that open full screen use a ghost icon button labeled "Full screen" with a matching tooltip. Open them in a viewport-sized shadcn Dialog, keep the chart controls shared with the page, return focus to the opener, and pad the dialog content for safe areas on phones.
+
 ## Color
 
 Use theme tokens from `apps/dashboard/src/styles.css`, never raw colors.
@@ -66,7 +68,8 @@ Theme: System, Light or Dark, chosen under Appearance on the Account page. Syste
 ## Layout
 
 - Clickable rows (tables and lists) show hover with a muted background only. Never underline the text on hover.
-- A chart draws at most as many series as the chart palette has colors (five), so no two series share a color. The overview starts with the earliest events and offers "Show N more" and "Show fewer" under the chart; past five, colors repeat.
+- A chart draws at most five selected event series, so no two series share a color. The Overview starts with the five earliest events with data. Use the event chips under the chart to choose which events appear; unselected events are disabled at the five-event limit.
+- Price history marks partial snapshots with hollow points. Only their tooltips say "Partial snapshot"; full snapshot tooltips have no status line.
 - Page: `h1` at `text-2xl font-semibold tracking-tight`, one line of muted description under it.
 - Group related settings in a Card with a CardTitle and CardDescription. Put the status in CardAction as a Badge.
 - A setting row (label, helper text, control) is an `Item variant="outline"` with the control in `ItemActions`. On or off settings use a `Switch`, not a button.

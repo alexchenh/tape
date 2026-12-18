@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkPullRequest, type PullRequest } from './rules.ts';
+import { checkPullRequest, formatFindingsSummary, type PullRequest } from './rules.ts';
 
 const ok: PullRequest = { title: 'fix(dashboard): wrap the chart legend', body: '## Summary\nx\n\n## Verification\n- pnpm check passes', draft: false, created: [], modified: ['apps/worker/src/index.ts'], deleted: [], comments: [] };
 const check = (patch: Partial<PullRequest>) => checkPullRequest({ ...ok, ...patch });
@@ -51,4 +51,9 @@ test('applied migrations are never edited or deleted, and a new one asks for how
 
 test('a long description is a warning', () => {
   assert.equal(check({ body: ok.body + '\n'.repeat(45) }).warns.length, 1);
+});
+
+test('the job summary lists failures and warnings, or reports no findings', () => {
+  assert.equal(formatFindingsSummary({ fails: [], warns: [] }), '## Danger findings\n\nNo findings.');
+  assert.equal(formatFindingsSummary({ fails: ['Bad title'], warns: ['No screenshots'] }), '## Danger findings\n\n### Failures\n- Bad title\n\n### Warnings\n- No screenshots');
 });

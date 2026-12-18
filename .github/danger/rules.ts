@@ -47,3 +47,11 @@ export function checkPullRequest(pr: PullRequest): { fails: string[]; warns: str
   if (body.split('\n').length > LONG_BODY_LINES) warns.push(`The description is over ${LONG_BODY_LINES} lines. Move screenshots and long logs to a PR comment (\`gh pr comment --attach\`) and link to it.`);
   return { fails, warns };
 }
+
+export function formatFindingsSummary(findings: { fails: string[]; warns: string[] }): string {
+  const sections = ['## Danger findings'];
+  if (findings.fails.length > 0) sections.push(`### Failures\n${findings.fails.map((message) => `- ${message}`).join('\n')}`);
+  if (findings.warns.length > 0) sections.push(`### Warnings\n${findings.warns.map((message) => `- ${message}`).join('\n')}`);
+  if (findings.fails.length === 0 && findings.warns.length === 0) sections.push('No findings.');
+  return sections.join('\n\n');
+}

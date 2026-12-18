@@ -21,6 +21,20 @@ test('every email is the same layout: logo, card, a button and a footer', () => 
   }
 });
 
+test('price alert subjects keep the event title, including its own colons', () => {
+  const email = (eventTitle: string) => priceAlertEmail({
+    eventTitle, side: 'bid', ticketType: null, direction: 'above', targetCents: 5300, valueCents: 5300,
+    observedAt: '2026-12-15T18:00:00Z', timeZone: 'America/New_York', url: origin + '/events/lyny', notificationId: 'notice'
+  });
+  const normalTitle = email('LYNY');
+  assert.equal(normalTitle.subject, 'Tape alert for LYNY: best bid is $53.00');
+
+  const colonTitle = email('LYNY: Championship');
+  assert.equal(colonTitle.subject, 'Tape alert for LYNY: Championship: best bid is $53.00');
+  assert.equal(colonTitle.text.split('\n')[0], 'LYNY: Championship: best bid is $53.00');
+  assert.ok(colonTitle.html.includes('LYNY: Championship: your alert, best bid at or above $53.00, was reached.'));
+});
+
 test('what a person typed is escaped in the HTML and kept as written in the text', () => {
   const message = '<script>alert(1)</script> & "quotes"\nsecond line';
   const mail = feedbackEmail({ origin, from: 'a+b@example.test', userId: 'u1', message });

@@ -7,6 +7,7 @@ export type Filters = { query: string; venues: string[]; cities: string[]; metri
 export type Series = { id: string; title: string; venue: string; startsAt: string; points: { at: number; value: number; observationId: string }[]; latest: number | null; latestAt: number | null; ticketType: string | null; changeCents: number | null; trackedBy?: string[] };
 
 export const RANGE_DAYS: Record<Range, number> = { '7d': 7, '30d': 30, '90d': 90 };
+export const MAX_SELECTED_EVENTS = 5;
 
 export function metricValue(point: Pick<OverviewPoint, 'askCents' | 'bidCents'>, metric: Metric): number | null {
   return metric === 'ask' ? point.askCents : point.bidCents;
@@ -29,6 +30,53 @@ export function buildSeries(events: OverviewEvent[], filters: Filters, now = Dat
       return { id: event.id, title: event.title, venue: event.venue, startsAt: event.startsAt, points, latest: last, latestAt: lastAt, ticketType, changeCents, trackedBy: event.trackedBy };
     })
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+}
+
+function hasVisibleData(series: Series, bids?: Series[]): boolean {
+  return series.points.length > 0 || (bids?.find((bid) => bid.id === series.id)?.points.length ?? 0) > 0;
+}
+
+export function defaultEventSelection(series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): string[] {
+  return series.filter((item) => hasVisibleData(item, bids)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, limit).map((item) => item.id);
+}
+
+export function reconcileEventSelection(selectedIds: string[], series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): string[] {
+  const available = series.filter((item) => hasVisibleData(item, bids));
+  const availableIds = new Set(available.map((item) => item.id));
+  const retained = selectedIds.filter((id) => availableIds.has(id)).slice(0, limit);
+  return retained.length > 0 ? retained : defaultEventSelection(available, bids, limit);
+}
+
+export function toggleEventSelection(selectedIds: string[], id: string, series: Series[], bids?: Series[], limit = MAX_SELECTED_EVENTS): string[] {
+  const available = series.filter((item) => hasVisibleData(item, bids));
+  if (!available.some((item) => item.id === id)) return reconcileEventSelection(selectedIds, available, bids, limit);
+  const selected = reconcileEventSelection(selectedIds, available, bids, limit);
+  return selected.includes(id)
+    ? reconcileEventSelection(selected.filter((selectedId) => selectedId !== id), available, bids, limit)
+    : selected.length >= limit ? selected : [...selected, id];
+}
+
+export function priceDomain(series: Series[], bids?: Series[]): [number, number] {
+  const values = series.flatMap((item) => [
+    ...item.points.map((point) => point.value),
+    ...(bids?.find((bid) => bid.id === item.id)?.points.map((point) => point.value) ?? [])
+  ]).filter(Number.isFinite);
+  if (values.length === 0) return [0, 100];
+
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const range = maximum - minimum;
+  const padding = range === 0 ? Math.max(maximum * 0.05, 500) : range * 0.05;
+  const paddedMinimum = Math.max(0, minimum - padding);
+  const paddedMaximum = maximum + padding;
+  const targetStepDollars = Math.max((paddedMaximum - paddedMinimum) / 500, 0.01);
+  const magnitude = 10 ** Math.floor(Math.log10(targetStepDollars));
+  const fraction = targetStepDollars / magnitude;
+  const stepDollars = (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude;
+  const step = stepDollars * 100;
+  const lower = Math.max(0, Math.floor(paddedMinimum / step) * step);
+  const upper = Math.ceil(paddedMaximum / step) * step;
+  return [lower, upper > lower ? upper : lower + step];
 }
 
 export function citiesOf(events: OverviewEvent[]) {

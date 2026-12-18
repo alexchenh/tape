@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { buildSeries, citiesOf, metricValue, type OverviewEvent } from '../src/lib/overview.ts';
+import { buildSeries, citiesOf, defaultEventSelection, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, toggleEventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -11,6 +11,11 @@ const events: OverviewEvent[] = [
   { id: 'b', title: 'Other', venue: 'Avant', city: 'Boston, MA', startsAt: '2026-12-31T00:00:00Z', points: [] }
 ];
 const base = { query: '', venues: [] as string[], cities: [] as string[], metric: 'ask' as const, range: '30d' as const };
+
+function chartSeries(id: string, values: number[]): Series {
+  const day = Number(id.match(/\d+$/)?.[0] ?? 0);
+  return { id, title: id, venue: 'Venue', startsAt: new Date(Date.parse('2027-01-01T00:00:00Z') + day * 86400e3).toISOString(), points: values.map((value, index) => ({ at: index, value, observationId: id + '-' + index })), latest: values.at(-1) ?? null, latestAt: values.length ? values.length - 1 : null, ticketType: null, changeCents: null };
+}
 
 test('metricValue picks the requested side and keeps a missing side null', () => {
   assert.equal(metricValue({ askCents: 9300, bidCents: 6300 }, 'ask'), 9300);
@@ -31,4 +36,50 @@ test('buildSeries applies range, venue and search filters and computes change', 
   assert.deepEqual(citiesOf([...events, { ...events[1], id: 'c', city: null }]), ['Boston, MA', 'New York, NY'], 'unique, sorted, no empty city');
   assert.deepEqual(buildSeries(events, { ...base, query: 'sos' }, NOW).map((s) => s.id), ['a']);
   assert.equal(buildSeries(events, { ...base, metric: 'bid' }, NOW).find((s) => s.id === 'a')!.points.length, 1, 'skips points missing the metric');
+});
+
+test('event selection defaults to the five earliest events with data', () => {
+  const series = [chartSeries('event-6', [5006]), chartSeries('event-5', [5005]), chartSeries('event-4', [5004]), chartSeries('event-3', [5003]), chartSeries('event-2', [5002]), chartSeries('event-1', [5001]), chartSeries('event-0', [5000]), chartSeries('no-data', [])];
+  assert.deepEqual(defaultEventSelection(series), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
+});
+
+test('event selection keeps its five-event cap and default selection is earliest first', () => {
+  const series = Array.from({ length: 8 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
+  const initial = defaultEventSelection(series);
+  assert.equal(initial.length, MAX_SELECTED_EVENTS);
+  assert.deepEqual(toggleEventSelection(initial, 'event-7', series), initial);
+  assert.deepEqual(defaultEventSelection(series), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
+});
+
+test('event selection removes dropped events and falls back when every selection drops out', () => {
+  const series = Array.from({ length: 7 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
+  assert.deepEqual(reconcileEventSelection(['event-0', 'removed'], series), ['event-0']);
+  assert.deepEqual(reconcileEventSelection(['removed'], series), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
+});
+
+test('price domain fits only the supplied selected series', () => {
+  const cheap = [chartSeries('cheap', [4500, 6000])];
+  const expensive = chartSeries('pricey', [22000]);
+  const cheapDomain = priceDomain(cheap);
+  const combinedDomain = priceDomain([...cheap, expensive]);
+  assert.ok(cheapDomain[0] > 0);
+  assert.ok(cheapDomain[1] < 22000);
+  assert.ok(combinedDomain[0] <= 4500);
+  assert.ok(combinedDomain[1] >= 22000);
+  assert.ok(combinedDomain[1] > cheapDomain[1]);
+});
+
+test('price domain includes bid values in Both mode', () => {
+  const asks = [chartSeries('event', [5200])];
+  const bids = [chartSeries('event', [3800])];
+  const domain = priceDomain(asks, bids);
+  assert.ok(domain[0] <= 3800);
+  assert.ok(domain[1] >= 5200);
+});
+
+test('price domain gives a flat line visible space and a no-data fallback', () => {
+  const flat = priceDomain([chartSeries('flat', [5000])]);
+  assert.ok(flat[0] < 5000);
+  assert.ok(flat[1] > 5000);
+  assert.deepEqual(priceDomain([]), [0, 100]);
 });
