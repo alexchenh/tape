@@ -34,7 +34,7 @@ Progress and success feedback for an action stay out of the page body. The butto
 
 Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. Icon-only buttons need an `aria-label` and a tooltip. Place icons with `data-icon="inline-start"` or `"inline-end"`, not a literal space.
 
-Charts that open full screen use a ghost icon button labeled "Full screen" with a matching tooltip. Open them in a viewport-sized shadcn Dialog, keep the chart controls shared with the page, return focus to the opener, and pad the dialog content for safe areas on phones.
+Charts that open full screen use a ghost icon button labeled "Full screen" with a matching tooltip. Open them in a large, centered shadcn Dialog with a visible backdrop and room around the panel. Keep the chart controls shared with the page, return focus to the opener, and account for safe areas on phones.
 
 ## Color
 

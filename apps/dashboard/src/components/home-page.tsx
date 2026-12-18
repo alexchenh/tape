@@ -3,14 +3,14 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useExternalEffect } from '@/lib/effects';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { ChevronRight, Maximize2 } from 'lucide-react';
+import { ChevronRight, Maximize2, XIcon } from 'lucide-react';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/segmented';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
-import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -76,7 +76,7 @@ function OverviewControls({ query, venue, cities, ticketType, metric, range, ven
 }
 
 /** `bids` is set in Both mode: each event gets its ask line (solid) and bid line (dashed) in one color. */
-function Chart({ series, bids, focus, onOpen, height = 'h-80', emptySelection = false }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series, observationId: string) => void; height?: 'h-80' | 'h-full min-h-0'; emptySelection?: boolean }) {
+function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = false }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series, observationId: string) => void; height?: 'card' | 'fill'; emptySelection?: boolean }) {
   const bidOf = (item: Series) => bids?.find((candidate) => candidate.id === item.id);
   // Hovering a dot shows that dot's price. The chart's own tooltip follows the x position, so events whose snapshots share a time would show the wrong one.
   const [hover, setHover] = useState<{ id: string; key: string; value: number; row: Record<string, number | string>; x: number; y: number } | null>(null);
@@ -96,14 +96,14 @@ function Chart({ series, bids, focus, onOpen, height = 'h-80', emptySelection = 
   const drawn = series.filter((item) => item.points.length > 0 || (bidOf(item)?.points.length ?? 0) > 0);
   if (!drawn.length) {
     const message = emptySelection
-      ? <Empty className={cn('border-0 gap-1 p-4', height === 'h-full min-h-0' ? 'min-h-0 flex-1' : 'h-80')}>
+      ? <Empty className={cn('border-0 gap-1 p-4', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')}>
         <EmptyHeader className="gap-1">
           <EmptyTitle className="text-muted-foreground">No events selected</EmptyTitle>
           <EmptyDescription>Choose up to 5 events below.</EmptyDescription>
         </EmptyHeader>
       </Empty>
       : <p className="py-16 text-center text-sm text-muted-foreground">No snapshots match these filters.</p>;
-    return height === 'h-full min-h-0' ? <div className="flex min-h-0 w-full flex-1 flex-col">{message}</div> : message;
+    return height === 'fill' ? <div className="flex min-h-0 w-full flex-1 flex-col">{message}</div> : message;
   }
   const domain = priceDomain(drawn, bids);
   const keyOf = (index: number) => 's' + index;
@@ -137,7 +137,7 @@ function Chart({ series, bids, focus, onOpen, height = 'h-80', emptySelection = 
   const step = Math.ceil(days.length / 4);
   const even = [1, 3, 5].map((part) => Math.round(first + ((last - first) * part) / 6));
   const ticks = spanDays > 1 && days.length > 1 ? days.filter((_, index) => index % step === 0) : last > first ? even : undefined;
-  const chart = <ChartContainer config={config} className={cn('aspect-auto w-full [&_.recharts-cartesian-axis_text]:pointer-events-none', height === 'h-full min-h-0' ? 'min-h-0 flex-1' : height)} role="img" aria-label="Price history for your events. Select a point to open its snapshot.">
+  const chart = <ChartContainer config={config} className={cn('aspect-auto w-full [&_.recharts-cartesian-axis_text]:pointer-events-none', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')} role="img" aria-label="Price history for your events. Select a point to open its snapshot.">
     <LineChart data={rows} margin={{ left: 4, right: 12, top: 8 }}>
       <CartesianGrid vertical={false} />
       <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} interval={0} tickLine={false} axisLine={false} tickMargin={8} minTickGap={56} tickFormatter={fmtX} />
@@ -162,7 +162,7 @@ function Chart({ series, bids, focus, onOpen, height = 'h-80', emptySelection = 
       })}
     </LineChart>
   </ChartContainer>;
-  return height === 'h-full min-h-0' ? <div className="flex min-h-0 w-full flex-1 flex-col">{chart}</div> : chart;
+  return height === 'fill' ? <div className="flex min-h-0 w-full flex-1 flex-col">{chart}</div> : chart;
 }
 
 const NO_TYPES: string[] = [];
@@ -260,19 +260,23 @@ export function HomePage() {
         </CardContent>
       </Card>
       <DialogContent
-        className="inset-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 overflow-hidden rounded-none border-0 p-0 ring-0 sm:max-w-none sm:rounded-none"
+        className="flex h-[calc(100dvh_-_1rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-[calc(100vw_-_1rem_-_env(safe-area-inset-left)_-_env(safe-area-inset-right))] max-w-none flex-col overflow-hidden rounded-xl border p-6 ring-1 sm:h-[min(92dvh,920px)] sm:w-[min(96vw,1440px)] sm:max-w-none"
         showCloseButton={false}
         finalFocus={expandButton}
       >
-        <div className="flex size-full min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain pt-[max(env(safe-area-inset-top),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] pl-[max(env(safe-area-inset-left),1rem)]">
-          <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-4">
+        <Tooltip>
+          <TooltipTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Close full screen" className="absolute top-2 right-2" onClick={() => setFullScreen(false)} />}><XIcon /></TooltipTrigger>
+          <TooltipContent side="left">Close</TooltipContent>
+        </Tooltip>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain">
+          <DialogHeader className="shrink-0 gap-1">
             <DialogTitle className="text-lg">Price history</DialogTitle>
-            <DialogClose render={<Button type="button" variant="ghost" size="sm">Close full screen</Button>} />
+            <DialogDescription className="line-clamp-1 pr-8">{data ? withData + ' of ' + pluralize('event', data.events.length, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : 'Compare ticket prices over time for your events.'}</DialogDescription>
           </DialogHeader>
-          <OverviewControls {...controls} />
+          <div className="min-w-0 [&>div>input]:max-w-full [&>div>input]:sm:max-w-72"><OverviewControls {...controls} /></div>
           {error && <div role="alert" className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
           <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col">
-            {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="h-full min-h-0" emptySelection={noEventsSelected} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
+            {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="fill" emptySelection={noEventsSelected} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
           </div>
           {eventSelector}
         </div>
