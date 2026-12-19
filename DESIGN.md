@@ -13,7 +13,7 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 ## Headings and titles
 
 - A page's heading, its sidebar label, its breadcrumb and its browser tab title (`<name> · Tape`) are the same word: Overview, Events, Account, Audit log, Users. An event page uses the event's title for all of them.
-- A card never repeats its page's heading. Cards say what is in them: Price history, My events, Upcoming events, Past events.
+- A card never repeats its page's heading. Cards say what is in them: Price history, My events, My past events, Upcoming events, Past events.
 - Sentence case everywhere. The shared event page (`/e/:id`) sets its tab title the same way.
 
 ## Adding events
@@ -82,7 +82,7 @@ Theme: System, Light or Dark, chosen under Appearance on the Account page. Syste
 
 ## People and shared events
 
-- Overview is the viewer's own events, for admins too. Events is every event anyone added, in two sections: upcoming, and a collapsed Past events card. Each row shows Added by, who is Tracking, and a Track button, or a Tracking badge with a More actions menu whose Stop tracking item asks first, the same confirmation as the event page. A row never says Delete: leaving an event is Stop tracking. Clicks on the badge, menu and dialog do not open the row.
+- Overview is the viewer's own events, for admins too, with a collapsed My past events card. Events is every event anyone added, in two sections: upcoming, and a collapsed Past events card. Each row shows Added by, who is Tracking, and a Track button, or a Tracking badge with a More actions menu whose Stop tracking item asks first, the same confirmation as the event page. A row never says Delete: leaving an event is Stop tracking. Clicks on the badge, menu and dialog do not open the row.
 - A person is shown as first name and last initial ("Alex C.") with an avatar, never an email. People who hid their profile count toward the number but are not named. Use `AddedBy`, `Trackers` and `TrackButton` from `components/people.tsx`.
 - Only admins change a collection schedule. Members see the schedule read-only.
 - The event page header is the More actions menu (an ellipsis icon button) plus at most two buttons. Someone who can join sees Track and the menu, and Refresh snapshot (admins) and Copy share link are menu items. Someone who tracks the event sees Refresh snapshot, Share and the menu. Open CrowdVolt and Stop tracking are always in the menu, and Stop tracking asks for confirmation. Do not add more buttons beside them; add a menu item. Header buttons keep the regular height on touch screens too.

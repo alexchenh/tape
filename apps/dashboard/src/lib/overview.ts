@@ -33,6 +33,14 @@ export function buildSeries(events: OverviewEvent[], filters: Filters, now = Dat
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 }
 
+export function splitOverviewSeries(series: Series[], endedIds: ReadonlySet<string>): { upcoming: Series[]; past: Series[] } {
+  const upcoming: Series[] = [];
+  const past: Series[] = [];
+  for (const item of series) (endedIds.has(item.id) ? past : upcoming).push(item);
+  past.sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+  return { upcoming, past };
+}
+
 function hasVisibleData(series: Series, bids?: Series[]): boolean {
   return series.points.length > 0 || (bids?.find((bid) => bid.id === series.id)?.points.length ?? 0) > 0;
 }

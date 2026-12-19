@@ -12,9 +12,10 @@ import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, toggleEventSelection, venuesOf, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
 import { cn } from '@/lib/utils';
 import pluralize from 'pluralize';
@@ -175,7 +176,23 @@ const overviewQuery = (ticketType: string) => ({
   }
 });
 
-export function HomePage() {
+type OverviewEventStatus = { id: string; ended: boolean };
+
+function OverviewEventRow({ item, ticketType, focus, onFocusChange }: { item: Series; ticketType: string; focus: string | null; onFocusChange: (id: string | null) => void }) {
+  return <li>
+    <a href={eventHref(item.id, undefined, ticketType || undefined)} onMouseEnter={() => onFocusChange(item.id)} onMouseLeave={() => onFocusChange(null)} onFocus={() => onFocusChange(item.id)} onBlur={() => onFocusChange(null)}
+      className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-(--card-spacing) py-2 sm:grid-cols-[minmax(0,1fr)_11rem_6rem] outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50', focus === item.id && 'bg-muted')}>
+      <span className="min-w-0"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{item.venue} · {new Date(item.startsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></span>
+      <span className="hidden truncate text-xs text-muted-foreground sm:block">{item.ticketType ?? ''}</span>
+      <span className="text-right tabular-nums"><span className="block">{money(item.latest)}</span>
+        {item.changeCents === null ? <span className="block text-xs text-muted-foreground">{item.points.length ? 'One snapshot' : 'No data'}</span>
+          : item.changeCents === 0 ? <span className="block text-xs text-muted-foreground">Flat</span>
+          : <span className={cn('block text-xs', item.changeCents > 0 ? 'text-chart-3' : 'text-destructive')}>{item.changeCents > 0 ? '+' : '−'}{money(Math.abs(item.changeCents))}</span>}</span>
+    </a>
+  </li>;
+}
+
+export function HomePage({ events, eventsLoading }: { events: OverviewEventStatus[]; eventsLoading: boolean }) {
   const [ticketType, setTicketType] = useState('');
   const [query, setQuery] = useState('');
   const [venue, setVenue] = useState<string[] | null>(null);
@@ -192,10 +209,13 @@ export function HomePage() {
   const picked = useQuery({ ...overviewQuery(ticketType), placeholderData: keepPreviousData });
   const data = picked.data ?? null;
   const error = picked.isError ? 'Couldn’t load price history. Try again.' : null;
+  const listLoading = (!data && !error) || (!!data && eventsLoading);
   const knownTypes = everything.data?.ticketTypes ?? NO_TYPES;
 
   // The list and its change figures follow ask in Both mode; the chart adds the bid lines.
   const series = useMemo(() => data ? buildSeries(data.events, { query, venues: venue ?? [], cities: cities ?? [], metric: metric === 'bid' ? 'bid' : 'ask', range }) : [], [data, query, venue, cities, metric, range]);
+  const endedIds = useMemo(() => new Set(events.filter((event) => event.ended).map((event) => event.id)), [events]);
+  const { upcoming, past } = useMemo(() => splitOverviewSeries(series, endedIds), [series, endedIds]);
   const bids = useMemo(() => data && metric === 'both' ? buildSeries(data.events, { query, venues: venue ?? [], cities: cities ?? [], metric: 'bid', range }) : undefined, [data, query, venue, cities, metric, range]);
   const venues = useMemo(() => data ? venuesOf(data.events) : [], [data]);
   const cityOptions = useMemo(() => data ? citiesOf(data.events) : [], [data]);
@@ -286,21 +306,17 @@ export function HomePage() {
       <CardHeader><CardTitle>My events</CardTitle><CardAction><Button size="sm" variant="outline" render={<a href="/events" />}>All events<ChevronRight data-icon="inline-end" /></Button></CardAction></CardHeader>
       <CardContent className="px-0">
         <ul className="divide-y">
-          {series.map((item) => <li key={item.id}>
-            <a href={eventHref(item.id, undefined, ticketType || undefined)} onMouseEnter={() => setFocus(item.id)} onMouseLeave={() => setFocus(null)} onFocus={() => setFocus(item.id)} onBlur={() => setFocus(null)}
-              className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-(--card-spacing) py-2 sm:grid-cols-[minmax(0,1fr)_11rem_6rem] outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50', focus === item.id && 'bg-muted')}>
-              <span className="min-w-0"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{item.venue} · {new Date(item.startsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></span>
-              <span className="hidden truncate text-xs text-muted-foreground sm:block">{item.ticketType ?? ''}</span>
-              <span className="text-right tabular-nums"><span className="block">{money(item.latest)}</span>
-                {item.changeCents === null ? <span className="block text-xs text-muted-foreground">{item.points.length ? 'One snapshot' : 'No data'}</span>
-                  : item.changeCents === 0 ? <span className="block text-xs text-muted-foreground">Flat</span>
-                  : <span className={cn('block text-xs', item.changeCents > 0 ? 'text-chart-3' : 'text-destructive')}>{item.changeCents > 0 ? '+' : '−'}{money(Math.abs(item.changeCents))}</span>}</span>
-            </a>
-          </li>)}
-          {!data && !error && Array.from({ length: 4 }, (_, i) => <li key={i} className="flex min-h-14 items-center justify-between gap-4 px-(--card-spacing) py-2" aria-hidden><div className="space-y-1.5"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-14" /></li>)}
-          {data && !series.length && <li className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</li>}
+          {upcoming.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
+          {listLoading && Array.from({ length: 4 }, (_, i) => <li key={i} className="flex min-h-14 items-center justify-between gap-4 px-(--card-spacing) py-2" aria-hidden><div className="space-y-1.5"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-14" /></li>)}
+          {data && !listLoading && !series.length && <li className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</li>}
+          {data && !listLoading && series.length > 0 && !upcoming.length && <li className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No upcoming events.</li>}
         </ul>
       </CardContent>
     </Card>
+    {data && !listLoading && past.length > 0 && <CollapsibleCard title="My past events" summary={pluralize('event', past.length, true) + ' that have ended. Their price history is kept.'} className="pt-4 [&_a]:no-underline">
+      <ul className="divide-y">
+        {past.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
+      </ul>
+    </CollapsibleCard>}
   </div>;
 }

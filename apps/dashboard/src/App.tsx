@@ -598,7 +598,7 @@ function Dashboard() {
           <AlertDescription>{globalPaused ? (isAdmin ? 'No prices update until you resume.' : 'An admin paused collection for everyone. Your history is kept.') : 'Events only you track aren’t updating. Your history is kept.'}</AlertDescription>
           {(isAdmin || !globalPaused) && <AlertAction><Button size="sm" variant="outline" disabled={switching} onClick={() => void (globalPaused ? setCollectorPaused(false) : setMyPaused(false))}>{switching ? 'Resuming…' : 'Resume'}</Button></AlertAction>}
         </Alert>}
-        {route.page === 'home' && <HomePage />}
+        {route.page === 'home' && <HomePage events={myEvents} eventsLoading={eventsLoading} />}
         {route.page === 'audit' && (isAdmin ? <AuditPage /> : <EventNotFound />)}
         {route.page === 'users' && (isAdmin ? <AdminUsersPage /> : <EventNotFound />)}
         {route.page === 'events' && <><h1 className="text-2xl font-semibold tracking-tight">Events</h1><EventsPage events={events} loading={eventsLoading} adding={!!route.adding} onTracked={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} /></>}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, toggleEventSelection, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -36,6 +36,13 @@ test('buildSeries applies range, venue and search filters and computes change', 
   assert.deepEqual(citiesOf([...events, { ...events[1], id: 'c', city: null }]), ['Boston, MA', 'New York, NY'], 'unique, sorted, no empty city');
   assert.deepEqual(buildSeries(events, { ...base, query: 'sos' }, NOW).map((s) => s.id), ['a']);
   assert.equal(buildSeries(events, { ...base, metric: 'bid' }, NOW).find((s) => s.id === 'a')!.points.length, 1, 'skips points missing the metric');
+});
+
+test('overview keeps upcoming order and sorts ended events newest first', () => {
+  const series = [chartSeries('event-2', [5002]), chartSeries('event-4', [5004]), chartSeries('event-3', [5003]), chartSeries('event-1', [5001])];
+  const split = splitOverviewSeries(series, new Set(['event-2', 'event-3']));
+  assert.deepEqual(split.upcoming.map((item) => item.id), ['event-4', 'event-1']);
+  assert.deepEqual(split.past.map((item) => item.id), ['event-3', 'event-2']);
 });
 
 test('event selection defaults to the five earliest events with data', () => {
