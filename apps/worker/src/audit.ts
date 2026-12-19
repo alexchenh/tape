@@ -1,8 +1,9 @@
 import type { D1Database, D1PreparedStatement, D1Result } from './platform.ts';
 import type { Viewer } from './tenancy.ts';
+import { privateAuditTables } from './private-routes.ts';
 
 /** Tables the audit triggers cover (see migration 0015). Only writes to these pay for the extra statements. */
-export const AUDITED_TABLES = ['events', 'user_events', 'users', 'api_tokens', 'account_connection'];
+export const AUDITED_TABLES = ['events', 'user_events', 'users', 'api_tokens', 'account_connection', ...privateAuditTables];
 const AUDITED_WRITE = new RegExp(`^\\s*(INSERT(\\s+OR\\s+\\w+)?\\s+INTO|UPDATE(\\s+OR\\s+\\w+)?|DELETE\\s+FROM|REPLACE\\s+INTO)\\s+"?(${AUDITED_TABLES.join('|')})\\b`, 'i');
 const IDLE = 'unattributed';
 

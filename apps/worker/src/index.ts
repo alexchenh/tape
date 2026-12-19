@@ -27,6 +27,7 @@ import { feedbackEmail } from './owner-emails.ts';
 import { createAlert, deleteAlert, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
+import { handlePrivateRoute } from './private-routes.ts';
 
 export function hostAllowed(request: Request, env: Env) {
   if (!env.PUBLIC_HOSTNAME || env.PUBLIC_HOSTNAME.startsWith('REPLACE_')) return isLocalDevRequest(request, env);
@@ -426,6 +427,8 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   const admin = viewer.role === 'admin';
   // A token reaches only the routes the agent tools use, whatever its owner's role.
   if (agentId && !tokenMayCall(request.method, url.pathname)) return errorResponse(403, 'token_forbidden');
+  const privateResponse = await handlePrivateRoute(request, env, { viewer, agentId, defer });
+  if (privateResponse) return privateResponse;
   if (url.pathname === '/api/me' && request.method === 'GET') {
     // Someone viewing as a user is never asked for that user's name.
     const names = viewer.impersonatedBy ? { firstName: null, lastName: null, avatarUrl: null, needsName: false, profileChoice: 'shown' } : await nameState(env.DB, viewer.id);
