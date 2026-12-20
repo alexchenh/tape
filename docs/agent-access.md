@@ -5,7 +5,7 @@ Let an AI agent use Tape without a browser: through a remote MCP server or the `
 ## Set up
 
 1. Sign in, open **Account** in the sidebar and scroll to **Agent access**, then open **Send to agent**.
-2. Select **Claude Code**, **ChatGPT** or **Grok** to open a prefilled prompt. Select **Claude** to copy the server URL and open Claude’s Add custom connector dialog with the name and URL filled in. Select **Devin** to copy the prompt and open Devin in a new tab. Choose **Copy prompt** to copy it without opening another app.
+2. Select **ChatGPT** or **Grok** to open a prefilled prompt. Select **Claude** to copy the server URL and open Claude’s Add custom connector dialog with the name and URL filled in. Select **Devin** to copy the prompt and open Devin in a new tab. Choose **Copy prompt** to copy it without opening another app.
 3. If a prompt is too long for a target URL, select that target to copy the prompt, then paste it into the app.
 4. A prompt with a newly created token only offers **Copy prompt**. Tape never puts a token in a URL.
 5. For MCP, your client opens a browser where you sign in to Tape and approve it. No token is involved (see [Connecting by sign-in](#connecting-by-sign-in)).

@@ -1,7 +1,7 @@
 export const MAX_AGENT_URL_LENGTH = 8_000;
 
-export type AgentPromptTargetId = 'claude' | 'claude-code' | 'chatgpt' | 'grok' | 'devin';
-export type AgentPromptTargetKind = 'CLI' | 'Web';
+export type AgentPromptTargetId = 'claude' | 'chatgpt' | 'grok' | 'devin';
+export type AgentPromptTargetKind = 'Web';
 
 export type AgentPromptTarget = {
   id: AgentPromptTargetId;
@@ -19,21 +19,10 @@ export type AgentPromptMenu =
 
 type PrefillTarget = {
   kind: 'prefill';
-  id: Exclude<AgentPromptTargetId, 'devin' | 'claude' | 'claude-code'>;
+  id: Exclude<AgentPromptTargetId, 'devin' | 'claude'>;
   name: string;
   targetKind: AgentPromptTargetKind;
   buildUrl: (prompt: string) => string;
-};
-
-/**
- * Claude Code has no link we can rely on: a `claude-cli://` handler may not be installed and the page cannot tell,
- * so the prompt is copied for the user to paste into their terminal session.
- */
-type CopyTarget = {
-  kind: 'copy';
-  id: 'claude-code';
-  name: 'Claude Code';
-  targetKind: 'CLI';
 };
 
 type CopyAndOpenTarget = {
@@ -53,7 +42,7 @@ type ConnectorTarget = {
   buildUrl: (serverUrl: string) => string;
 };
 
-type AgentPromptTargetDefinition = PrefillTarget | CopyTarget | CopyAndOpenTarget | ConnectorTarget;
+type AgentPromptTargetDefinition = PrefillTarget |CopyAndOpenTarget | ConnectorTarget;
 
 const TARGETS: AgentPromptTargetDefinition[] = [
   {
@@ -63,12 +52,6 @@ const TARGETS: AgentPromptTargetDefinition[] = [
     targetKind: 'Web',
     // Documented install link: https://claude.com/docs/connectors/building/directory-vs-custom
     buildUrl: (serverUrl) => 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Tape&connectorUrl=' + encodeURIComponent(serverUrl)
-  },
-  {
-    kind: 'copy',
-    id: 'claude-code',
-    name: 'Claude Code',
-    targetKind: 'CLI'
   },
   {
     kind: 'prefill',
@@ -106,10 +89,6 @@ function buildTarget(definition: AgentPromptTargetDefinition, prompt: string, or
         copy: { text: serverUrl, notice: 'Copied the Tape URL. In Claude, confirm Add custom connector. If the form is empty, paste it.' }
       }
     };
-  }
-
-  if (definition.kind === 'copy') {
-    return { id: definition.id, name: definition.name, kind: definition.targetKind, action: { kind: 'copy' } };
   }
 
   if (definition.kind === 'copy-and-open') {

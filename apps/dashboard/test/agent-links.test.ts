@@ -23,12 +23,6 @@ test('builds prompt destinations with the expected URLs and accurate kinds', () 
       }
     },
     {
-      id: 'claude-code',
-      name: 'Claude Code',
-      kind: 'CLI',
-      action: { kind: 'copy' }
-    },
-    {
       id: 'chatgpt',
       name: 'ChatGPT',
       kind: 'Web',
@@ -61,19 +55,21 @@ test('oversized encoded links copy the prompt for that target', () => {
 
   assert.equal(menu.kind, 'send');
   if (menu.kind !== 'send') return;
-  assert.deepEqual(menu.targets.slice(1, 4).map(({ name, action }) => [name, action.kind]), [
-    ['Claude Code', 'copy'],
+  assert.deepEqual(menu.targets.slice(1, 3).map(({ name, action }) => [name, action.kind]), [
     ['ChatGPT', 'copy'],
     ['Grok', 'copy']
   ]);
-  assert.equal(menu.targets[4].action.kind, 'copy-and-open');
+  assert.equal(menu.targets[3].action.kind, 'copy-and-open');
 });
 
-test('Claude Code always copies the prompt and never opens a link, whatever its length', () => {
-  for (const prompt of ['short', 'x'.repeat(20_000)]) {
-    const menu = buildAgentPromptMenu(prompt, false, ORIGIN);
-    assert.equal(menu.kind, 'send');
-    if (menu.kind !== 'send') return;
-    assert.deepEqual(menu.targets[1], { id: 'claude-code', name: 'Claude Code', kind: 'CLI', action: { kind: 'copy' } });
-  }
+test('lists Claude, ChatGPT, Grok and Devin in that order, all web', () => {
+  const menu = buildAgentPromptMenu('short', false, ORIGIN);
+  assert.equal(menu.kind, 'send');
+  if (menu.kind !== 'send') return;
+  assert.deepEqual(menu.targets.map(({ name, kind }) => [name, kind]), [
+    ['Claude', 'Web'],
+    ['ChatGPT', 'Web'],
+    ['Grok', 'Web'],
+    ['Devin', 'Web']
+  ]);
 });
