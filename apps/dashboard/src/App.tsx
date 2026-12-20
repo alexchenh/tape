@@ -128,11 +128,11 @@ function EventsPage({ events, loading, adding, onTracked }: { events: EventSumma
   return <div className="space-y-4">
     {adding && <TrackEventForm onOpenEvent={(id) => { navigate(eventHref(id)); }} onCancel={() => { navigate('/events'); }} onTracked={(id) => { navigate('/events', true); onTracked(id); }} />}
   <Card>
-    <CardHeader><CardTitle>Upcoming events</CardTitle><CardDescription>Everything anyone here tracks, soonest first.</CardDescription>{!adding && <CardAction><Button size="sm" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button></CardAction>}</CardHeader>
+    <CardHeader><CardTitle>Upcoming events</CardTitle><CardDescription>What everyone is tracking, soonest first.</CardDescription>{!adding && <CardAction><Button size="sm" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button></CardAction>}</CardHeader>
     <CardContent><DataTable columns={columns} data={upcoming} filterColumn="title" placeholder="Filter events…" loading={loading} empty={'No upcoming events. Select Add event to add one.'} onRowClick={(event) => { navigate(eventHref(event.id)); }}
       filters={filters} initialSorting={[{ id: 'startsAt', desc: false }]} /></CardContent>
   </Card>
-  {past.length > 0 && <CollapsibleCard title="Past events" summary={pluralize('event', past.length, true) + ' that have ended. Their price history is kept.'}>
+  {past.length > 0 && <CollapsibleCard title="Past events" summary={'Price history for the ' + pluralize('event', past.length, true) + ' that ' + pluralize('have', past.length) + ' ended.'}>
     <DataTable columns={pastColumns} data={past} filterColumn="title" placeholder="Filter past events…" empty={'No past events.'} onRowClick={(event) => { navigate(eventHref(event.id)); }} initialSorting={[{ id: 'startsAt', desc: true }]} />
   </CollapsibleCard>}
   </div>;
