@@ -31,7 +31,7 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
     const filtersMenu = page.getByRole('button', { name: /^Filters/ });
     if (await filtersMenu.count()) {
       await filtersMenu.click(); await audit(page, at('overview filters menu'));
-      for (const name of ['Search', 'Cities', 'Venues', 'Events shown']) { const item = page.getByRole('menuitemcheckbox', { name }); if (await item.count()) await item.click(); }
+      for (const name of ['Cities', 'Venues', 'Events shown']) { const item = page.getByRole('menuitemcheckbox', { name }); if (await item.count()) await item.click(); }
       await dismiss(page); await audit(page, at('overview with every filter'));
       await filtersMenu.click(); await page.getByRole('menuitem', { name: 'Clear filters' }).click(); await dismiss(page);
     }

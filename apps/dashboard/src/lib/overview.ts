@@ -127,10 +127,10 @@ export function venuesOf(events: OverviewEvent[]) {
 }
 
 export type EventsShown = 'upcoming' | 'all';
-export type ExtraFilter = 'search' | 'cities' | 'venues' | 'events';
-export const EXTRA_FILTERS: { id: ExtraFilter; label: string }[] = [{ id: 'search', label: 'Search' }, { id: 'cities', label: 'Cities' }, { id: 'venues', label: 'Venues' }, { id: 'events', label: 'Events shown' }];
+export type ExtraFilter = 'cities' | 'venues' | 'events';
+export const EXTRA_FILTERS: { id: ExtraFilter; label: string }[] = [{ id: 'cities', label: 'Cities' }, { id: 'venues', label: 'Venues' }, { id: 'events', label: 'Events shown' }];
 
-/** The optional filters and which of them have a control on the row. Shared by the page and the full screen dialog. */
+/** The search text, which is always on the row, and the optional filters with the ones that have a control on the row. Shared by the page and the full screen dialog. */
 export type OverviewFilterState = { shown: ExtraFilter[]; query: string; venue: string[] | null; cities: string[] | null; eventsShown: EventsShown };
 export const DEFAULT_FILTER_STATE: OverviewFilterState = { shown: [], query: '', venue: null, cities: null, eventsShown: 'upcoming' };
 
@@ -138,17 +138,18 @@ export const DEFAULT_FILTER_STATE: OverviewFilterState = { shown: [], query: '',
 export function setFilterShown(state: OverviewFilterState, filter: ExtraFilter, show: boolean): OverviewFilterState {
   const shown = show ? (state.shown.includes(filter) ? state.shown : [...state.shown, filter]) : state.shown.filter((id) => id !== filter);
   if (show) return { ...state, shown };
-  const reset: Record<ExtraFilter, Partial<OverviewFilterState>> = { search: { query: '' }, cities: { cities: null }, venues: { venue: null }, events: { eventsShown: DEFAULT_FILTER_STATE.eventsShown } };
+  const reset: Record<ExtraFilter, Partial<OverviewFilterState>> = { cities: { cities: null }, venues: { venue: null }, events: { eventsShown: DEFAULT_FILTER_STATE.eventsShown } };
   return { ...state, ...reset[filter], shown };
 }
 
-export function clearFilters(): OverviewFilterState {
-  return DEFAULT_FILTER_STATE;
+/** Hides and resets the optional filters. The search text is always visible in its own box, so it stays. */
+export function clearFilters(state: OverviewFilterState): OverviewFilterState {
+  return { ...DEFAULT_FILTER_STATE, query: state.query };
 }
 
-/** How many filters the button should flag: those with a control on the row, plus any set to a non-default value while hidden. */
+/** How many extras the button should flag: those with a control on the row, plus any set to a non-default value while hidden. The search text never counts. */
 export function activeFilterCount(state: OverviewFilterState): number {
-  const nonDefault: Record<ExtraFilter, boolean> = { search: state.query !== '', cities: state.cities !== null, venues: state.venue !== null, events: state.eventsShown !== DEFAULT_FILTER_STATE.eventsShown };
+  const nonDefault: Record<ExtraFilter, boolean> = { cities: state.cities !== null, venues: state.venue !== null, events: state.eventsShown !== DEFAULT_FILTER_STATE.eventsShown };
   return EXTRA_FILTERS.filter(({ id }) => state.shown.includes(id) || nonDefault[id]).length;
 }
 

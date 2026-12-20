@@ -79,7 +79,7 @@ function FiltersMenu({ filters, cityOptions, onFiltersChange }: { filters: Overv
           <DropdownMenuCheckboxItem key={id} checked={filters.shown.includes(id)} onCheckedChange={(checked) => onFiltersChange(setFilterShown(filters, id, checked))}>{label}</DropdownMenuCheckboxItem>)}
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={count === 0} onClick={() => onFiltersChange(clearFilters())}>Clear filters</DropdownMenuItem>
+      <DropdownMenuItem disabled={count === 0} onClick={() => onFiltersChange(clearFilters(filters))}>Clear filters</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;
 }
@@ -88,10 +88,10 @@ function OverviewControls({ filters, ticketType, metric, range, venues, cityOpti
   const shows = (filter: ExtraFilter) => filters.shown.includes(filter);
   const change = (patch: Partial<OverviewFilterState>) => onFiltersChange({ ...filters, ...patch });
   return <div className="flex flex-wrap items-center gap-2">
-    {shows('search') && <Input className="w-full sm:min-w-52 sm:flex-1" type="search" autoComplete="off" aria-label="Search events" placeholder="Search events or venues…" value={filters.query} onChange={(event) => change({ query: event.target.value })} />}
+    <Input className="w-full sm:min-w-52 sm:flex-1" type="search" autoComplete="off" aria-label="Search events" placeholder="Search events or venues…" value={filters.query} onChange={(event) => change({ query: event.target.value })} />
+    <Filter label="Ticket type" value={ticketType} allLabel="Lowest-ask type" options={ticketTypes} onChange={onTicketTypeChange} />
     {shows('cities') && cityOptions.length > 0 && <MultiFilter label="Cities" noun="cities" picked={filters.cities} allLabel="All cities" options={cityOptions} onChange={(cities) => change({ cities })} />}
     {shows('venues') && <MultiFilter label="Venues" noun="venues" picked={filters.venue} allLabel="All venues" options={venues} onChange={(venue) => change({ venue })} />}
-    <Filter label="Ticket type" value={ticketType} allLabel="Lowest-ask type" options={ticketTypes} onChange={onTicketTypeChange} />
     {shows('events') && <Select value={filters.eventsShown} onValueChange={(next) => change({ eventsShown: next as EventsShown })}>
       <SelectTrigger aria-label="Events shown" className="min-w-36"><SelectValue>{EVENTS_SHOWN_LABELS[filters.eventsShown]}</SelectValue></SelectTrigger>
       <SelectContent><SelectItem value="upcoming">{EVENTS_SHOWN_LABELS.upcoming}</SelectItem><SelectItem value="all">{EVENTS_SHOWN_LABELS.all}</SelectItem></SelectContent>

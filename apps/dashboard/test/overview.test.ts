@@ -158,11 +158,10 @@ test('the chart waits for the events list so ended events never flash', () => {
 });
 
 test('showing a filter adds it once, and hiding resets only that filter', () => {
-  const set: OverviewFilterState = { shown: ['search', 'venues'], query: 'hall', venue: ['Hall'], cities: ['NYC'], eventsShown: 'all' };
+  const set: OverviewFilterState = { shown: ['venues'], query: 'hall', venue: ['Hall'], cities: ['NYC'], eventsShown: 'all' };
   assert.deepEqual(setFilterShown(DEFAULT_FILTER_STATE, 'cities', true).shown, ['cities']);
   assert.deepEqual(setFilterShown(setFilterShown(DEFAULT_FILTER_STATE, 'cities', true), 'cities', true).shown, ['cities']);
-  assert.deepEqual(setFilterShown(set, 'search', false), { ...set, shown: ['venues'], query: '' });
-  assert.deepEqual(setFilterShown(set, 'venues', false), { ...set, shown: ['search'], venue: null });
+  assert.deepEqual(setFilterShown(set, 'venues', false), { ...set, shown: [], venue: null });
   assert.deepEqual(setFilterShown(set, 'cities', false), { ...set, cities: null });
   assert.deepEqual(setFilterShown({ ...set, shown: ['events'] }, 'events', false), { ...set, shown: [], eventsShown: 'upcoming' });
 });
@@ -174,15 +173,21 @@ test('showing a filter keeps its value', () => {
 
 test('the active count includes shown filters and non-default hidden state', () => {
   assert.equal(activeFilterCount(DEFAULT_FILTER_STATE), 0);
-  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, shown: ['search', 'events'] }), 2);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, shown: ['cities', 'events'] }), 2);
   assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, eventsShown: 'all' }), 1);
   assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, shown: ['events'], eventsShown: 'all' }), 1);
-  assert.equal(activeFilterCount({ shown: ['search', 'cities', 'venues', 'events'], query: 'x', venue: ['A'], cities: ['B'], eventsShown: 'all' }), 4);
+  assert.equal(activeFilterCount({ shown: ['cities', 'venues', 'events'], query: 'x', venue: ['A'], cities: ['B'], eventsShown: 'all' }), 3);
 });
 
-test('clear filters hides every extra and resets every value', () => {
-  assert.deepEqual(clearFilters(), { shown: [], query: '', venue: null, cities: null, eventsShown: 'upcoming' });
-  assert.equal(activeFilterCount(clearFilters()), 0);
+test('clear filters hides every extra, resets their values and keeps the search text', () => {
+  const set: OverviewFilterState = { shown: ['venues', 'events'], query: 'hall', venue: ['Hall'], cities: ['NYC'], eventsShown: 'all' };
+  assert.deepEqual(clearFilters(set), { shown: [], query: 'hall', venue: null, cities: null, eventsShown: 'upcoming' });
+  assert.equal(activeFilterCount(clearFilters(set)), 0);
+});
+
+test('a typed search does not change the active count', () => {
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, query: 'hall' }), 0);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, query: 'hall', shown: ['venues'] }), 1);
 });
 
 test('the chart subtitle says whether upcoming or all events are counted', () => {
