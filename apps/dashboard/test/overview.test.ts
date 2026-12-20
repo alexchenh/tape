@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { allEndedHidden, chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, DEFAULT_FILTER_STATE, setFilterShown, type OverviewFilterState,  chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -155,4 +155,39 @@ test('the chart waits for the events list so ended events never flash', () => {
   assert.equal(chartableData(data, true), null);
   assert.equal(chartableData(data, false), data);
   assert.equal(chartableData(null, false), null);
+});
+
+test('showing a filter adds it once, and hiding resets only that filter', () => {
+  const set: OverviewFilterState = { shown: ['search', 'venues'], query: 'hall', venue: ['Hall'], cities: ['NYC'], eventsShown: 'all' };
+  assert.deepEqual(setFilterShown(DEFAULT_FILTER_STATE, 'cities', true).shown, ['cities']);
+  assert.deepEqual(setFilterShown(setFilterShown(DEFAULT_FILTER_STATE, 'cities', true), 'cities', true).shown, ['cities']);
+  assert.deepEqual(setFilterShown(set, 'search', false), { ...set, shown: ['venues'], query: '' });
+  assert.deepEqual(setFilterShown(set, 'venues', false), { ...set, shown: ['search'], venue: null });
+  assert.deepEqual(setFilterShown(set, 'cities', false), { ...set, cities: null });
+  assert.deepEqual(setFilterShown({ ...set, shown: ['events'] }, 'events', false), { ...set, shown: [], eventsShown: 'upcoming' });
+});
+
+test('showing a filter keeps its value', () => {
+  const set: OverviewFilterState = { ...DEFAULT_FILTER_STATE, cities: ['NYC'] };
+  assert.deepEqual(setFilterShown(set, 'cities', true), { ...set, shown: ['cities'] });
+});
+
+test('the active count includes shown filters and non-default hidden state', () => {
+  assert.equal(activeFilterCount(DEFAULT_FILTER_STATE), 0);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, shown: ['search', 'events'] }), 2);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, eventsShown: 'all' }), 1);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER_STATE, shown: ['events'], eventsShown: 'all' }), 1);
+  assert.equal(activeFilterCount({ shown: ['search', 'cities', 'venues', 'events'], query: 'x', venue: ['A'], cities: ['B'], eventsShown: 'all' }), 4);
+});
+
+test('clear filters hides every extra and resets every value', () => {
+  assert.deepEqual(clearFilters(), { shown: [], query: '', venue: null, cities: null, eventsShown: 'upcoming' });
+  assert.equal(activeFilterCount(clearFilters()), 0);
+});
+
+test('the chart subtitle says whether upcoming or all events are counted', () => {
+  assert.equal(chartSubtitle(10, 10, 'upcoming', false), '10 of 10 upcoming events with data in this range');
+  assert.equal(chartSubtitle(10, 13, 'all', false), '10 of 13 events with data in this range');
+  assert.equal(chartSubtitle(1, 1, 'upcoming', true), '1 of 1 upcoming event with data in this range. Solid is ask, dashed is bid.');
+  assert.equal(chartSubtitle(0, 0, 'all', false), '0 of 0 events with data in this range');
 });

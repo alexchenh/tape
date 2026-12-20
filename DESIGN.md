@@ -38,7 +38,9 @@ Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. I
 
 Charts that open full screen use a ghost icon button labeled "Full screen" with a matching tooltip. Open them in a large, centered shadcn Dialog with a visible backdrop and room around the panel. Keep the chart controls shared with the page, return focus to the opener, and account for safe areas on phones.
 
-A choice that only changes what a chart shows, such as Upcoming events or All events, is a `Select` like the other Overview filters, in the chart's shared controls row. It sits beside the metric and range controls, so the page and the full screen dialog both show it. It is not persisted: it returns to its default on each visit. The chart waits for the events list before it draws, so events that have ended never flash. The lists below the chart are not affected.
+The Overview's controls row shows only its main controls: the ticket type select, Ask / Bid / Both and the time range, plus one icon button (`SlidersHorizontal`, tooltip "Filters") that opens a `DropdownMenu` of optional filters as checkable items: Search, Cities, Venues and Events shown. Checking one adds its control to the row; unchecking it removes the control and resets that filter, so a hidden filter never keeps a value. Clear filters at the bottom hides and resets all of them. The button carries a count badge while any optional filter is shown or changed. Which filters are shown is shared by the page and the full screen dialog and is not persisted: no extras are shown on each visit.
+
+A choice that only changes what a chart shows, such as Upcoming events or All events, is a `Select` like the other Overview filters, added from the filter menu. Its default stays applied while its control is hidden, so the chart subtitle says which events it counts ("10 of 10 upcoming events with data in this range"). It is not persisted: it returns to its default on each visit. The chart waits for the events list before it draws, so events that have ended never flash. The lists below the chart are not affected.
 
 ## Color
 

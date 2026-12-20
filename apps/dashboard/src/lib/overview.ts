@@ -1,3 +1,5 @@
+import pluralize from 'pluralize';
+
 export type OverviewPoint = { observationId: string; at: string; askCents: number | null; bidCents: number | null; ticketType: string | null };
 export type OverviewEvent = { id: string; title: string; venue: string; city: string | null; startsAt: string; points: OverviewPoint[]; trackedBy?: string[] };
 
@@ -124,3 +126,34 @@ export function venuesOf(events: OverviewEvent[]) {
   return [...new Set(events.map((event) => event.venue))].sort();
 }
 
+export type EventsShown = 'upcoming' | 'all';
+export type ExtraFilter = 'search' | 'cities' | 'venues' | 'events';
+export const EXTRA_FILTERS: { id: ExtraFilter; label: string }[] = [{ id: 'search', label: 'Search' }, { id: 'cities', label: 'Cities' }, { id: 'venues', label: 'Venues' }, { id: 'events', label: 'Events shown' }];
+
+/** The optional filters and which of them have a control on the row. Shared by the page and the full screen dialog. */
+export type OverviewFilterState = { shown: ExtraFilter[]; query: string; venue: string[] | null; cities: string[] | null; eventsShown: EventsShown };
+export const DEFAULT_FILTER_STATE: OverviewFilterState = { shown: [], query: '', venue: null, cities: null, eventsShown: 'upcoming' };
+
+/** Showing a filter adds its control. Hiding it resets that filter to its default, so a hidden filter never keeps a value. Events shown resets to Upcoming events, which stays applied. */
+export function setFilterShown(state: OverviewFilterState, filter: ExtraFilter, show: boolean): OverviewFilterState {
+  const shown = show ? (state.shown.includes(filter) ? state.shown : [...state.shown, filter]) : state.shown.filter((id) => id !== filter);
+  if (show) return { ...state, shown };
+  const reset: Record<ExtraFilter, Partial<OverviewFilterState>> = { search: { query: '' }, cities: { cities: null }, venues: { venue: null }, events: { eventsShown: DEFAULT_FILTER_STATE.eventsShown } };
+  return { ...state, ...reset[filter], shown };
+}
+
+export function clearFilters(): OverviewFilterState {
+  return DEFAULT_FILTER_STATE;
+}
+
+/** How many filters the button should flag: those with a control on the row, plus any set to a non-default value while hidden. */
+export function activeFilterCount(state: OverviewFilterState): number {
+  const nonDefault: Record<ExtraFilter, boolean> = { search: state.query !== '', cities: state.cities !== null, venues: state.venue !== null, events: state.eventsShown !== DEFAULT_FILTER_STATE.eventsShown };
+  return EXTRA_FILTERS.filter(({ id }) => state.shown.includes(id) || nonDefault[id]).length;
+}
+
+/** Says which events the chart counts, because Upcoming events can be applied while its control is hidden. */
+export function chartSubtitle(withData: number, total: number, eventsShown: EventsShown, hasBids: boolean): string {
+  const events = pluralize('event', total, true);
+  return withData + ' of ' + (eventsShown === 'upcoming' ? events.replace(' ', ' upcoming ') : events) + ' with data in this range' + (hasBids ? '. Solid is ask, dashed is bid.' : '');
+}

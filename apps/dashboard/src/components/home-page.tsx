@@ -3,7 +3,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useExternalEffect } from '@/lib/effects';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { ChevronRight, Maximize2, XIcon } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ChevronRight, Maximize2, SlidersHorizontal, XIcon } from 'lucide-react';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -15,10 +17,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { allEndedHidden, chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, chartableData, DEFAULT_FILTER_STATE, EXTRA_FILTERS, setFilterShown, type EventsShown, type ExtraFilter, type OverviewFilterState, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
 import { cn } from '@/lib/utils';
-import pluralize from 'pluralize';
 
 type Overview = { ticketTypes: string[]; events: OverviewEvent[] };
 const money = (cents: number | null) => cents === null ? '—' : '$' + (cents / 100).toFixed(2);
@@ -28,7 +29,6 @@ type View = Metric | 'both';
 const METRICS: { value: View; label: string }[] = [{ value: 'ask', label: 'Ask' }, { value: 'bid', label: 'Bid' }, { value: 'both', label: 'Both' }];
 const RANGES: Range[] = ['7d', '30d', '90d'];
 
-type EventsShown = 'upcoming' | 'all';
 const EVENTS_SHOWN_LABELS: Record<EventsShown, string> = { upcoming: 'Upcoming events', all: 'All events' };
 const ALL = '__all__';
 function Filter({ label, value, allLabel, options, onChange }: { label: string; value: string; allLabel: string; options: string[]; onChange: (value: string) => void }) {
@@ -48,39 +48,57 @@ function MultiFilter({ label, noun, picked, allLabel, options, onChange }: { lab
 }
 
 type OverviewControlsProps = {
-  query: string;
-  venue: string[] | null;
-  cities: string[] | null;
+  filters: OverviewFilterState;
   ticketType: string;
   metric: View;
   range: Range;
-  eventsShown: EventsShown;
   venues: string[];
   cityOptions: string[];
   ticketTypes: string[];
-  onQueryChange: (query: string) => void;
-  onVenueChange: (venue: string[] | null) => void;
-  onCitiesChange: (cities: string[] | null) => void;
+  onFiltersChange: (filters: OverviewFilterState) => void;
   onTicketTypeChange: (ticketType: string) => void;
   onMetricChange: (metric: View) => void;
   onRangeChange: (range: Range) => void;
-  onEventsShownChange: (eventsShown: EventsShown) => void;
 };
 
-function OverviewControls({ query, venue, cities, ticketType, metric, range, eventsShown, venues, cityOptions, ticketTypes, onQueryChange, onVenueChange, onCitiesChange, onTicketTypeChange, onMetricChange, onRangeChange, onEventsShownChange }: OverviewControlsProps) {
+/** The optional filters sit behind this button, so the row stays short. The badge counts the extras that are shown or changed, so a filter that is narrowing the chart is never out of sight. */
+function FiltersMenu({ filters, cityOptions, onFiltersChange }: { filters: OverviewFilterState; cityOptions: string[]; onFiltersChange: (filters: OverviewFilterState) => void }) {
+  const count = activeFilterCount(filters);
+  return <DropdownMenu>
+    <Tooltip>
+      <TooltipTrigger render={<DropdownMenuTrigger render={<Button type="button" variant="outline" size="icon" className="relative" aria-label={count > 0 ? 'Filters, ' + count + ' active' : 'Filters'} />} />}>
+        <SlidersHorizontal />
+        {count > 0 && <Badge className="pointer-events-none absolute -top-1.5 -right-1.5 h-4 min-w-4 justify-center px-1 text-[0.625rem]">{count}</Badge>}
+      </TooltipTrigger>
+      <TooltipContent>Filters</TooltipContent>
+    </Tooltip>
+    <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Add filters</DropdownMenuLabel>
+        {EXTRA_FILTERS.filter(({ id }) => id !== 'cities' || cityOptions.length > 0 || filters.shown.includes(id)).map(({ id, label }) =>
+          <DropdownMenuCheckboxItem key={id} checked={filters.shown.includes(id)} onCheckedChange={(checked) => onFiltersChange(setFilterShown(filters, id, checked))}>{label}</DropdownMenuCheckboxItem>)}
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={count === 0} onClick={() => onFiltersChange(clearFilters())}>Clear filters</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+function OverviewControls({ filters, ticketType, metric, range, venues, cityOptions, ticketTypes, onFiltersChange, onTicketTypeChange, onMetricChange, onRangeChange }: OverviewControlsProps) {
+  const shows = (filter: ExtraFilter) => filters.shown.includes(filter);
+  const change = (patch: Partial<OverviewFilterState>) => onFiltersChange({ ...filters, ...patch });
   return <div className="flex flex-wrap items-center gap-2">
-    <Input className="w-full sm:min-w-52 sm:flex-1" type="search" autoComplete="off" aria-label="Search events" placeholder="Search events or venues…" value={query} onChange={(event) => onQueryChange(event.target.value)} />
-    {cityOptions.length > 0 && <MultiFilter label="Cities" noun="cities" picked={cities} allLabel="All cities" options={cityOptions} onChange={onCitiesChange} />}
-    <MultiFilter label="Venues" noun="venues" picked={venue} allLabel="All venues" options={venues} onChange={onVenueChange} />
+    {shows('search') && <Input className="w-full sm:min-w-52 sm:flex-1" type="search" autoComplete="off" aria-label="Search events" placeholder="Search events or venues…" value={filters.query} onChange={(event) => change({ query: event.target.value })} />}
+    {shows('cities') && cityOptions.length > 0 && <MultiFilter label="Cities" noun="cities" picked={filters.cities} allLabel="All cities" options={cityOptions} onChange={(cities) => change({ cities })} />}
+    {shows('venues') && <MultiFilter label="Venues" noun="venues" picked={filters.venue} allLabel="All venues" options={venues} onChange={(venue) => change({ venue })} />}
     <Filter label="Ticket type" value={ticketType} allLabel="Lowest-ask type" options={ticketTypes} onChange={onTicketTypeChange} />
-    <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
-      <Select value={eventsShown} onValueChange={(next) => onEventsShownChange(next as EventsShown)}>
-        <SelectTrigger aria-label="Events shown" className="min-w-36"><SelectValue>{EVENTS_SHOWN_LABELS[eventsShown]}</SelectValue></SelectTrigger>
-        <SelectContent><SelectItem value="upcoming">{EVENTS_SHOWN_LABELS.upcoming}</SelectItem><SelectItem value="all">{EVENTS_SHOWN_LABELS.all}</SelectItem></SelectContent>
-      </Select>
-      <Segmented label="Metric" value={metric} options={METRICS} onChange={onMetricChange} />
-      <Segmented label="Time range" value={range} options={RANGES.map((value) => ({ value, label: value }))} onChange={onRangeChange} />
-    </div>
+    {shows('events') && <Select value={filters.eventsShown} onValueChange={(next) => change({ eventsShown: next as EventsShown })}>
+      <SelectTrigger aria-label="Events shown" className="min-w-36"><SelectValue>{EVENTS_SHOWN_LABELS[filters.eventsShown]}</SelectValue></SelectTrigger>
+      <SelectContent><SelectItem value="upcoming">{EVENTS_SHOWN_LABELS.upcoming}</SelectItem><SelectItem value="all">{EVENTS_SHOWN_LABELS.all}</SelectItem></SelectContent>
+    </Select>}
+    <Segmented label="Metric" value={metric} options={METRICS} onChange={onMetricChange} />
+    <Segmented label="Time range" value={range} options={RANGES.map((value) => ({ value, label: value }))} onChange={onRangeChange} />
+    <FiltersMenu filters={filters} cityOptions={cityOptions} onFiltersChange={onFiltersChange} />
   </div>;
 }
 
@@ -108,7 +126,7 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
       ? <Empty className={cn('border-0 gap-1 p-4', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')}>
         <EmptyHeader className="gap-1">
           <EmptyTitle className="text-muted-foreground">No upcoming events</EmptyTitle>
-          <EmptyDescription>All events with data have ended. Choose All events to see them.</EmptyDescription>
+          <EmptyDescription>All events with data have ended. Open Filters, add Events shown and choose All events to see them.</EmptyDescription>
         </EmptyHeader>
       </Empty>
       : emptySelection
@@ -209,13 +227,12 @@ function OverviewEventRow({ item, ticketType, focus, onFocusChange }: { item: Se
 
 export function HomePage({ events, eventsLoading }: { events: OverviewEventStatus[]; eventsLoading: boolean }) {
   const [ticketType, setTicketType] = useState('');
-  const [query, setQuery] = useState('');
-  const [venue, setVenue] = useState<string[] | null>(null);
-  const [cities, setCities] = useState<string[] | null>(null);
+  // The optional filters and which of them are shown. Page and full screen dialog share it. Not persisted: every visit starts with none shown.
+  const [filters, setFilters] = useState<OverviewFilterState>(DEFAULT_FILTER_STATE);
+  const { query, venue, cities, eventsShown } = filters;
   const [metric, setMetric] = useState<View>('ask');
   const [range, setRange] = useState<Range>('30d');
-  // Only the chart area follows this. My events and My past events below keep listing everything. It is not persisted: it starts on Upcoming events on each visit.
-  const [eventsShown, setEventsShown] = useState<EventsShown>('upcoming');
+  // eventsShown only affects the chart area. My events and My past events below keep listing everything. It starts on Upcoming events and stays applied while its control is hidden.
   const [focus, setFocus] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const [eventSelection, setEventSelection] = useState<{ key: string; selection: EventSelection }>({ key: '', selection: { kind: 'default' } });
@@ -254,7 +271,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const chartedIds = new Set(charted.filter((item) => selectedSet.has(item.id)).map((item) => item.id));
   const open = (item: Series, observationId?: string) => navigate(eventHref(item.id, observationId, ticketType || undefined));
   const withData = charted.length;
-  const controls: OverviewControlsProps = { query, venue, cities, ticketType, metric, range, eventsShown, venues, cityOptions, ticketTypes: knownTypes, onQueryChange: setQuery, onVenueChange: setVenue, onCitiesChange: setCities, onTicketTypeChange: setTicketType, onMetricChange: setMetric, onRangeChange: setRange, onEventsShownChange: setEventsShown };
+  const controls: OverviewControlsProps = { filters, ticketType, metric, range, venues, cityOptions, ticketTypes: knownTypes, onFiltersChange: setFilters, onTicketTypeChange: setTicketType, onMetricChange: setMetric, onRangeChange: setRange };
   const chartSeries = charted.filter((item) => chartedIds.has(item.id));
   const chartBids = bids?.filter((item) => chartedIds.has(item.id));
   const colorById = new Map(chartSeries.map((item, index) => [item.id, PALETTE[index % PALETTE.length]]));
@@ -289,7 +306,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
       <Card>
         <CardHeader>
           <CardTitle>Price history</CardTitle>
-          <CardDescription>{chartData ? withData + ' of ' + pluralize('event', eventTotal, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : <Skeleton className="h-5 w-56" />}</CardDescription>
+          <CardDescription>{chartData ? chartSubtitle(withData, eventTotal, eventsShown, !!bids) : <Skeleton className="h-5 w-56" />}</CardDescription>
           <CardAction>
             <Tooltip>
               <TooltipTrigger render={<Button ref={expandButton} type="button" variant="ghost" size="icon-sm" aria-label="Full screen" onClick={() => setFullScreen(true)} />}><Maximize2 /></TooltipTrigger>
@@ -314,7 +331,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain">
           <DialogHeader className="shrink-0 gap-1">
             <DialogTitle className="text-lg">Price history</DialogTitle>
-            <DialogDescription className="line-clamp-1 pr-8">{chartData ? withData + ' of ' + pluralize('event', eventTotal, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : 'Compare ticket prices over time for your events.'}</DialogDescription>
+            <DialogDescription className="line-clamp-1 pr-8">{chartData ? chartSubtitle(withData, eventTotal, eventsShown, !!bids) : 'Compare ticket prices over time for your events.'}</DialogDescription>
           </DialogHeader>
           <div className="min-w-0 [&>div>input]:max-w-full [&>div>input]:sm:max-w-72"><OverviewControls {...controls} /></div>
           {error && <div role="alert" className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}

@@ -27,6 +27,14 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
     if (trackEvent && event && !event.tracking && !event.ended) await page.request.post(`${base}/api/events/${event.id}/tracking`, { headers: { origin: base } });
 
     await audit(page, at('overview'));
+    // The optional filters sit behind the Filters menu: audit the open menu, then every field it adds to the row.
+    const filtersMenu = page.getByRole('button', { name: /^Filters/ });
+    if (await filtersMenu.count()) {
+      await filtersMenu.click(); await audit(page, at('overview filters menu'));
+      for (const name of ['Search', 'Cities', 'Venues', 'Events shown']) { const item = page.getByRole('menuitemcheckbox', { name }); if (await item.count()) await item.click(); }
+      await dismiss(page); await audit(page, at('overview with every filter'));
+      await filtersMenu.click(); await page.getByRole('menuitem', { name: 'Clear filters' }).click(); await dismiss(page);
+    }
     await page.keyboard.press('Control+k'); await audit(page, at('command palette')); await dismiss(page);
     const account = page.locator('[data-sidebar=footer] button, [data-slot=sidebar-footer] button').first();
     if (await account.count()) { await account.click(); await audit(page, at('sidebar account menu')); await dismiss(page); }
