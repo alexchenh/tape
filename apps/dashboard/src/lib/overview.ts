@@ -46,6 +46,11 @@ export function withoutEnded<T extends { id: string }>(items: T[], endedIds: Rea
   return hidePast ? items.filter((item) => !endedIds.has(item.id)) : items;
 }
 
+/** Which events have ended comes from the events list, so price data is not drawn until that list has loaded. Drawing earlier shows ended events for a moment. */
+export function chartableData<T>(data: T | null, eventsLoading: boolean): T | null {
+  return eventsLoading ? null : data;
+}
+
 /** True when the filter alone is why the chart has nothing to draw: events have data, and every one of them has ended. */
 export function allEndedHidden(visible: Series[], all: Series[], bids?: Series[]): boolean {
   return !visible.some((item) => hasVisibleData(item, bids)) && all.some((item) => hasVisibleData(item, bids));

@@ -38,7 +38,7 @@ Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. I
 
 Charts that open full screen use a ghost icon button labeled "Full screen" with a matching tooltip. Open them in a large, centered shadcn Dialog with a visible backdrop and room around the panel. Keep the chart controls shared with the page, return focus to the opener, and account for safe areas on phones.
 
-A toggle that only changes what a chart shows, such as Hide past events, is a `Switch` with a `Label` in the chart's shared controls row. It sits beside the metric and range controls, so the page and the full screen dialog both show it. It is not persisted: it returns to its default on each visit. The lists below the chart are not affected.
+A choice that only changes what a chart shows, such as Upcoming events or All events, is a `Select` like the other Overview filters, in the chart's shared controls row. It sits beside the metric and range controls, so the page and the full screen dialog both show it. It is not persisted: it returns to its default on each visit. The chart waits for the events list before it draws, so events that have ended never flash. The lists below the chart are not affected.
 
 ## Color
 

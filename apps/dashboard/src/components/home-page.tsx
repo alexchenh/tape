@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useExternalEffect } from '@/lib/effects';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -6,8 +6,6 @@ import { Button } from '@/components/ui/button';
 import { ChevronRight, Maximize2, XIcon } from 'lucide-react';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/segmented';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
@@ -17,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { allEndedHidden, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { allEndedHidden, chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
 import { cn } from '@/lib/utils';
 import pluralize from 'pluralize';
@@ -30,6 +28,8 @@ type View = Metric | 'both';
 const METRICS: { value: View; label: string }[] = [{ value: 'ask', label: 'Ask' }, { value: 'bid', label: 'Bid' }, { value: 'both', label: 'Both' }];
 const RANGES: Range[] = ['7d', '30d', '90d'];
 
+type EventsShown = 'upcoming' | 'all';
+const EVENTS_SHOWN_LABELS: Record<EventsShown, string> = { upcoming: 'Upcoming events', all: 'All events' };
 const ALL = '__all__';
 function Filter({ label, value, allLabel, options, onChange }: { label: string; value: string; allLabel: string; options: string[]; onChange: (value: string) => void }) {
   return <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : String(next))}>
@@ -54,7 +54,7 @@ type OverviewControlsProps = {
   ticketType: string;
   metric: View;
   range: Range;
-  hidePast: boolean;
+  eventsShown: EventsShown;
   venues: string[];
   cityOptions: string[];
   ticketTypes: string[];
@@ -64,22 +64,20 @@ type OverviewControlsProps = {
   onTicketTypeChange: (ticketType: string) => void;
   onMetricChange: (metric: View) => void;
   onRangeChange: (range: Range) => void;
-  onHidePastChange: (hidePast: boolean) => void;
+  onEventsShownChange: (eventsShown: EventsShown) => void;
 };
 
-function OverviewControls({ query, venue, cities, ticketType, metric, range, hidePast, venues, cityOptions, ticketTypes, onQueryChange, onVenueChange, onCitiesChange, onTicketTypeChange, onMetricChange, onRangeChange, onHidePastChange }: OverviewControlsProps) {
-  // The controls render on the page and in the full screen modal, so the switch needs its own id each time.
-  const hidePastId = useId();
+function OverviewControls({ query, venue, cities, ticketType, metric, range, eventsShown, venues, cityOptions, ticketTypes, onQueryChange, onVenueChange, onCitiesChange, onTicketTypeChange, onMetricChange, onRangeChange, onEventsShownChange }: OverviewControlsProps) {
   return <div className="flex flex-wrap items-center gap-2">
     <Input className="w-full sm:min-w-52 sm:flex-1" type="search" autoComplete="off" aria-label="Search events" placeholder="Search events or venues…" value={query} onChange={(event) => onQueryChange(event.target.value)} />
     {cityOptions.length > 0 && <MultiFilter label="Cities" noun="cities" picked={cities} allLabel="All cities" options={cityOptions} onChange={onCitiesChange} />}
     <MultiFilter label="Venues" noun="venues" picked={venue} allLabel="All venues" options={venues} onChange={onVenueChange} />
     <Filter label="Ticket type" value={ticketType} allLabel="Lowest-ask type" options={ticketTypes} onChange={onTicketTypeChange} />
     <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
-      <div className="flex items-center gap-2">
-        <Switch id={hidePastId} checked={hidePast} onCheckedChange={onHidePastChange} />
-        <Label htmlFor={hidePastId}>Hide past events</Label>
-      </div>
+      <Select value={eventsShown} onValueChange={(next) => onEventsShownChange(next as EventsShown)}>
+        <SelectTrigger aria-label="Events shown" className="min-w-36"><SelectValue>{EVENTS_SHOWN_LABELS[eventsShown]}</SelectValue></SelectTrigger>
+        <SelectContent><SelectItem value="upcoming">{EVENTS_SHOWN_LABELS.upcoming}</SelectItem><SelectItem value="all">{EVENTS_SHOWN_LABELS.all}</SelectItem></SelectContent>
+      </Select>
       <Segmented label="Metric" value={metric} options={METRICS} onChange={onMetricChange} />
       <Segmented label="Time range" value={range} options={RANGES.map((value) => ({ value, label: value }))} onChange={onRangeChange} />
     </div>
@@ -110,7 +108,7 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
       ? <Empty className={cn('border-0 gap-1 p-4', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')}>
         <EmptyHeader className="gap-1">
           <EmptyTitle className="text-muted-foreground">No upcoming events</EmptyTitle>
-          <EmptyDescription>All events with data have ended. Turn off Hide past events to see them.</EmptyDescription>
+          <EmptyDescription>All events with data have ended. Choose All events to see them.</EmptyDescription>
         </EmptyHeader>
       </Empty>
       : emptySelection
@@ -216,8 +214,8 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const [cities, setCities] = useState<string[] | null>(null);
   const [metric, setMetric] = useState<View>('ask');
   const [range, setRange] = useState<Range>('30d');
-  // Only the chart area follows this. My events and My past events below keep listing everything. It is not persisted: it is on again on each visit.
-  const [hidePast, setHidePast] = useState(true);
+  // Only the chart area follows this. My events and My past events below keep listing everything. It is not persisted: it starts on Upcoming events on each visit.
+  const [eventsShown, setEventsShown] = useState<EventsShown>('upcoming');
   const [focus, setFocus] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const [eventSelection, setEventSelection] = useState<{ key: string; selection: EventSelection }>({ key: '', selection: { kind: 'default' } });
@@ -229,6 +227,9 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const data = picked.data ?? null;
   const error = picked.isError ? 'Couldn’t load price history. Try again.' : null;
   const listLoading = (!data && !error) || (!!data && eventsLoading);
+  // Which events have ended comes from the events list, so nothing is drawn until both have loaded. Otherwise ended events flash while it loads.
+  const chartData = chartableData(data, eventsLoading);
+  const hidePast = eventsShown === 'upcoming';
   const knownTypes = everything.data?.ticketTypes ?? NO_TYPES;
 
   // The list and its change figures follow ask in Both mode; the chart adds the bid lines.
@@ -242,7 +243,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const hasData = (item: Series) => item.points.length > 0 || (bids?.find((bid) => bid.id === item.id)?.points.length ?? 0) > 0;
   const charted = withoutEnded(series, endedIds, hidePast).filter(hasData);
   const allEnded = hidePast && allEndedHidden(charted, series, bids);
-  const eventTotal = data ? withoutEnded(data.events, endedIds, hidePast).length : 0;
+  const eventTotal = chartData ? withoutEnded(chartData.events, endedIds, hidePast).length : 0;
   const selectionKey = JSON.stringify(charted.map((item) => item.id));
   const reconciledSelection = reconcileEventSelection(eventSelection.selection, charted, bids);
   if (eventSelection.key !== selectionKey) setEventSelection({ key: selectionKey, selection: reconciledSelection });
@@ -253,7 +254,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const chartedIds = new Set(charted.filter((item) => selectedSet.has(item.id)).map((item) => item.id));
   const open = (item: Series, observationId?: string) => navigate(eventHref(item.id, observationId, ticketType || undefined));
   const withData = charted.length;
-  const controls: OverviewControlsProps = { query, venue, cities, ticketType, metric, range, hidePast, venues, cityOptions, ticketTypes: knownTypes, onQueryChange: setQuery, onVenueChange: setVenue, onCitiesChange: setCities, onTicketTypeChange: setTicketType, onMetricChange: setMetric, onRangeChange: setRange, onHidePastChange: setHidePast };
+  const controls: OverviewControlsProps = { query, venue, cities, ticketType, metric, range, eventsShown, venues, cityOptions, ticketTypes: knownTypes, onQueryChange: setQuery, onVenueChange: setVenue, onCitiesChange: setCities, onTicketTypeChange: setTicketType, onMetricChange: setMetric, onRangeChange: setRange, onEventsShownChange: setEventsShown };
   const chartSeries = charted.filter((item) => chartedIds.has(item.id));
   const chartBids = bids?.filter((item) => chartedIds.has(item.id));
   const colorById = new Map(chartSeries.map((item, index) => [item.id, PALETTE[index % PALETTE.length]]));
@@ -263,7 +264,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
     const ids = defaultEventSelection(charted, bids);
     setEventSelection({ key: selectionKey, selection: ids.length > 0 ? { kind: 'selected', ids } : { kind: 'default' } });
   };
-  const eventSelector = data && <OverviewEventSelector events={charted} selectedIds={selectedEventIds} colorById={colorById} onToggle={toggleEvent} onDeselectAll={deselectAllEvents} onReset={resetEvents} />;
+  const eventSelector = chartData && <OverviewEventSelector events={charted} selectedIds={selectedEventIds} colorById={colorById} onToggle={toggleEvent} onDeselectAll={deselectAllEvents} onReset={resetEvents} />;
 
   // Nothing tracked yet: the overview is your own events, so point at the list of everyone's.
   if (data && data.events.length === 0) return <div className="space-y-6">
@@ -288,7 +289,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
       <Card>
         <CardHeader>
           <CardTitle>Price history</CardTitle>
-          <CardDescription>{data ? withData + ' of ' + pluralize('event', eventTotal, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : <Skeleton className="h-5 w-56" />}</CardDescription>
+          <CardDescription>{chartData ? withData + ' of ' + pluralize('event', eventTotal, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : <Skeleton className="h-5 w-56" />}</CardDescription>
           <CardAction>
             <Tooltip>
               <TooltipTrigger render={<Button ref={expandButton} type="button" variant="ghost" size="icon-sm" aria-label="Full screen" onClick={() => setFullScreen(true)} />}><Maximize2 /></TooltipTrigger>
@@ -297,7 +298,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
           </CardAction>
         </CardHeader>
         <CardContent>
-          {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
+          {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
           {eventSelector}
         </CardContent>
       </Card>
@@ -313,12 +314,12 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain">
           <DialogHeader className="shrink-0 gap-1">
             <DialogTitle className="text-lg">Price history</DialogTitle>
-            <DialogDescription className="line-clamp-1 pr-8">{data ? withData + ' of ' + pluralize('event', eventTotal, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : 'Compare ticket prices over time for your events.'}</DialogDescription>
+            <DialogDescription className="line-clamp-1 pr-8">{chartData ? withData + ' of ' + pluralize('event', eventTotal, true) + ' with data in this range' + (bids ? '. Solid is ask, dashed is bid.' : '') : 'Compare ticket prices over time for your events.'}</DialogDescription>
           </DialogHeader>
           <div className="min-w-0 [&>div>input]:max-w-full [&>div>input]:sm:max-w-72"><OverviewControls {...controls} /></div>
           {error && <div role="alert" className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
           <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col overflow-hidden">
-            {data ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="fill" emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
+            {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="fill" emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
           </div>
           {eventSelector}
         </div>

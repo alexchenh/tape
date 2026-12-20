@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { allEndedHidden, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { allEndedHidden, chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -148,4 +148,11 @@ test('all-ended empty state shows only when hiding is what empties the chart', (
   assert.equal(allEndedHidden(withoutEnded(hideSeries, ended, true), hideSeries), false);
   assert.equal(allEndedHidden([], []), false);
   assert.equal(allEndedHidden(withoutEnded(hideSeries, everyEnded, false), hideSeries), false);
+});
+
+test('the chart waits for the events list so ended events never flash', () => {
+  const data = { events: [] };
+  assert.equal(chartableData(data, true), null);
+  assert.equal(chartableData(data, false), data);
+  assert.equal(chartableData(null, false), null);
 });
