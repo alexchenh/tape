@@ -30,7 +30,7 @@ export function Trackers({ trackers, count }: { trackers: Person[]; count: numbe
   const faces = trackers.slice(0, 3);
   const more = count - faces.length;
   const summary = <span className="flex items-center gap-2">
-    {faces.length > 0 ? <><AvatarGroup className="*:data-[slot=avatar]:ring-card">{faces.map((person, index) => <UserAvatar key={index} url={person.avatarUrl} name={person.name} email="" size="sm" />)}</AvatarGroup>{more > 0 && <span className="text-xs tabular-nums text-muted-foreground">+{more}</span>}</> : <span className="tabular-nums">{pluralize('person', count, true)}</span>}
+    {faces.length > 0 ? <><AvatarGroup className="*:data-[slot=avatar]:ring-(--avatar-ring,var(--background))">{faces.map((person, index) => <UserAvatar key={index} url={person.avatarUrl} name={person.name} email="" size="sm" />)}</AvatarGroup>{more > 0 && <span className="text-xs tabular-nums text-muted-foreground">+{more}</span>}</> : <span className="tabular-nums">{pluralize('person', count, true)}</span>}
   </span>;
   if (trackers.length === 0) return summary;
   return <Popover>
