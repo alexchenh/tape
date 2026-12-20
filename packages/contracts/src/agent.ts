@@ -54,7 +54,7 @@ export const TOOLS: AnyTool[] = [
   }),
   tool({
     name: 'track_event',
-    description: 'Start tracking a CrowdVolt event from its URL (https://www.crowdvolt.com/event/<slug>, or an app share link like https://link.crowdvolt.com/v/<code>). Tape reads the page, adds the event to your list and collects its prices on a schedule. For an event that already appears in list_events, use join_event instead, which needs no page read. Limits apply: 10 page reads a day. Takes up to a minute.',
+    description: 'Start tracking a CrowdVolt event from its URL (https://www.crowdvolt.com/event/<slug>, or an app share link like https://link.crowdvolt.com/v/<code>). Tape reads the page and adds the event to your list. For a new event, the first collection starts when a browser slot is free; otherwise cron will try later. The response includes collection "started" or "queued_for_cron". Joining an existing event does not request an immediate collection. Limits apply: 10 page reads a day. The page read takes up to a minute.',
     input: { url: text('A CrowdVolt event URL.') },
     request: ({ url }) => ({ method: 'POST', path: '/api/events/track', body: { url } })
   }),

@@ -66,7 +66,7 @@ bearer_token_env_var = "TAPE_TOKEN"
 | Tool | What it does | API route |
 | --- | --- | --- |
 | `list_events` | Your tracked events with latest collector prices. `scope: "all"` browses every event, with whether you track it | `GET /api/events` (`?scope=all`) |
-| `track_event` | Look up a CrowdVolt URL and track it (one call) | `POST /api/events/track` |
+| `track_event` | Look up a CrowdVolt URL and track it (one call). A new event starts collecting when a browser slot is free; its response says `collection: "started"` or `collection: "queued_for_cron"`. Joining an existing event does not request an immediate collection | `POST /api/events/track` |
 | `join_event` | Start tracking an event Tape already has, by id. No page read. Brings back an event nobody tracks now, unless it has ended or Tape is at its event limit | `POST /api/events/:id/tracking` |
 | `take_snapshot` | Start a live snapshot (daily quota applies). Returns `started` at once; the snapshot appears in `get_history` within a minute or two | `POST /api/events/:id/refresh` |
 | `get_order_book` | Latest, or a given snapshot | `GET /api/events/:id/order-book/:snapshot` |

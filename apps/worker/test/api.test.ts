@@ -95,6 +95,7 @@ test('POST /api/events starts tracking a CrowdVolt event and rejects bad input',
 
   const created = await post(valid);
   assert.equal(created.status, 201);
+  assert.equal(((await created.json()) as any).collection, 'queued_for_cron', 'without a queue binding, the first collection stays with cron');
   const row = sqlite.prepare('SELECT * FROM events WHERE id = ?').get('some-show-2099') as any;
   assert.equal(row.canonical_url, 'https://www.crowdvolt.com/event/some-show-2099');
   assert.equal(row.title, 'Some Show');
@@ -116,6 +117,7 @@ test('POST /api/events starts tracking a CrowdVolt event and rejects bad input',
   assert.equal(again.status, 200, 'tracking an active event again succeeds');
   const repeated = await again.json() as any;
   assert.equal(repeated.alreadyTracked, true);
+  assert.equal('collection' in repeated, false, 'an existing event does not start a new collection');
   assert.equal(repeated.event.id, 'some-show-2099');
   assert.equal(repeated.event.title, 'Some Show', 'a retry returns the stored details and changes nothing');
   assert.equal(sqlite.prepare("SELECT COUNT(*) c FROM events WHERE id = 'some-show-2099'").get()?.c, 1);
@@ -133,6 +135,82 @@ test('POST /api/events starts tracking a CrowdVolt event and rejects bad input',
   const insert = sqlite.prepare("INSERT INTO events(id, canonical_url, title, venue, starts_at, time_zone, collection_cutoff_at, active, created_at, updated_at) VALUES (?, ?, 't', 'v', '2099-01-01T00:00:00Z', 'UTC', '2099-01-01T07:00:00Z', 1, 'n', 'n')");
   for (let i = 0; i < 24; i += 1) insert.run('fill-' + i, 'https://www.crowdvolt.com/event/fill-' + i);
   await fails({ ...valid, url: 'https://www.crowdvolt.com/event/one-too-many' }, 409, 'too_many_events');
+  sqlite.close();
+});
+
+test('a busy new event reports its existing collection without queueing a second one', async () => {
+  const { sqlite, db } = createDb();
+  sqlite.exec("CREATE TRIGGER test_hold_new_collection AFTER INSERT ON event_collection_state WHEN NEW.event_id = 'busy-add-2099' BEGIN UPDATE event_collection_state SET lease_token = 'held-elsewhere', lease_expires_at = '2999-01-01T00:00:00.000Z', status = 'collecting' WHERE event_id = NEW.event_id; END");
+  const queued: unknown[] = [];
+  const COLLECTION_QUEUE = { send: async (job: unknown) => { queued.push(job); } } as unknown as Env['COLLECTION_QUEUE'];
+  const env = { DB: db, ENVIRONMENT: 'development', KERNEL_API_KEY: 'test-key', COLLECTION_QUEUE } as Env;
+  const response = await worker.fetch(new Request('http://localhost/api/events', {
+    method: 'POST', headers: { 'x-crowdvolt-dev-auth': '1', origin: 'http://localhost', 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'https://www.crowdvolt.com/event/busy-add-2099', title: 'Busy Add', venue: 'Pacha', startsAtLocal: '2099-09-18T23:00', timeZone: 'America/New_York' })
+  }), env);
+  assert.equal(response.status, 201);
+  assert.equal(((await response.json()) as any).collection, 'started', 'an existing lease means the event is already collecting');
+  assert.equal(queued.length, 0);
+  assert.equal((sqlite.prepare("SELECT lease_token FROM event_collection_state WHERE event_id = 'busy-add-2099'").get() as any).lease_token, 'held-elsewhere');
+  sqlite.close();
+});
+
+test('a full browser pool leaves a new event queued for cron', async () => {
+  const { sqlite, db } = createDb();
+  sqlite.prepare("INSERT INTO event_collection_state(event_id, status, updated_at, lease_token, lease_expires_at) VALUES (?, 'collecting', 'x', ?, '2999-01-01T00:00:00.000Z')").run('occupied-one', 'one');
+  sqlite.prepare("INSERT INTO event_collection_state(event_id, status, updated_at, lease_token, lease_expires_at) VALUES (?, 'collecting', 'x', ?, '2999-01-01T00:00:00.000Z')").run('occupied-two', 'two');
+  const queued: unknown[] = [];
+  const COLLECTION_QUEUE = { send: async (job: unknown) => { queued.push(job); } } as unknown as Env['COLLECTION_QUEUE'];
+  const env = { DB: db, ENVIRONMENT: 'development', KERNEL_API_KEY: 'test-key', COLLECTION_QUEUE } as Env;
+  const response = await worker.fetch(new Request('http://localhost/api/events', {
+    method: 'POST', headers: { 'x-crowdvolt-dev-auth': '1', origin: 'http://localhost', 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'https://www.crowdvolt.com/event/full-pool-2099', title: 'Full Pool', venue: 'Pacha', startsAtLocal: '2099-09-18T23:00', timeZone: 'America/New_York' })
+  }), env);
+  assert.equal(response.status, 201);
+  assert.equal(((await response.json()) as any).collection, 'queued_for_cron');
+  assert.equal(queued.length, 0);
+  assert.equal((sqlite.prepare("SELECT lease_token FROM event_collection_state WHERE event_id = 'full-pool-2099'").get() as any).lease_token, null);
+  sqlite.close();
+});
+
+test('a failed queue send releases the new event lease and leaves creation successful', async () => {
+  const { sqlite, db } = createDb();
+  const COLLECTION_QUEUE = { send: async () => { throw new Error('queue down'); } } as unknown as Env['COLLECTION_QUEUE'];
+  const env = { DB: db, ENVIRONMENT: 'development', KERNEL_API_KEY: 'test-key', COLLECTION_QUEUE } as Env;
+  const response = await worker.fetch(new Request('http://localhost/api/events', {
+    method: 'POST', headers: { 'x-crowdvolt-dev-auth': '1', origin: 'http://localhost', 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'https://www.crowdvolt.com/event/queue-down-2099', title: 'Queue Down', venue: 'Pacha', startsAtLocal: '2099-09-18T23:00', timeZone: 'America/New_York' })
+  }), env);
+  assert.equal(response.status, 201);
+  assert.equal(((await response.json()) as any).collection, 'queued_for_cron');
+  const state = sqlite.prepare("SELECT lease_token, status, last_error AS lastError FROM event_collection_state WHERE event_id = 'queue-down-2099'").get() as any;
+  assert.equal(state.lease_token, null);
+  assert.equal(state.status, 'retry_wait');
+  assert.equal(state.lastError, 'collection_unqueued');
+  sqlite.close();
+});
+
+test('joining an event with an active collection lease does not queue a duplicate', async () => {
+  const { sqlite, db } = createDb();
+  sqlite.prepare("INSERT INTO events(id, canonical_url, title, venue, starts_at, time_zone, collection_cutoff_at, active, created_at, updated_at) VALUES ('already-collecting', 'https://www.crowdvolt.com/event/already-collecting', 'Already Collecting', 'Venue', '2099-06-01T20:00:00-04:00', 'America/New_York', '2099-06-02T03:00:00-04:00', 1, 'x', 'x')").run();
+  sqlite.prepare("INSERT INTO events(id, canonical_url, title, venue, starts_at, time_zone, collection_cutoff_at, active, created_at, updated_at) VALUES ('quiet-existing', 'https://www.crowdvolt.com/event/quiet-existing', 'Quiet Existing', 'Venue', '2099-06-01T20:00:00-04:00', 'America/New_York', '2099-06-02T03:00:00-04:00', 1, 'x', 'x')").run();
+  sqlite.prepare("INSERT INTO user_events(user_id, event_id, created_at) VALUES ('dev-bob', 'already-collecting', 'x')").run();
+  sqlite.prepare("INSERT INTO user_events(user_id, event_id, created_at) VALUES ('dev-bob', 'quiet-existing', 'x')").run();
+  sqlite.prepare("UPDATE event_collection_state SET lease_token = 'held', lease_expires_at = '2999-01-01T00:00:00.000Z', status = 'collecting' WHERE event_id = 'already-collecting'").run();
+  const queued: unknown[] = [];
+  const COLLECTION_QUEUE = { send: async (job: unknown) => { queued.push(job); } } as unknown as Env['COLLECTION_QUEUE'];
+  const env = { DB: db, ENVIRONMENT: 'development', KERNEL_API_KEY: 'test-key', COLLECTION_QUEUE } as Env;
+  const response = await worker.fetch(new Request('http://localhost/api/events/already-collecting/tracking', {
+    method: 'POST', headers: { 'x-crowdvolt-dev-auth': 'member:alice', origin: 'http://localhost' }
+  }), env);
+  assert.deepEqual(await response.json(), { joined: true, eventId: 'already-collecting' });
+  assert.equal(queued.length, 0);
+  assert.equal((sqlite.prepare("SELECT lease_token FROM event_collection_state WHERE event_id = 'already-collecting'").get() as any).lease_token, 'held');
+  const quiet = await worker.fetch(new Request('http://localhost/api/events/quiet-existing/tracking', {
+    method: 'POST', headers: { 'x-crowdvolt-dev-auth': 'member:alice', origin: 'http://localhost' }
+  }), env);
+  assert.deepEqual(await quiet.json(), { joined: true, eventId: 'quiet-existing' });
+  assert.equal(queued.length, 0, 'joining an event without a snapshot does not request an immediate collection');
   sqlite.close();
 });
 

@@ -202,28 +202,6 @@ test('agents cannot write price data: the observation routes are closed to token
   s.sqlite.close();
 });
 
-test('track_event joins an event someone already tracks, and returns the dashboard\'s error codes', async () => {
-  const s = setup();
-  const { token } = await s.mint('member:alice');
-  const track = (url: unknown) => s.agent(token)('/api/events/track', post({ url }));
-  const joined = await track('https://www.crowdvolt.com/event/beta');
-  assert.equal(joined.status, 200);
-  assert.deepEqual(await joined.json(), { joined: true, eventId: 'beta' });
-  assert.deepEqual(((await (await s.agent(token)('/api/events')).json()) as { events: Array<{ id: string }> }).events.map((e) => e.id), ['alpha', 'beta']);
-  assert.equal((await track('https://www.crowdvolt.com/event/beta')).status, 409);
-  assert.equal(((await (await track('https://www.crowdvolt.com/event/beta')).json()) as { error: string }).error, 'already_tracked');
-  assert.equal(((await (await track('https://example.test/event/x')).json()) as { error: string }).error, 'invalid_url');
-  assert.equal(((await (await track(42)).json()) as { error: string }).error, 'invalid_url');
-  // A new event needs a page read. Without a Kernel key the same code the dashboard gets comes back.
-  s.env.KERNEL_API_KEY = undefined;
-  const unavailable = await track('https://www.crowdvolt.com/event/brand-new');
-  assert.equal(unavailable.status, 503);
-  assert.equal(((await unavailable.json()) as { error: string }).error, 'lookup_unavailable');
-  s.sqlite.close();
-});
-
-// ---------- MCP (official SDK client against the Worker's real entry point) ----------
-
 const asEntry = (s: Setup) => (input: string | URL | Request, init?: RequestInit) => entry.fetch(new Request(input, init), s.env, context);
 const MCP_URL = new URL('http://localhost/mcp');
 

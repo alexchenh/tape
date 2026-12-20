@@ -172,6 +172,13 @@ test('the token allowlist opens exactly what the tools and agent support use, an
   for (const key of Object.keys(HUMAN_ONLY)) { const { method, path } = asRoute(key); assert.equal(tokenMayCall(method, concrete(path)), false, `${key} is human only but a token may call it`); }
 });
 
+test('track_event documents the best-effort first collection result', () => {
+  const description = TOOLS.find((tool) => tool.name === 'track_event')?.description;
+  assert.ok(description);
+  assert.match(description, /collection "started" or "queued_for_cron"/);
+  assert.match(description, /Joining an existing event does not request an immediate collection/);
+});
+
 test('a route has one classification, and every human-only decision says why', () => {
   const covered = new Set(toolRoutes().map(({ method, path }) => `${method} ${path}`));
   for (const key of [...Object.keys(AGENT_SUPPORT), ...Object.keys(HUMAN_ONLY)]) assert.ok(!covered.has(key), `${key} is also covered by a tool`);

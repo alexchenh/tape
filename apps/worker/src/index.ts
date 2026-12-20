@@ -116,6 +116,34 @@ async function updateScheduleApi(request: Request, eventId: string, env: Env, vi
   return json(result.body, { status: result.status });
 }
 
+type AddCollection = 'started' | 'queued_for_cron';
+
+/** Claims one first collection without spending a manual refresh quota. The lease itself enforces the browser slot limit. */
+async function queueFirstCollection(env: Env, eventId: string): Promise<AddCollection> {
+  if (!env.KERNEL_API_KEY || typeof env.COLLECTION_QUEUE?.send !== 'function') return 'queued_for_cron';
+  let claim: RefreshClaim;
+  try {
+    claim = await claimRefresh(env, eventId);
+  } catch (error) {
+    console.error(JSON.stringify({ eventId, outcome: 'initial_claim_failed', message: error instanceof Error ? error.message : String(error) }));
+    return 'queued_for_cron';
+  }
+  if (claim.outcome === 'busy') return 'started';
+  if (claim.outcome !== 'claimed') return 'queued_for_cron';
+  try {
+    await env.COLLECTION_QUEUE.send(claim.job);
+    return 'started';
+  } catch (error) {
+    console.error(JSON.stringify({ eventId, outcome: 'initial_unqueued', message: error instanceof Error ? error.message : String(error) }));
+    try {
+      await releaseRefresh(env, claim.job, 'collection_unqueued');
+    } catch (releaseError) {
+      console.error(JSON.stringify({ eventId, outcome: 'initial_release_failed', message: releaseError instanceof Error ? releaseError.message : String(releaseError) }));
+    }
+    return 'queued_for_cron';
+  }
+}
+
 async function createEvent(request: Request, env: Env, viewer: Viewer) {
   if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
   let body: unknown;
@@ -142,6 +170,10 @@ async function createEvent(request: Request, env: Env, viewer: Viewer) {
   const result = await trackEvent(env.DB, parsed.event, viewer.id);
   if (result.status !== 200 && result.status !== 201) return json(result.body, { status: result.status });
   await watchEvent(env.DB, viewer, parsed.event.id);
+  if (result.status === 201) {
+    const collection = await queueFirstCollection(env, parsed.event.id);
+    return json({ ...(result.body as Record<string, unknown>), collection }, { status: result.status });
+  }
   return json(result.body, { status: result.status });
 }
 
