@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { allEndedHidden, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -106,4 +106,46 @@ test('price domain gives a flat line visible space and a no-data fallback', () =
   assert.ok(flat[0] < 5000);
   assert.ok(flat[1] > 5000);
   assert.deepEqual(priceDomain([]), [0, 100]);
+});
+
+// Seven events, event-0 and event-1 and event-3 have ended.
+const hideSeries = Array.from({ length: 7 }, (_, index) => chartSeries('event-' + index, [5000 + index]));
+const ended = new Set(['event-0', 'event-1', 'event-3']);
+
+test('hide past events drops ended events and keeps everything when off', () => {
+  assert.deepEqual(withoutEnded(hideSeries, ended, true).map((item) => item.id), ['event-2', 'event-4', 'event-5', 'event-6']);
+  assert.equal(withoutEnded(hideSeries, ended, false), hideSeries);
+});
+
+test('hide past events default five skip ended events', () => {
+  assert.deepEqual(defaultEventSelection(hideSeries), ['event-0', 'event-1', 'event-2', 'event-3', 'event-4']);
+  assert.deepEqual(defaultEventSelection(withoutEnded(hideSeries, ended, true)), ['event-2', 'event-4', 'event-5', 'event-6']);
+});
+
+test('toggling hide past events keeps an empty selection empty', () => {
+  const empty: EventSelection = { kind: 'empty' };
+  assert.deepEqual(reconcileEventSelection(empty, withoutEnded(hideSeries, ended, true)), empty);
+  assert.deepEqual(reconcileEventSelection(empty, hideSeries), empty);
+});
+
+test('hiding past events drops a picked ended event and falls back to the default five when nothing is left', () => {
+  const visible = withoutEnded(hideSeries, ended, true);
+  assert.deepEqual(reconcileEventSelection({ kind: 'selected', ids: ['event-0', 'event-5'] }, visible), { kind: 'selected', ids: ['event-5'] });
+  assert.deepEqual(reconcileEventSelection({ kind: 'selected', ids: ['event-0', 'event-1'] }, visible), { kind: 'selected', ids: ['event-2', 'event-4', 'event-5', 'event-6'] });
+});
+
+test('hidden past events do not count toward the subtitle or the y-axis', () => {
+  const visible = withoutEnded(hideSeries, ended, true);
+  assert.equal(visible.length, 4);
+  assert.equal(withoutEnded(events, new Set(['a']), true).length, 1);
+  assert.ok(priceDomain(visible)[0] > priceDomain(hideSeries)[0] || priceDomain(visible)[1] <= priceDomain(hideSeries)[1]);
+});
+
+test('all-ended empty state shows only when hiding is what empties the chart', () => {
+  const everyEnded = new Set(hideSeries.map((item) => item.id));
+  const visible = withoutEnded(hideSeries, everyEnded, true);
+  assert.equal(allEndedHidden(visible, hideSeries), true);
+  assert.equal(allEndedHidden(withoutEnded(hideSeries, ended, true), hideSeries), false);
+  assert.equal(allEndedHidden([], []), false);
+  assert.equal(allEndedHidden(withoutEnded(hideSeries, everyEnded, false), hideSeries), false);
 });

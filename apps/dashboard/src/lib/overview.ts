@@ -41,6 +41,16 @@ export function splitOverviewSeries(series: Series[], endedIds: ReadonlySet<stri
   return { upcoming, past };
 }
 
+/** The chart area's view of the events: with `hidePast` on, ended events are left out. Works on series and on raw events. */
+export function withoutEnded<T extends { id: string }>(items: T[], endedIds: ReadonlySet<string>, hidePast: boolean): T[] {
+  return hidePast ? items.filter((item) => !endedIds.has(item.id)) : items;
+}
+
+/** True when the filter alone is why the chart has nothing to draw: events have data, and every one of them has ended. */
+export function allEndedHidden(visible: Series[], all: Series[], bids?: Series[]): boolean {
+  return !visible.some((item) => hasVisibleData(item, bids)) && all.some((item) => hasVisibleData(item, bids));
+}
+
 function hasVisibleData(series: Series, bids?: Series[]): boolean {
   return series.points.length > 0 || (bids?.find((bid) => bid.id === series.id)?.points.length ?? 0) > 0;
 }
