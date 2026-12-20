@@ -335,7 +335,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
         </ul>
       </CardContent>
     </Card>
-    {data && !listLoading && past.length > 0 && <CollapsibleCard title="My past events" summary={pluralize('event', past.length, true) + ' that have ended. Their price history is kept.'} className="pt-4 [&_a]:no-underline">
+    {data && !listLoading && past.length > 0 && <CollapsibleCard title="My past events"className="pt-4 [&_a]:no-underline">
       <ul className="divide-y">
         {past.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
       </ul>
