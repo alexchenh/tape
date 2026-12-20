@@ -16,6 +16,7 @@ import { DataTable, SortHeader, type TableFeatures } from '@/components/data-tab
 import { PriceChart } from '@/components/price-chart';
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { EventAlerts } from '@/components/alerts';
+import { AccountSidePanel, EventSidePanel } from '@/private-slots';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
 import { CollectionSchedule } from '@/components/collection-schedule';
 import { AuditPage } from '@/components/audit-page';
@@ -248,6 +249,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
       <CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a point to open its snapshot.</CardDescription></CardHeader>
       <CardContent><PriceChart points={pricePoints} loading={loading} onSelect={(id) => { navigate(eventHref(eventId, id, ticketType)); }} /></CardContent>
     </Card>
+    {isAdmin && event?.tracking && !event.ended && <EventSidePanel eventId={eventId} />}
     {event?.tracking && !event.ended && <EventAlerts eventId={eventId} ticketTypes={priceTypes} tracking />}
     <CollectionSchedule eventId={eventId} collecting={collecting} running={snapshotAction.running} canManage={isAdmin} onChanged={onRefreshed} />
     <CollapsibleCard key={observationId ?? 'latest'} defaultOpen={!!observationId} title="Order book" summary={snapshot ? pluralize('ask row', snapshot.askRowsSeen, true) + ' · ' + pluralize('bid row', snapshot.bidRowsSeen, true) : loading ? <Skeleton className="h-5 w-48" /> : 'No accepted snapshot yet.'}>
@@ -435,6 +437,7 @@ function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, swit
         {!['idle', 'login', 'verify'].includes(phase) && <p className="text-muted-foreground">Connecting…</p>}
       </CardContent>
     </Card>}
+    {isAdmin && <AccountSidePanel />}
     <AgentAccessPage />
   </div>;
 }
