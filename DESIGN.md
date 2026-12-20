@@ -16,6 +16,12 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 - A card never repeats its page's heading. Cards say what is in them: Price history, My events, My past events, Upcoming events, Past events.
 - Sentence case everywhere. The shared event page (`/e/:id`) sets its tab title the same way.
 
+## Type
+
+- Space Grotesk (variable, Latin, self-hosted) is the only downloaded font. It is `--font-sans` and is used for everything, including prices, quantities, times and chart labels. The one-glyph Noto Sans Symbols subset covers the arrow (U+2192), which Space Grotesk lacks.
+- Numbers that stack or change use `tabular-nums` so columns line up. Space Grotesk has a `tnum` feature. Do not switch a number to a mono font for alignment.
+- No downloaded mono font. `--font-mono` is the system stack and is only for real code: a URL, a token, a field name or a raw value in the audit diff. A price, count, name or label is never `font-mono`.
+
 ## Adding events
 
 The main job is tracking events, so the Events page's card carries an "Add event" button in its header, next to the list it adds to. The Overview's My events card has an "All events" button with a trailing chevron instead, which only navigates to Events. The page header has no Add event button. It opens `/events?track=1`, where the paste-a-link form sits above the table. Do not add a second entry point that opens a different form. The button says Add, not Track, because Track is the verb on each row for an event someone else already added.

@@ -80,7 +80,7 @@ export function AuditPage() {
           {audit.isPending && Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={4}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
           {entries.map((entry) => <TableRow key={entry.id} className="cursor-pointer" onClick={() => setSelected(entry)}>
             <TableCell className="whitespace-nowrap text-muted-foreground"><button type="button" className="rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Show changes: ${OP_LABEL[entry.op]} ${entry.table} ${entry.rowId}`} onClick={(event) => { event.stopPropagation(); setSelected(entry); }}>{when(entry.at)}</button></TableCell>
-            <TableCell className="max-w-56 truncate font-mono text-xs" title={entry.actor}>{entry.actor}</TableCell>
+            <TableCell className="max-w-56 truncate text-xs" title={entry.actor}>{entry.actor}</TableCell>
             <TableCell className="whitespace-nowrap"><Badge variant="outline">{OP_LABEL[entry.op]}</Badge> {entry.table} <span className="text-muted-foreground">{entry.rowId}</span></TableCell>
             <TableCell className="max-w-72"><Summary entry={entry} /></TableCell>
           </TableRow>)}

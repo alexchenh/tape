@@ -550,7 +550,7 @@ function Dashboard() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent><SidebarMenu>
-            <SidebarMenuItem><SidebarMenuButton tooltip="Search" onClick={() => { setPaletteOpen(true); }}><Search /><span>Search</span><kbd className="ml-auto rounded border border-sidebar-border px-1.5 font-mono text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘K</kbd></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton tooltip="Search" onClick={() => { setPaletteOpen(true); }}><Search /><span>Search</span><kbd className="ml-auto rounded border border-sidebar-border px-1.5 text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘K</kbd></SidebarMenuButton></SidebarMenuItem>
           </SidebarMenu></SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
