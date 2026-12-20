@@ -1,11 +1,9 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { ChevronDownIcon, CopyIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -13,7 +11,6 @@ import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/i
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AgentLogo } from '@/components/agent-logos';
 import { buildAgentPrompt } from '@/lib/agent-prompt';
 import { buildAgentPromptMenu, type AgentPromptTarget } from '@/lib/agent-links';
@@ -102,12 +99,12 @@ export function AgentAccessPage() {
   }
 
   const prompt = buildAgentPrompt(window.location.origin, fresh?.token, oauth);
-  const promptMenu = buildAgentPromptMenu(prompt, fresh !== null);
+  const promptMenu = buildAgentPromptMenu(prompt, fresh !== null, window.location.origin);
   const serverUrl = window.location.origin + '/mcp';
   const full = (tokens?.length ?? 0) >= MAX_TOKENS;
 
-  async function copyPrompt(notice?: string) {
-    const didCopy = await copy('prompt', prompt);
+  async function copyPrompt(notice?: string, text = prompt) {
+    const didCopy = await copy('prompt', text);
     if (didCopy && notice) toast.success(notice);
   }
 
@@ -125,7 +122,8 @@ export function AgentAccessPage() {
       return;
     }
     if (target.action.kind === 'copy-and-open') window.open(target.action.url, '_blank', 'noopener,noreferrer');
-    void copyPrompt(`Copied. Paste it into ${target.name}.`);
+    const extra = target.action.kind === 'copy-and-open' ? target.action.copy : undefined;
+    void copyPrompt(extra?.notice ?? `Copied. Paste it into ${target.name}.`, extra?.text);
   }
 
   return <section aria-labelledby="agent-access-heading" className="space-y-6">
@@ -140,21 +138,13 @@ export function AgentAccessPage() {
           {promptMenu.kind === 'copy-only'
             ? <Button onClick={() => void copyPrompt()}>{copied === 'prompt' ? 'Copied' : 'Copy prompt'}</Button>
             : <DropdownMenu>
-              <ButtonGroup aria-label="Send the setup prompt">
-                <DropdownMenuTrigger render={<Button /> }>
-                  <span aria-hidden="true" className="flex items-center -space-x-1">
-                    {promptMenu.targets.slice(0, 4).map((target) => <AgentLogo key={target.id} target={target.id} size="trigger" />)}
-                  </span>
-                  Send to agent
-                </DropdownMenuTrigger>
-                <ButtonGroupSeparator />
-                <Tooltip>
-                  <TooltipTrigger render={<MenuPrimitive.Trigger render={<Button size="icon" aria-label="Open send to agent menu" />} />}>
-                    <ChevronDownIcon data-icon="inline-end" />
-                  </TooltipTrigger>
-                  <TooltipContent>Open send to agent menu</TooltipContent>
-                </Tooltip>
-              </ButtonGroup>
+              <DropdownMenuTrigger render={<Button />}>
+                <span aria-hidden="true" className="flex items-center -space-x-1">
+                  {promptMenu.targets.slice(0, 4).map((target) => <AgentLogo key={target.id} target={target.id} size="trigger" />)}
+                </span>
+                Send to agent
+                <ChevronDownIcon data-icon="inline-end" />
+              </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuGroup>
                   {promptMenu.targets.map((target) => <DropdownMenuItem key={target.id} onClick={() => sendToAgent(target)}>
