@@ -103,7 +103,7 @@ function OverviewControls({ filters, ticketType, metric, range, venues, cityOpti
 }
 
 /** `bids` is set in Both mode: each event gets its ask line (solid) and bid line (dashed) in one color. */
-function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = false, allEnded = false }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series, observationId: string) => void; height?: 'card' | 'fill'; emptySelection?: boolean; allEnded?: boolean }) {
+function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = false, allEnded = false }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series) => void; height?: 'card' | 'fill'; emptySelection?: boolean; allEnded?: boolean }) {
   const bidOf = (item: Series) => bids?.find((candidate) => candidate.id === item.id);
   // Hovering a dot shows that dot's price. The chart's own tooltip follows the x position, so events whose snapshots share a time would show the wrong one.
   const [hover, setHover] = useState<{ id: string; key: string; value: number; row: Record<string, number | string>; x: number; y: number } | null>(null);
@@ -151,7 +151,7 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
   const put = (item: Series, key: string, point: Series['points'][number]) => {
     const rowKey = item.id + '|' + point.observationId;
     const row = rowsById.get(rowKey) ?? { at: point.at };
-    row[key] = point.value; row[key + 'Id'] = point.observationId;
+    row[key] = point.value;
     rowsById.set(rowKey, row);
   };
   drawn.forEach((item, index) => {
@@ -171,7 +171,7 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
   const step = Math.ceil(days.length / 4);
   const even = [1, 3, 5].map((part) => Math.round(first + ((last - first) * part) / 6));
   const ticks = spanDays > 1 && days.length > 1 ? days.filter((_, index) => index % step === 0) : last > first ? even : undefined;
-  const chart = <ChartContainer config={config} className={cn('aspect-auto w-full [&_.recharts-cartesian-axis_text]:pointer-events-none', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')} role="img" aria-label="Price history for your events. Select a point to open its snapshot.">
+  const chart = <ChartContainer config={config} className={cn('aspect-auto w-full [&_.recharts-cartesian-axis_text]:pointer-events-none', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')} role="img" aria-label="Price history for your events. Select a line or point to open its event.">
     <LineChart data={rows} margin={{ left: 4, right: 12, top: 8 }}>
       <CartesianGrid vertical={false} />
       <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} interval={0} tickLine={false} axisLine={false} tickMargin={8} minTickGap={56} tickFormatter={fmtX} />
@@ -180,12 +180,11 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
       {drawn.flatMap((item, index) => {
         const dim = current !== null && current !== item.id;
         const line = (key: string, dashed: boolean) => {
-          const open = (payload: Record<string, unknown> | undefined) => { const id = payload?.[key + 'Id']; if (typeof id === 'string') onOpen(item, id); };
-          return <Line key={item.id + key} dataKey={key} onMouseEnter={() => { setOverLine(item.id); }} onMouseLeave={() => { setOverLine(null); }} type="monotone" connectNulls stroke={'var(--color-' + key + ')'} strokeWidth={current === item.id ? 3 : 2} strokeOpacity={dim ? 0.2 : 1} strokeDasharray={dashed ? '5 4' : undefined} legendType={dashed ? 'none' : undefined} isAnimationActive={false}
+          return <Line key={item.id + key} dataKey={key} className="cursor-pointer" onClick={() => { onOpen(item); }} onMouseEnter={() => { setOverLine(item.id); }} onMouseLeave={() => { setOverLine(null); }} type="monotone" connectNulls stroke={'var(--color-' + key + ')'} strokeWidth={current === item.id ? 3 : 2} strokeOpacity={dim ? 0.2 : 1} strokeDasharray={dashed ? '5 4' : undefined} legendType={dashed ? 'none' : undefined} isAnimationActive={false}
             dot={(dotProps: { cx?: number; cy?: number; payload?: Record<string, number | string>; index?: number }) => {
               const { cx, cy, payload } = dotProps;
               if (cx === undefined || cy === undefined || !payload || typeof payload[key] !== 'number') return <g key={item.id + key + String(dotProps.index)} />;
-              return <g key={item.id + key + String(dotProps.index)} data-hit="" className="cursor-pointer" onMouseEnter={(event) => { const box = event.currentTarget.ownerSVGElement?.getBoundingClientRect(); setHover({ id: item.id, key, value: payload[key] as number, row: payload, x: box && cx > box.width / 2 ? cx - 200 : cx + 12, y: box && cy > box.height / 2 ? cy - 70 : cy + 12 }); }} onMouseLeave={() => { setHover(null); }} onClick={() => { open(payload); }}>
+              return <g key={item.id + key + String(dotProps.index)} data-hit="" className="cursor-pointer" onMouseEnter={(event) => { const box = event.currentTarget.ownerSVGElement?.getBoundingClientRect(); setHover({ id: item.id, key, value: payload[key] as number, row: payload, x: box && cx > box.width / 2 ? cx - 200 : cx + 12, y: box && cy > box.height / 2 ? cy - 70 : cy + 12 }); }} onMouseLeave={() => { setHover(null); }} onClick={() => { onOpen(item); }}>
                 <circle cx={cx} cy={cy} r={10} fill="transparent" />
                 <circle cx={cx} cy={cy} r={3} strokeWidth={2} stroke={'var(--color-' + key + ')'} fill="var(--background)" strokeOpacity={dim ? 0.2 : 1} />
               </g>;
@@ -269,7 +268,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const noEventsSelected = currentSelection.kind === 'empty';
   const selectedSet = new Set(selectedEventIds);
   const chartedIds = new Set(charted.filter((item) => selectedSet.has(item.id)).map((item) => item.id));
-  const open = (item: Series, observationId?: string) => navigate(eventHref(item.id, observationId, ticketType || undefined));
+  const open = (item: Series) => navigate(eventHref(item.id, undefined, ticketType || undefined));
   const withData = charted.length;
   const controls: OverviewControlsProps = { filters, ticketType, metric, range, venues, cityOptions, ticketTypes: knownTypes, onFiltersChange: setFilters, onTicketTypeChange: setTicketType, onMetricChange: setMetric, onRangeChange: setRange };
   const chartSeries = charted.filter((item) => chartedIds.has(item.id));
