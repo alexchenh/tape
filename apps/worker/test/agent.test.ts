@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { DatabaseSync } from 'node:sqlite';
@@ -229,7 +230,21 @@ test('the SDK client connects to /mcp with an API token and lists the registry\'
   for (const tool of tools) {
     assert.ok((tool.description ?? '').length > 20, tool.name);
     assert.equal(tool.inputSchema.type, 'object');
+    assert.ok((tool.title ?? '').trim().length > 0, tool.name + ' has a title');
   }
+  const joinDescription = tools.find((tool) => tool.name === 'join_event')?.description ?? '';
+  assert.match(joinDescription, /^Follow an event that is already on Tape/);
+  assert.match(joinDescription, /instead of track_event/);
+  // The icon travels inside serverInfo as data URIs, so no second request (and no bot challenge) is involved.
+  const info = client.getServerVersion();
+  assert.equal(info?.title, 'Tape');
+  assert.ok(info?.websiteUrl?.startsWith('http'));
+  assert.deepEqual(info?.icons?.map((icon) => icon.mimeType), ['image/png', 'image/svg+xml']);
+  assert.ok(info?.icons?.every((icon) => icon.src.startsWith('data:' + icon.mimeType + ';base64,')));
+  // The embedded copies match the dashboard's current logo files.
+  const publicDir = new URL('../../dashboard/public/', import.meta.url);
+  assert.equal(info?.icons?.[0]?.src.split(',')[1], readFileSync(new URL('tape-logo.png', publicDir)).toString('base64'));
+  assert.equal(atob(info?.icons?.[1]?.src.split(',')[1] ?? ''), readFileSync(new URL('favicon.svg', publicDir), 'utf8').trim());
   assert.ok(!tools.some((tool) => /observation/.test(tool.name)), 'agents have no tool that writes price data');
   await client.close();
   s.sqlite.close();

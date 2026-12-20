@@ -14,6 +14,8 @@ export class ArgError extends Error {}
 
 export interface ToolDef<Shape extends z.ZodRawShape = z.ZodRawShape> {
   name: string;
+  /** A short plain label for tools lists (MCP `title`), since a client may show only the name and this before it loads the schema. */
+  title: string;
   description: string;
   /** The tool's arguments as a zod shape. The MCP server registers it as the tool's input schema and the CLI validates with it, so there is one definition. */
   input: Shape;
@@ -48,90 +50,105 @@ const alertBody = (args: { side: string; direction: string; price: number; ticke
 export const TOOLS: AnyTool[] = [
   tool({
     name: 'list_events',
-    description: 'List events on Tape with their latest collector prices (best ask and bid per ticket type), schedule and status. Start here to get event ids. By default it lists only the events you track. Pass scope "all" to browse every event Tape has, including ones you do not track, ones that have ended and ones nobody tracks now. Each event says whether you track it (tracking), whether it has ended (ended) and its CrowdVolt link (canonicalUrl). To follow one you do not track yet, call join_event with its id.',
+    title: 'List events and prices',
+    description: 'List events on Tape with their latest collector prices (best ask and bid per ticket type), schedule and status. Start here to get event ids. By default it lists only the events you track. Pass scope "all" to browse every event Tape has, including ones you do not track, ones that have ended and ones nobody tracks now. Each event says whether you track it (tracking), whether it has ended (ended) and its CrowdVolt link (canonicalUrl). To follow an event you do not track yet, call join_event with its id. To add an event Tape does not have, call track_event with its CrowdVolt URL.',
     input: { scope: z.enum(['mine', 'all']).describe('"mine" (the default) lists the events you track. "all" lists every event.').optional() },
     request: (args) => ({ method: 'GET', path: args.scope === 'all' ? '/api/events?scope=all' : '/api/events' })
   }),
   tool({
     name: 'track_event',
-    description: 'Start tracking a CrowdVolt event from its URL (https://www.crowdvolt.com/event/<slug>, or an app share link like https://link.crowdvolt.com/v/<code>). Tape reads the page and adds the event to your list. For a new event, the first collection starts when a browser slot is free; otherwise cron will try later. The response includes collection "started" or "queued_for_cron". Joining an existing event does not request an immediate collection. Limits apply: 10 page reads a day. The page read takes up to a minute.',
+    title: 'Track an event from a CrowdVolt URL',
+    description: 'Start tracking a CrowdVolt event from its URL (https://www.crowdvolt.com/event/<slug>, or an app share link like https://link.crowdvolt.com/v/<code>). Use this when you have a URL; if the event is already on Tape and you have its id, use join_event instead. Tape reads the page and adds the event to your list. For a new event, the first collection starts when a browser slot is free; otherwise cron will try later. The response includes collection "started" or "queued_for_cron". Joining an existing event does not request an immediate collection. Limits apply: 10 page reads a day. The page read takes up to a minute.',
     input: { url: text('A CrowdVolt event URL.') },
     request: ({ url }) => ({ method: 'POST', path: '/api/events/track', body: { url } })
   }),
   tool({
     name: 'join_event',
-    description: 'Start tracking an event Tape already has, by its id from list_events (scope "all"). No page read and no daily limit used. If nobody tracks the event now, this brings it back: it collects again from now, as long as it has not ended and Tape is under its event limit. Fails with already_tracked if you track it, and with not_found if the event does not exist, has ended, or Tape is at its event limit.',
+    title: 'Follow an event Tape already has',
+    description: 'Follow an event that is already on Tape (found with list_events, scope "all") so it appears in your list and Tape collects its prices for you. Use this instead of track_event when you have an event id and not a CrowdVolt URL. It reads no page and uses no daily limit. If nobody follows the event now, this starts its price collection again, as long as it has not ended and Tape is under its event limit. It fails with already_tracked if you already follow the event, and with not_found if the event does not exist, has ended, or Tape is at its event limit.',
     input: { eventId },
     request: (args) => ({ method: 'POST', path: eventPath(args.eventId, '/tracking') })
   }),
   tool({
     name: 'take_snapshot',
+    title: 'Take a live snapshot',
     description: 'Start a live read of a tracked event\'s order book, stored as a collector snapshot. Returns at once with outcome "started"; the snapshot lands within a minute or two, so read get_history afterwards. Uses your daily quota (20 a day for members).',
     input: { eventId },
     request: (args) => ({ method: 'POST', path: eventPath(args.eventId, '/refresh') })
   }),
   tool({
     name: 'get_order_book',
+    title: 'Read an order book',
     description: 'Read an event\'s order book: best ask and bid per ticket type and every row. Defaults to the latest complete collector snapshot; pass observationId for a specific snapshot.',
     input: { eventId, observationId: text('A snapshot id from get_history.').optional() },
     request: (args) => ({ method: 'GET', path: eventPath(args.eventId, '/order-book/' + (args.observationId ? encodeURIComponent(args.observationId) : 'latest')) })
   }),
   tool({
     name: 'get_history',
+    title: 'Read price history',
     description: 'List an event\'s recent snapshots (up to 500, newest first) with best ask and bid per ticket type.',
     input: { eventId },
     request: (args) => ({ method: 'GET', path: eventPath(args.eventId, '/history') })
   }),
   tool({
     name: 'get_schedule',
+    title: 'Read the collection schedule',
     description: 'Read how often an event is collected and when the next collection is due.',
     input: { eventId },
     request: (args) => ({ method: 'GET', path: eventPath(args.eventId, '/schedule') })
   }),
   tool({
     name: 'set_collection_paused',
+    title: 'Pause or resume collection',
     description: 'Pause or resume automatic collection for the events you track. Events someone else also tracks keep updating. History is kept.',
     input: { paused: z.boolean() },
     request: (args) => ({ method: 'POST', path: '/api/me/collection', body: { paused: args.paused } })
   }),
   tool({
     name: 'stop_tracking',
+    title: 'Stop tracking an event',
     description: 'Remove an event from your list. Its history is kept, and it keeps collecting if someone else tracks it.',
     input: { eventId },
     request: (args) => ({ method: 'DELETE', path: eventPath(args.eventId, '/tracking') })
   }),
   tool({
     name: 'list_alerts',
+    title: 'List price alerts',
     description: 'List your price alerts on an event. Each says what it watches, its amount, whether it is waiting or has been reached (matched), and when it last fired. Alerts are private to you.',
     input: { eventId },
     request: (args) => ({ method: 'GET', path: eventPath(args.eventId, '/alerts') })
   }),
   tool({
     name: 'create_alert',
+    title: 'Create a price alert',
     description: 'Email the owner when an event\'s best ask or best bid reaches a price, for one ticket type or any of them. It is checked after every complete collector snapshot and emails once when the price gets there, then again only after it has moved away and come back. An alert whose price is already met starts out matched, so it waits for the next crossing. Needs the event to be tracked. Limits apply per event and per day.',
     input: { eventId, ...alertRule },
     request: (args) => ({ method: 'POST', path: eventPath(args.eventId, '/alerts'), body: alertBody(args) })
   }),
   tool({
     name: 'update_alert',
+    title: 'Change a price alert',
     description: 'Replace what an existing alert watches. Send the whole rule, not just the part that changes. The alert is checked again against the latest snapshot.',
     input: { eventId, alertId, ...alertRule },
     request: (args) => ({ method: 'PATCH', path: eventPath(args.eventId, '/alerts/' + encodeURIComponent(args.alertId)), body: alertBody(args) })
   }),
   tool({
     name: 'delete_alert',
+    title: 'Delete a price alert',
     description: 'Delete one of your price alerts.',
     input: { eventId, alertId },
     request: (args) => ({ method: 'DELETE', path: eventPath(args.eventId, '/alerts/' + encodeURIComponent(args.alertId)) })
   }),
   tool({
     name: 'list_notifications',
+    title: 'List notifications',
     description: 'List your notifications, newest first (up to 50), with how many are unread. A price alert that fires adds one, whether or not the email was sent. Each has an id, the event it is about (eventId), a title, a body, when it happened and when you read it (readAt, null while unread). They are private to you.',
     input: {},
     request: () => ({ method: 'GET', path: '/api/notifications' })
   }),
   tool({
     name: 'mark_notifications_read',
+    title: 'Mark notifications read',
     description: 'Mark one notification read by its id from list_notifications, or every unread one when you leave the id out. Opening the link in an alert email does the same for that notification.',
     input: { id: text('The notification id from list_notifications. Leave it out to mark all of them.').optional() },
     request: (args) => ({ method: 'POST', path: '/api/notifications/read', body: args.id ? { id: args.id } : {} })

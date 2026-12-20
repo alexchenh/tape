@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
 import { describeError, TOOLS, type ToolRequest } from '../../../packages/contracts/src/agent.ts';
 import { errorResponse } from './http.ts';
+import { SERVER_ICONS } from './mcp-icon.ts';
 import type { Env } from './platform.ts';
 import { admit, type Principal } from './tokens.ts';
 import type { Viewer } from './tenancy.ts';
@@ -14,7 +15,7 @@ import type { Viewer } from './tenancy.ts';
  * and rate rule applies unchanged. The tools come from the shared registry in packages/contracts, the same one the CLI uses.
  */
 
-const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. Call list_events first to get event ids. track_event adds an event from its CrowdVolt URL. It reads prices, manages the events you track, manages your price alerts (an email and a notification to the owner when the best ask or bid reaches a price) and reads your notifications. It cannot write price data.';
+const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. To browse every event Tape has, call list_events with scope "all"; to follow one of them, call join_event with its id. To add an event Tape does not have yet, call track_event with its CrowdVolt URL. Read prices with get_order_book (latest order book) and get_history (past snapshots), and call create_alert to get an email and a notification when the best ask or bid reaches a price. Tape also manages the events you track and your notifications. It cannot write price data.';
 
 export type Dispatch = (request: Request, viewer: Viewer, agentId: string) => Promise<Response>;
 
@@ -27,9 +28,9 @@ function toolResult(status: number, body: unknown) {
 }
 
 function buildServer(origin: string, viewer: Viewer, agentId: string, dispatch: Dispatch) {
-  const server = new McpServer({ name: 'tape', version: '0.2.0' }, { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+  const server = new McpServer({ name: 'tape', title: 'Tape', version: '0.2.0', websiteUrl: origin, icons: SERVER_ICONS }, { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
   for (const tool of TOOLS) {
-    server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input }, async (args: Record<string, unknown>) => {
+    server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: tool.input }, async (args: Record<string, unknown>) => {
       const api: ToolRequest = tool.request(args);
       const init: RequestInit = { method: api.method, headers: { 'content-type': 'application/json' } };
       if (api.body !== undefined) init.body = JSON.stringify(api.body);
