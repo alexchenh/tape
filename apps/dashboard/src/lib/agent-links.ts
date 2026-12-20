@@ -1,5 +1,4 @@
 export const MAX_AGENT_URL_LENGTH = 8_000;
-export const CLAUDE_CODE_MAX_PROMPT_CHARACTERS = 5_000;
 
 export type AgentPromptTargetId = 'claude' | 'claude-code' | 'chatgpt' | 'grok' | 'devin';
 export type AgentPromptTargetKind = 'CLI' | 'Web';
@@ -10,7 +9,6 @@ export type AgentPromptTarget = {
   kind: AgentPromptTargetKind;
   action:
     | { kind: 'open'; url: string }
-    | { kind: 'protocol'; url: string }
     | { kind: 'copy' }
     | { kind: 'copy-and-open'; url: string; copy?: { text: string; notice: string } };
 };
@@ -21,11 +19,21 @@ export type AgentPromptMenu =
 
 type PrefillTarget = {
   kind: 'prefill';
-  id: Exclude<AgentPromptTargetId, 'devin' | 'claude'>;
+  id: Exclude<AgentPromptTargetId, 'devin' | 'claude' | 'claude-code'>;
   name: string;
   targetKind: AgentPromptTargetKind;
   buildUrl: (prompt: string) => string;
-  maxPromptCharacters?: number;
+};
+
+/**
+ * Claude Code has no link we can rely on: a `claude-cli://` handler may not be installed and the page cannot tell,
+ * so the prompt is copied for the user to paste into their terminal session.
+ */
+type CopyTarget = {
+  kind: 'copy';
+  id: 'claude-code';
+  name: 'Claude Code';
+  targetKind: 'CLI';
 };
 
 type CopyAndOpenTarget = {
@@ -45,7 +53,7 @@ type ConnectorTarget = {
   buildUrl: (serverUrl: string) => string;
 };
 
-type AgentPromptTargetDefinition = PrefillTarget | CopyAndOpenTarget | ConnectorTarget;
+type AgentPromptTargetDefinition = PrefillTarget | CopyTarget | CopyAndOpenTarget | ConnectorTarget;
 
 const TARGETS: AgentPromptTargetDefinition[] = [
   {
@@ -57,12 +65,10 @@ const TARGETS: AgentPromptTargetDefinition[] = [
     buildUrl: (serverUrl) => 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Tape&connectorUrl=' + encodeURIComponent(serverUrl)
   },
   {
-    kind: 'prefill',
+    kind: 'copy',
     id: 'claude-code',
     name: 'Claude Code',
-    targetKind: 'CLI',
-    buildUrl: (prompt) => 'claude-cli://open?q=' + encodeURIComponent(prompt),
-    maxPromptCharacters: CLAUDE_CODE_MAX_PROMPT_CHARACTERS
+    targetKind: 'CLI'
   },
   {
     kind: 'prefill',
@@ -102,6 +108,10 @@ function buildTarget(definition: AgentPromptTargetDefinition, prompt: string, or
     };
   }
 
+  if (definition.kind === 'copy') {
+    return { id: definition.id, name: definition.name, kind: definition.targetKind, action: { kind: 'copy' } };
+  }
+
   if (definition.kind === 'copy-and-open') {
     return {
       id: definition.id,
@@ -112,15 +122,11 @@ function buildTarget(definition: AgentPromptTargetDefinition, prompt: string, or
   }
 
   const url = definition.buildUrl(prompt);
-  const exceedsPromptLimit = definition.maxPromptCharacters !== undefined && prompt.length > definition.maxPromptCharacters;
-  const exceedsUrlLimit = url.length > MAX_AGENT_URL_LENGTH;
   return {
     id: definition.id,
     name: definition.name,
     kind: definition.targetKind,
-    action: exceedsPromptLimit || exceedsUrlLimit
-      ? { kind: 'copy' }
-      : { kind: definition.id === 'claude-code' ? 'protocol' : 'open', url }
+    action: url.length > MAX_AGENT_URL_LENGTH ? { kind: 'copy' } : { kind: 'open', url }
   };
 }
 

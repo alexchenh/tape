@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { buildAgentPromptMenu, CLAUDE_CODE_MAX_PROMPT_CHARACTERS } from '../src/lib/agent-links.ts';
+import { buildAgentPromptMenu } from '../src/lib/agent-links.ts';
 import { buildAgentPrompt } from '../src/lib/agent-prompt.ts';
 
 const ORIGIN = 'https://tape.example.test';
@@ -26,7 +26,7 @@ test('builds prompt destinations with the expected URLs and accurate kinds', () 
       id: 'claude-code',
       name: 'Claude Code',
       kind: 'CLI',
-      action: { kind: 'protocol', url: 'claude-cli://open?q=Set%20up%20Tape.%0AKeep%20the%20token%20private.' }
+      action: { kind: 'copy' }
     },
     {
       id: 'chatgpt',
@@ -69,17 +69,11 @@ test('oversized encoded links copy the prompt for that target', () => {
   assert.equal(menu.targets[4].action.kind, 'copy-and-open');
 });
 
-test('Claude Code copies prompts that exceed its documented limit', () => {
-  const menu = buildAgentPromptMenu('x'.repeat(CLAUDE_CODE_MAX_PROMPT_CHARACTERS + 1), false, ORIGIN);
-
-  assert.equal(menu.kind, 'send');
-  if (menu.kind !== 'send') return;
-  assert.deepEqual(menu.targets[1], {
-    id: 'claude-code',
-    name: 'Claude Code',
-    kind: 'CLI',
-    action: { kind: 'copy' }
-  });
-  assert.equal(menu.targets[0].action.kind, 'copy-and-open');
-  assert.equal(menu.targets[2].action.kind, 'open');
+test('Claude Code always copies the prompt and never opens a link, whatever its length', () => {
+  for (const prompt of ['short', 'x'.repeat(20_000)]) {
+    const menu = buildAgentPromptMenu(prompt, false, ORIGIN);
+    assert.equal(menu.kind, 'send');
+    if (menu.kind !== 'send') return;
+    assert.deepEqual(menu.targets[1], { id: 'claude-code', name: 'Claude Code', kind: 'CLI', action: { kind: 'copy' } });
+  }
 });

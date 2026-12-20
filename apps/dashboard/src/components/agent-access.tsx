@@ -113,14 +113,6 @@ export function AgentAccessPage() {
       window.open(target.action.url, '_blank', 'noopener,noreferrer');
       return;
     }
-    if (target.action.kind === 'protocol') {
-      const link = document.createElement('a');
-      link.href = target.action.url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.click();
-      return;
-    }
     if (target.action.kind === 'copy-and-open') window.open(target.action.url, '_blank', 'noopener,noreferrer');
     const extra = target.action.kind === 'copy-and-open' ? target.action.copy : undefined;
     void copyPrompt(extra?.notice ?? `Copied. Paste it into ${target.name}.`, extra?.text);
@@ -140,7 +132,7 @@ export function AgentAccessPage() {
             : <DropdownMenu>
               <DropdownMenuTrigger render={<Button />}>
                 <span aria-hidden="true" className="flex items-center -space-x-1">
-                  {promptMenu.targets.slice(0, 4).map((target) => <AgentLogo key={target.id} target={target.id} size="trigger" />)}
+                  {promptMenu.targets.filter((target) => target.id === 'claude' || target.id === 'chatgpt').map((target) => <AgentLogo key={target.id} target={target.id} size="trigger" />)}
                 </span>
                 Send to agent
                 <ChevronDownIcon data-icon="inline-end" />
