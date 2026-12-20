@@ -206,7 +206,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
       <div>
         {event ? <>
           <h1 className="text-2xl font-semibold tracking-tight">{event.title}</h1>
-          <p className="text-sm text-muted-foreground">{[event.venue, event.city].filter(Boolean).join(', ')} · {dateTime(event.startsAt)}{event.ended && <Badge variant="outline" className="ml-2 align-middle">Ended</Badge>}</p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><span>{[event.venue, event.city].filter(Boolean).join(', ')} · {dateTime(event.startsAt)}</span>{event.ended && <Badge variant="outline">Ended</Badge>}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm"><span className="flex items-center gap-2 text-muted-foreground">Added by <span className="text-foreground"><AddedBy person={event.addedBy} /></span></span><span className="flex items-center gap-2 text-muted-foreground">Tracking <span className="text-foreground"><Trackers trackers={event.trackers} count={event.trackerCount} /></span></span></div>
         </> : <>
           <h1 className="sr-only">Event</h1>

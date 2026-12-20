@@ -85,7 +85,7 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
         {data && <>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{data.title}</h1>
-            <p className="text-sm text-muted-foreground">{[data.venue, data.city].filter(Boolean).join(', ')}{(data.venue || data.city) && ' · '}{when(data.startsAt, data.timeZone)}{data.ended && <Badge variant="outline" className="ml-2 align-middle">Ended</Badge>}</p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><span>{[data.venue, data.city].filter(Boolean).join(', ')}{(data.venue || data.city) && ' · '}{when(data.startsAt, data.timeZone)}</span>{data.ended && <Badge variant="outline">Ended</Badge>}</p>
             <p className="mt-2 text-sm text-muted-foreground">Tracked by <span className="text-foreground tabular-nums">{trackedByText(data)}</span></p>
           </div>
           <div className="flex flex-col gap-6">
