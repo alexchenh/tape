@@ -23,7 +23,7 @@ The MCP server follows the MCP authorization spec, so a client needs only the UR
 
 An OAuth grant resolves to the same user and capabilities as an API token: the same route allowlist, request budget (120 a minute per user and app), write limits and agent-only data rules. It never reaches admin routes, token management or the CrowdVolt account connection, and its access token works only at `/mcp`. The owner is re-checked on every request, so removing or blocking the user stops it at once.
 
-**Connected apps** in the Agent access section of the Account page lists each grant. **Disconnect** deletes the grant and its tokens: the access token stops working on the next request (Workers KV can take up to about a minute to show a deletion in every location) and the refresh token no longer works.
+**Connected apps** on the Agent access page under Settings lists each grant. **Disconnect** deletes the grant and its tokens: the access token stops working on the next request (Workers KV can take up to about a minute to show a deletion in every location) and the refresh token no longer works.
 
 Scopes are not implemented yet: every grant has the access described above. `apps/worker/src/oauth.ts` (`grantedScopes`) and `apps/worker/src/entry.ts` mark where to add them.
 

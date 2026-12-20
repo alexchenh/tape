@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
 import { useExternalEffect } from '@/lib/effects';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, UserRound, Users } from 'lucide-react';
+import { CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, Users } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +22,7 @@ import { CollectionSchedule } from '@/components/collection-schedule';
 import { AuditPage } from '@/components/audit-page';
 import { AdminUsersPage } from '@/components/admin-users-page';
 import { onRefreshBusy, onRefreshSaved, useRefresh } from '@/lib/refresh-store';
-import { eventHref, interceptLinks, TRACK_EVENT_HREF, legacyHashPath, navigate, parseLocation, type Route } from '@/lib/router';
+import { eventHref, interceptLinks, TRACK_EVENT_HREF, canOpenSettings, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection } from '@/lib/router';
 import { HomePage } from '@/components/home-page';
 import { AddedBy, copyShareLink, ShareButton, StopTrackingDialog, stopTrackingEvent, TrackButton, trackEvent, TrackedRowActions, Trackers, type Person } from '@/components/people';
 import { toast } from 'sonner';
@@ -35,9 +35,9 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupConte
 import { TapeLogo } from '@/components/tape-logo';
 import { NameForm } from '@/components/name-form';
 import { ProfileCard, type Profile } from '@/components/profile-card';
-import { UserAvatar } from '@/components/user-avatar';
-import { TrackEventForm } from '@/components/track-event';
+import { AccountMenu } from '@/components/account-menu';
 import { AgentAccessPage } from '@/components/agent-access';
+import { TrackEventForm } from '@/components/track-event';
 import { CommandPalette } from '@/components/command-palette';
 import { FeedbackDialog } from '@/components/feedback-dialog';
 import { Notifications } from '@/components/notifications';
@@ -83,6 +83,8 @@ function useRoute() {
   const [route, setRoute] = useState<Route>(() => {
     const legacy = legacyHashPath(window.location.hash);
     if (legacy) window.history.replaceState(null, '', legacy);
+    const moved = movedPath(window.location.pathname);
+    if (moved) window.history.replaceState(null, '', moved + window.location.search);
     return parseLocation(window.location.pathname, window.location.search);
   });
   useExternalEffect(() => {
@@ -262,11 +264,78 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
   </div>;
 }
 
-function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, switching, setCollectorPaused, setMyPaused, refresh }: { isAdmin: boolean; account: AccountStatus | null; viewer: ViewerSession; collector: CollectorStatus | null; switching: boolean; setCollectorPaused: (paused: boolean) => Promise<void>; setMyPaused: (paused: boolean) => Promise<void>; refresh: () => Promise<void>; theme: Theme; onTheme: (theme: Theme) => void }) {
+function AccountPage({ viewer }: { viewer: ViewerSession }) {
+  return <div className="space-y-6">
+    <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
+    {viewer.state === 'ready' && viewer.profile && <ProfileCard key={viewer.profile.firstName + '|' + viewer.profile.lastName} profile={viewer.profile} />}
+    <Card>
+      <CardHeader><CardTitle>Session</CardTitle></CardHeader>
+      <CardContent>
+        <Item variant="outline">
+          <ItemContent><ItemDescription>Signed in as</ItemDescription><ItemTitle className="break-all">{viewer.state === 'loading' ? <Skeleton className="h-5 w-48" /> : viewer.state === 'ready' ? viewer.email : 'Unavailable'}</ItemTitle></ItemContent>
+        </Item>
+      </CardContent>
+    </Card>
+  </div>;
+}
+
+const SETTINGS_PAGES: { section: SettingsSection; label: string; adminOnly?: true }[] = [
+  { section: 'appearance', label: 'Appearance' },
+  { section: 'collection', label: 'Price collection' },
+  { section: 'agent-access', label: 'Agent access' },
+  { section: 'crowdvolt', label: 'CrowdVolt connection', adminOnly: true }
+];
+const settingsLabel = (section: SettingsSection) => SETTINGS_PAGES.find((page) => page.section === section)?.label ?? 'Settings';
+
+function SettingsPage({ section, isAdmin, collectionPaused, children }: { section: SettingsSection; isAdmin: boolean; collectionPaused: boolean; children: ReactNode }) {
+  return <div className="space-y-6">
+    <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+    <nav aria-label="Settings" className="flex flex-wrap gap-1">
+      {SETTINGS_PAGES.filter((page) => isAdmin || !page.adminOnly).map((page) => <Button key={page.section} variant={page.section === section ? 'secondary' : 'ghost'} size="sm" render={<a href={settingsHref(page.section)} aria-current={page.section === section ? 'page' : undefined} />}>
+        {page.label}{page.section === 'collection' && collectionPaused && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label="Paused" />}
+      </Button>)}
+    </nav>
+    {children}
+  </div>;
+}
+
+function AppearanceSettings({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
+  return <Card>
+    <CardHeader><CardTitle>Appearance</CardTitle></CardHeader>
+    <CardContent>
+      <Item variant="outline">
+        <ItemContent><ItemTitle id="theme-label">Theme</ItemTitle><ItemDescription>System follows your device and changes with it.</ItemDescription></ItemContent>
+        <ItemActions>
+          <Segmented labelledBy="theme-label" value={theme} options={THEMES} onChange={onTheme} />
+        </ItemActions>
+      </Item>
+    </CardContent>
+  </Card>;
+}
+
+function CollectionSettings({ isAdmin, collector, switching, setCollectorPaused, setMyPaused }: { isAdmin: boolean; collector: CollectorStatus | null; switching: boolean; setCollectorPaused: (paused: boolean) => Promise<void>; setMyPaused: (paused: boolean) => Promise<void> }) {
+  const paused = !!collector?.collector?.paused;
+  const myPaused = !!collector?.mine?.paused;
+  return <Card>
+    <CardHeader>
+      <CardTitle>Price collection</CardTitle>
+      {collector && <CardAction><Badge variant="outline" className={!collector.enabled ? undefined : paused || myPaused ? 'border-amber-500/60 text-amber-600 dark:text-amber-400' : 'border-chart-3/40 bg-chart-3/10 text-chart-3'}>{!collector.enabled ? 'Unavailable' : paused || myPaused ? 'Paused' : 'Active'}</Badge></CardAction>}
+    </CardHeader>
+    <CardContent>
+      {!collector ? <ErrorNotice message="Status unavailable. Try again later." /> : <Item variant="outline">
+        <ItemContent>
+          <ItemTitle><label htmlFor="my-collection-switch">Update prices for my events</label></ItemTitle>
+          <ItemDescription>{!collector.enabled ? 'Collection isn’t available right now.' : paused ? (isAdmin ? 'Collection is paused for everyone, including your events.' : 'An admin paused collection for everyone. Your events update again once they resume it.') : myPaused ? 'Paused. Events only you track aren’t updating. Events other people track still update.' : 'Prices for your events update on their schedules. Turn off to stop updates for events only you track.'}</ItemDescription>
+        </ItemContent>
+        <ItemActions>{paused && isAdmin ? <Button variant="outline" disabled={switching} onClick={() => void setCollectorPaused(false)}>{switching ? 'Resuming…' : 'Resume for everyone'}</Button> : <Switch id="my-collection-switch" checked={collector.enabled && !paused && !myPaused} disabled={!collector.enabled || paused || switching} onCheckedChange={(next) => void setMyPaused(!next)} />}</ItemActions>
+      </Item>}
+    </CardContent>
+  </Card>;
+}
+
+function CrowdVoltSettings({ account, refresh, isAdmin }: { account: AccountStatus | null; refresh: () => Promise<void>; isAdmin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState(false);
   const [url, setUrl] = useState('');
   const phase = account?.phase ?? 'idle';
 
@@ -332,79 +401,16 @@ function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, swit
     void act('resume', browserTab);
   }
 
-  async function signOut() {
-    setSigningOut(true); setSignOutError(false);
-    try {
-      const csrfResponse = await fetch('/api/auth/csrf', { cache: 'no-store' });
-      if (!csrfResponse.ok) throw new Error('Sign-in is unavailable. Try again.');
-      const { csrfToken } = await csrfResponse.json() as { csrfToken?: string };
-      if (!csrfToken) throw new Error('Sign-in is unavailable. Try again.');
-      const response = await fetch('/api/auth/signout', {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', 'X-Auth-Return-Redirect': '1' },
-        body: new URLSearchParams({ csrfToken, callbackUrl: '/api/auth/signin' })
-      });
-      if (!response.ok) throw new Error('Sign out failed. Try again.');
-      const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
-      if (!sessionResponse.ok) throw new Error('session unavailable');
-      const session = await sessionResponse.json() as { user?: unknown } | null;
-      if (session?.user) throw new Error('session still active');
-      window.location.assign('/api/auth/signin');
-    } catch {
-      setSignOutError(true); setSigningOut(false);
-    }
-  }
-
   const [openedAt] = useState(Date.now);
   const stale = !!account?.sessionCheckedAt && openedAt - Date.parse(account.sessionCheckedAt) > STALE_MS;
   const health = account?.sessionHealth;
-  const paused = !!collector?.collector?.paused;
-  const myPaused = !!collector?.mine?.paused;
   const connection = !account ? { label: 'Unavailable', className: '' }
     : health === 'signed_in' && !stale ? { label: 'Connected', className: 'border-chart-3/40 bg-chart-3/10 text-chart-3' }
     : health === 'signed_in' || health === 'unknown' ? { label: health === 'unknown' ? 'Unverified' : 'Check needed', className: 'border-amber-500/60 text-amber-600 dark:text-amber-400' }
     : health === 'signed_out' ? { label: 'Expired', className: 'border-destructive/40 bg-destructive/10 text-destructive' }
     : { label: 'Not checked', className: '' };
   return <div className="space-y-6">
-    <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
-    {viewer.state === 'ready' && viewer.profile && <ProfileCard key={viewer.profile.firstName + '|' + viewer.profile.lastName} profile={viewer.profile} />}
     <Card>
-      <CardHeader><CardTitle>Session</CardTitle></CardHeader>
-      <CardContent>
-        <Item variant="outline">
-          <ItemContent><ItemDescription>Signed in as</ItemDescription><ItemTitle className="break-all">{viewer.state === 'loading' ? <Skeleton className="h-5 w-48" /> : viewer.state === 'ready' ? viewer.email : 'Unavailable'}</ItemTitle></ItemContent>
-          <ItemActions><Button variant="outline" disabled={signingOut} onClick={() => void signOut()}>{signingOut ? 'Signing out…' : 'Sign out'}</Button></ItemActions>
-        </Item>
-        {signOutError && <div className="mt-3"><ErrorNotice message="Couldn’t sign out. Check your connection and try again." /></div>}
-      </CardContent>
-    </Card>
-    <Card>
-      <CardHeader><CardTitle>Appearance</CardTitle></CardHeader>
-      <CardContent>
-        <Item variant="outline">
-          <ItemContent><ItemTitle id="theme-label">Theme</ItemTitle><ItemDescription>System follows your device and changes with it.</ItemDescription></ItemContent>
-          <ItemActions>
-            <Segmented labelledBy="theme-label" value={theme} options={THEMES} onChange={onTheme} />
-          </ItemActions>
-        </Item>
-      </CardContent>
-    </Card>
-    <Card>
-      <CardHeader>
-        <CardTitle>Price collection</CardTitle>
-                {collector && <CardAction><Badge variant="outline" className={!collector.enabled ? undefined : paused || myPaused ? 'border-amber-500/60 text-amber-600 dark:text-amber-400' : 'border-chart-3/40 bg-chart-3/10 text-chart-3'}>{!collector.enabled ? 'Unavailable' : paused || myPaused ? 'Paused' : 'Active'}</Badge></CardAction>}
-      </CardHeader>
-      <CardContent>
-        {!collector ? <ErrorNotice message="Status unavailable. Try again later." /> : <Item variant="outline">
-          <ItemContent>
-            <ItemTitle><label htmlFor="my-collection-switch">Update prices for my events</label></ItemTitle>
-            <ItemDescription>{!collector.enabled ? 'Collection isn’t available right now.' : paused ? (isAdmin ? 'Collection is paused for everyone, including your events.' : 'An admin paused collection for everyone. Your events update again once they resume it.') : myPaused ? 'Paused. Events only you track aren’t updating. Events other people track still update.' : 'Prices for your events update on their schedules. Turn off to stop updates for events only you track.'}</ItemDescription>
-          </ItemContent>
-          <ItemActions>{paused && isAdmin ? <Button variant="outline" disabled={switching} onClick={() => void setCollectorPaused(false)}>{switching ? 'Resuming…' : 'Resume for everyone'}</Button> : <Switch id="my-collection-switch" checked={collector.enabled && !paused && !myPaused} disabled={!collector.enabled || paused || switching} onCheckedChange={(next) => void setMyPaused(!next)} />}</ItemActions>
-        </Item>}
-      </CardContent>
-    </Card>
-    {isAdmin && <Card>
       <CardHeader>
         <CardTitle>CrowdVolt connection</CardTitle>
         <CardDescription>For future buying and selling, not price collection. Log in through the private browser, never in Tape.</CardDescription>
@@ -436,9 +442,8 @@ function AccountPage({ theme, onTheme, isAdmin, account, viewer, collector, swit
         </Item>}
         {!['idle', 'login', 'verify'].includes(phase) && <p className="text-muted-foreground">Connecting…</p>}
       </CardContent>
-    </Card>}
+    </Card>
     {isAdmin && <AccountSidePanel />}
-    <AgentAccessPage />
   </div>;
 }
 
@@ -521,6 +526,30 @@ function Dashboard() {
       setSwitching(false);
     }
   }
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+  async function signOut() {
+    setSigningOut(true); setSignOutError(false);
+    try {
+      const csrfResponse = await fetch('/api/auth/csrf', { cache: 'no-store' });
+      if (!csrfResponse.ok) throw new Error('Sign-in is unavailable. Try again.');
+      const { csrfToken } = await csrfResponse.json() as { csrfToken?: string };
+      if (!csrfToken) throw new Error('Sign-in is unavailable. Try again.');
+      const response = await fetch('/api/auth/signout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'X-Auth-Return-Redirect': '1' },
+        body: new URLSearchParams({ csrfToken, callbackUrl: '/api/auth/signin' })
+      });
+      if (!response.ok) throw new Error('Sign out failed. Try again.');
+      const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!sessionResponse.ok) throw new Error('session unavailable');
+      const session = await sessionResponse.json() as { user?: unknown } | null;
+      if (session?.user) throw new Error('session still active');
+      window.location.assign('/api/auth/signin');
+    } catch {
+      setSignOutError(true); setSigningOut(false);
+    }
+  }
   async function stopImpersonating() {
     setStoppingImpersonation(true);
     try {
@@ -532,9 +561,9 @@ function Dashboard() {
       setStoppingImpersonation(false);
     }
   }
-  const nav = [{ page: 'home', label: 'Overview', href: '/', icon: ChartLine }, { page: 'events', label: 'Events', href: '/events', icon: CalendarDays }, { page: 'account', label: 'Account', href: '#/account', icon: UserRound }] as const;
-  const activePage = route.page === 'account' ? 'account' : route.page === 'audit' ? 'audit' : route.page === 'users' ? 'users' : route.page === 'home' ? 'home' : 'events';
-  const pageTitle = route.page === 'account' ? 'Account' : route.page === 'audit' ? 'Audit log' : route.page === 'users' ? 'Users' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : 'Events';
+  const nav = [{ page: 'home', label: 'Overview', href: '/', icon: ChartLine }, { page: 'events', label: 'Events', href: '/events', icon: CalendarDays }] as const;
+  const activePage = route.page === 'account' ? 'account' : route.page === 'settings' ? 'settings' : route.page === 'audit' ? 'audit' : route.page === 'users' ? 'users' : route.page === 'home' ? 'home' : 'events';
+  const pageTitle = route.page === 'account' ? 'Account' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'audit' ? 'Audit log' : route.page === 'users' ? 'Users' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : 'Events';
   useExternalEffect(() => { document.title = pageTitle + ' · Tape'; }, [pageTitle], 'set the browser tab title');
 
   const eventName = route.page === 'event' ? pageTitle : null;
@@ -568,13 +597,7 @@ function Dashboard() {
         </SidebarGroup>}
       </SidebarContent>
       <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem><SidebarMenuButton size="lg" tooltip="Account" isActive={activePage === 'account'} render={<a href="/account" aria-label="Account settings" aria-current={activePage === 'account' ? 'page' : undefined} />}>
-            {viewer.state === 'ready' && viewer.profile ? <UserAvatar url={viewer.profile.avatarUrl} name={[viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ')} email={viewer.email} /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent group-data-[collapsible=icon]:bg-transparent"><UserRound className="size-4" /></span>}
-            <span className="grid min-w-0 flex-1 text-left leading-tight"><span className="truncate text-sm font-medium">Account</span><span className="truncate text-xs text-muted-foreground">{viewer.state === 'ready' ? viewer.email : 'Settings'}</span></span>
-            {collectionPaused && <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="Collection paused" />}
-          </SidebarMenuButton></SidebarMenuItem>
-        </SidebarMenu>
+        <AccountMenu user={viewer.state === 'ready' ? { email: viewer.email, name: viewer.profile ? [viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ') : '', avatarUrl: viewer.profile?.avatarUrl ?? null } : null} active={activePage === 'account' || activePage === 'settings' ? activePage : null} collectionPaused={collectionPaused} signingOut={signingOut} onSignOut={() => void signOut()} />
       </SidebarFooter>
     </Sidebar>
     <SidebarInset className="min-w-0">
@@ -583,19 +606,20 @@ function Dashboard() {
         <Separator orientation="vertical" className="mr-1 data-vertical:h-4" />
         <Breadcrumb><BreadcrumbList>
           {eventName ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/events" />}>Events</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" />{route.page === 'event' && route.observationId ? <><BreadcrumbItem><BreadcrumbLink render={<a href={eventHref(route.eventId, undefined, route.ticketType)} />}>{eventName}</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Snapshot</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem><BreadcrumbPage>{eventName}</BreadcrumbPage></BreadcrumbItem>}</>
-            : <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>}
+            : route.page === 'settings' ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/settings" />}>Settings</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem><BreadcrumbPage>{settingsLabel(route.section)}</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>}
         </BreadcrumbList></Breadcrumb>
         <div className="ml-auto flex items-center gap-1"><Notifications /></div>
       </header>
       <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 space-y-6 px-4 py-6 md:px-8 md:py-8">
-        {error && route.page !== 'account' && <ErrorNotice message={error} />}
+        {error && <ErrorNotice message={error} />}
+        {signOutError && <ErrorNotice message="Couldn’t sign out. Check your connection and try again." />}
         {viewer.state === 'ready' && viewer.impersonatedBy && <Alert>
           <Eye />
           <AlertTitle>Viewing as {viewer.email}</AlertTitle>
           <AlertDescription>Actions are recorded against your admin account. This session ends after 15 minutes.</AlertDescription>
           <AlertAction><Button size="sm" variant="outline" disabled={stoppingImpersonation} onClick={() => void stopImpersonating()}>{stoppingImpersonation ? 'Stopping…' : 'Stop viewing'}</Button></AlertAction>
         </Alert>}
-        {collectionPaused && route.page !== 'account' && <Alert>
+        {collectionPaused && !(route.page === 'settings' && route.section === 'collection') && <Alert>
           <Pause />
           <AlertTitle>{globalPaused ? 'Collection is paused' : 'Your collection is paused'}</AlertTitle>
           <AlertDescription>{globalPaused ? (isAdmin ? 'No prices update until you resume.' : 'An admin paused collection for everyone. Your history is kept.') : 'Events only you track aren’t updating. Your history is kept.'}</AlertDescription>
@@ -606,7 +630,14 @@ function Dashboard() {
         {route.page === 'users' && (isAdmin ? <AdminUsersPage /> : <EventNotFound />)}
         {route.page === 'events' && <><h1 className="text-2xl font-semibold tracking-tight">Events</h1><EventsPage events={events} loading={eventsLoading} adding={!!route.adding} onTracked={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} /></>}
         {route.page === 'event' && (!eventsLoading && !events.some((item) => item.id === route.eventId) ? <EventNotFound /> : <EventPage eventId={route.eventId} observationId={route.observationId} selectedType={route.ticketType} join={route.join} event={events.find((item) => item.id === route.eventId)} collecting={collectorOk} isAdmin={isAdmin} onRefreshed={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} />)}
-        {route.page === 'account' && <>{error && <ErrorNotice message={error} />}<AccountPage theme={theme} onTheme={chooseTheme} isAdmin={isAdmin} account={account} viewer={viewer} collector={status} switching={switching} setCollectorPaused={setCollectorPaused} setMyPaused={setMyPaused} refresh={refreshAccount} /></>}
+        {route.page === 'account' && <AccountPage viewer={viewer} />}
+        {route.page === 'settings' && (!canOpenSettings(route.section, isAdmin) ? <EventNotFound /> : <SettingsPage section={route.section} isAdmin={isAdmin} collectionPaused={collectionPaused}>
+          {route.section === 'appearance' && <AppearanceSettings theme={theme} onTheme={chooseTheme} />}
+          {route.section === 'collection' && <CollectionSettings isAdmin={isAdmin} collector={status} switching={switching} setCollectorPaused={setCollectorPaused} setMyPaused={setMyPaused} />}
+          {route.section === 'agent-access' && <AgentAccessPage />}
+          {route.section === 'crowdvolt' && <CrowdVoltSettings account={account} refresh={refreshAccount} isAdmin={isAdmin} />}
+        </SettingsPage>)}
+        {route.page === 'notfound' && <EventNotFound />}
       </main>
     </SidebarInset>
     <Toaster theme={theme} />

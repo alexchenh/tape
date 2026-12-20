@@ -59,6 +59,7 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
     const feedback = page.getByRole('button', { name: /feedback/i }).first();
     if (await feedback.count()) { await feedback.click(); await audit(page, at('feedback dialog')); await dismiss(page); }
     await go('/account'); await audit(page, at('account'));
+    for (const section of ['appearance', 'collection', 'agent-access', 'crowdvolt']) { await go('/settings/' + section); await audit(page, at('settings ' + section)); }
     await go('/audit'); await audit(page, at('audit'));
     const entry = page.locator('tbody tr').first();
     if (await entry.count()) { await entry.click(); await audit(page, at('audit entry')); await dismiss(page); }

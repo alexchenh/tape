@@ -106,7 +106,7 @@ function Consent({ details, onDecide }: { details: Details; onDecide: (decision:
         <Button variant="outline" onClick={() => onDecide('deny')}>Deny</Button>
         <Button onClick={() => onDecide('approve')}>Allow access</Button>
       </div>
-      <p className="text-center text-xs text-muted-foreground">You can disconnect it any time in Agent access on your Account page.</p>
+      <p className="text-center text-xs text-muted-foreground">You can disconnect it any time in Agent access under Settings.</p>
     </CardFooter>
   </Card>;
 }

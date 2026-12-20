@@ -26,14 +26,14 @@ Cursor, in ~/.cursor/mcp.json:
 Claude (claude.ai or desktop): Settings, Connectors, Add custom connector, and paste the URL.
 
 Any other client that supports MCP authorization: add a streamable HTTP server at ${mcp}.
-I can disconnect the app at ${origin}/account (Agent access).
+I can disconnect the app at ${origin}/settings/agent-access.
 
 `;
   const tokenSetup = `## ${oauth ? 'Option 2' : 'Option 1'}: MCP with an API token (for clients that cannot sign in)
 Server URL: ${mcp}  (streamable HTTP, header "Authorization: Bearer ${token}")
 
 My API token: ${token}
-Treat it as a secret. Do not print it, commit it or send it anywhere except Tape. It can be revoked at ${origin}/account (Agent access).${placeholder ? '\nReplace YOUR_TOKEN with my token. If I have not given you one, ask me to create one on that page.' : ''}
+Treat it as a secret. Do not print it, commit it or send it anywhere except Tape. It can be revoked at ${origin}/settings/agent-access.${placeholder ? '\nReplace YOUR_TOKEN with my token. If I have not given you one, ask me to create one on that page.' : ''}
 
 Claude Code:
   claude mcp add --transport http tape ${mcp} --header "Authorization: Bearer ${token}"

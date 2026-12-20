@@ -60,11 +60,11 @@ test('the sign-up email keeps its subject and text, with and without a count', (
   assert.match(uncounted.html, /new@example.test just signed up/);
 });
 
-test('the session email links to the Account page only when the app has a public address', () => {
+test('the session email links to the CrowdVolt connection settings only when the app has a public address', () => {
   const linked = sessionExpiryEmail({ origin, checkedAt: 'now' });
-  assert.match(linked.html, /href="https:\/\/tape\.example\/account"/);
+  assert.match(linked.html, /href="https:\/\/tape\.example\/settings\/crowdvolt"/);
   assert.match(linked.text, /https:\/\/tape\.example\//);
   const unlinked = sessionExpiryEmail({ origin: null, checkedAt: 'now' });
-  assert.ok(!unlinked.html.includes('Open Account'));
+  assert.ok(!unlinked.html.includes('Open settings'));
   assert.ok(!unlinked.text.includes('http'));
 });

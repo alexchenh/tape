@@ -76,7 +76,7 @@ export async function decideConsentApi(request: Request, env: Env, viewer: Viewe
     const details = await oauth.describeConsent(approved.request);
     const { redirectTo } = await oauth.completeAuthorization({
       request: approved.request, userId: viewer.id, scope: grantedScopes(approved.request.scope),
-      // Listed back to the user in Agent access on the Account page. Unencrypted in storage, so nothing secret goes here.
+      // Listed back to the user in Agent access under Settings. Unencrypted in storage, so nothing secret goes here.
       metadata: { clientName: clip(details.clientName, 80), redirectHost: clip(details.redirectHost, 120) },
       props: { userId: viewer.id } satisfies OAuthProps,
       // Two devices can share one registered client; a new sign-in must not sign the other out. Users revoke from the Agent access page.

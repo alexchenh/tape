@@ -12,7 +12,7 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 
 ## Headings and titles
 
-- A page's heading, its sidebar label, its breadcrumb and its browser tab title (`<name> · Tape`) are the same word: Overview, Events, Account, Audit log, Users. An event page uses the event's title for all of them.
+- A page's heading, its sidebar label, its breadcrumb and its browser tab title (`<name> · Tape`) are the same word: Overview, Events, Account, Settings, Audit log, Users. An event page uses the event's title for all of them.
 - A card never repeats its page's heading. Cards say what is in them: Price history, My events, My past events, Upcoming events, Past events.
 - Sentence case everywhere. The shared event page (`/e/:id`) sets its tab title the same way.
 
@@ -26,7 +26,7 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 
 The main job is tracking events, so the Events page's card carries an "Add event" button in its header, next to the list it adds to. The Overview's My events card has an "All events" button with a trailing chevron instead, which only navigates to Events. The page header has no Add event button. It opens `/events?track=1`, where the paste-a-link form sits above the table. Do not add a second entry point that opens a different form. The button says Add, not Track, because Track is the verb on each row for an event someone else already added.
 
-The Account page collection switch is personal for everyone, admins included: it pauses only the events you alone track. Pausing for everyone is a separate admin action (the banner's Resume, or `POST /api/collector-state`), never the default switch.
+The Price collection switch under Settings is personal for everyone, admins included: it pauses only the events you alone track. Pausing for everyone is a separate admin action (the banner's Resume, or `POST /api/collector-state`), never the default switch.
 
 ## Buttons and icons
 
@@ -65,7 +65,7 @@ A price change is a signed dollar amount, `+$12.00` in `chart-3` or `−$8.00` i
 
 Status chips are outline Badges, tinted with the token at 10% background and 40% border.
 
-Theme: System, Light or Dark, chosen under Appearance on the Account page. System is the default and follows the device, including when it changes. Only Light and Dark are saved (`localStorage` key `theme`).
+Theme: System, Light or Dark, chosen under Settings, Appearance. System is the default and follows the device, including when it changes. Only Light and Dark are saved (`localStorage` key `theme`).
 
 Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` step scales from it (cards `xl`, buttons, fields and menus `lg`). Change the token, not individual components, and keep an inner element's radius at or below its container's.
 
@@ -91,6 +91,13 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 - Logo: 32px in the sidebar, 56px on the sign-in and access pages.
 - The order book is two lists side by side, asks on the left and bids on the right (stacked on a phone, asks first), narrowed by one ticket type dropdown that starts at All ticket types and is hidden when there is only one type. Each list shows 10 rows and "Show N more". A row has its place, price and quantity, with the ticket type under the price while All is selected. A status shows only when a row is not simply available.
 - No layout shift. A skeleton or empty state takes the final content's height (a chart skeleton is `h-80` like the chart, a text skeleton is the line height, `h-5` for `text-sm`), and a row that appears after load (the event page's Ticket type select) gets a skeleton of its own height while loading. `html` keeps `scrollbar-gutter: stable`, so a page that grows past the viewport does not move sideways. Measure with a `layout-shift` PerformanceObserver and delayed fetches before merging a page change.
+
+## Account menu and settings
+
+- The sidebar footer is shadcn's `nav-user` menu: avatar, name (the email's local part when there is no name), email and an up/down chevron. It opens to the side (below on a phone). The menu has a header with the same identity, Account, Settings and Log out. Nothing else goes in it. Notifications stay in the top bar.
+- Account (`/account`) is the profile and the signed-in email. Log out is an action, not a page.
+- Settings (`/settings`) has a link row for its pages: Appearance (the default), Price collection, Agent access and, for admins only, CrowdVolt connection (`/settings/<page>`). An unknown page, or CrowdVolt connection for a member, shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
+- An amber dot on the menu button (and on the Settings item and the Price collection link) means collection is paused.
 
 ## People and shared events
 
@@ -131,7 +138,7 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 
 
 
-If collection is paused, every page except Account shows the "Collection is paused" Alert with a Resume button, and the sidebar Account item shows an amber dot. New account-wide states should be surfaced the same way, not only on the page that controls them.
+If collection is paused, every page except Settings, Price collection shows the "Collection is paused" Alert with a Resume button, and the account menu button and its Settings item show an amber dot. New account-wide states should be surfaced the same way, not only on the page that controls them.
 
 ## Roles
 

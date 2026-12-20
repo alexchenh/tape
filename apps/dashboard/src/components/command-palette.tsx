@@ -1,4 +1,4 @@
-import { CalendarDays, ChartLine, MessageSquareText, Users, ScrollText, UserRound } from 'lucide-react';
+import { CalendarDays, ChartLine, MessageSquareText, Users, ScrollText, CircleUserRound, Settings } from 'lucide-react';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { useExternalEffect } from '@/lib/effects';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
@@ -20,7 +20,8 @@ export function CommandPalette({ events, isAdmin, open, onOpenChange, onGiveFeed
   const pageItems = [
     { label: 'Overview', value: 'Overview', href: '/', icon: ChartLine },
     { label: 'Events', value: 'Events', href: '/events', icon: CalendarDays },
-    { label: 'Account', value: 'Account', href: '/account', icon: UserRound },
+    { label: 'Account', value: 'Account', href: '/account', icon: CircleUserRound },
+    { label: 'Settings', value: 'Settings', href: '/settings', icon: Settings },
     ...(isAdmin ? [
       { label: 'Audit log', value: 'Audit log', href: '/audit', icon: ScrollText },
       { label: 'Users', value: 'Users', href: '/admin/users', icon: Users }

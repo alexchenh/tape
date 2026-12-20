@@ -1,9 +1,27 @@
-export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
+export const SETTINGS_SECTIONS = ['appearance', 'collection', 'agent-access', 'crowdvolt'] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** The URL of a settings page. */
+export const settingsHref = (section: SettingsSection) => '/settings/' + section;
+
+/** Whether someone may open a settings page. CrowdVolt connection is for admins only. */
+export const canOpenSettings = (section: SettingsSection, isAdmin: boolean) => section !== 'crowdvolt' || isAdmin;
+
+/** Where an old address now lives: the address to show instead, or null when the path is current. */
+export const movedPath = (pathname: string) => pathname.replace(/\/+$/, '') === '/agent-access' ? settingsHref('agent-access') : null;
+
+export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'settings'; section: SettingsSection } | { page: 'notfound' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
 
 /** Parses a path like /events/:id/:snapshot?ticketType=… into a route. Unknown paths show the home page. */
 export function parseLocation(pathname: string, search = ''): Route {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  if (parts[0] === 'account' || parts[0] === 'agent-access') return { page: 'account' };
+  if (parts[0] === 'agent-access' && parts.length === 1) return { page: 'settings', section: 'agent-access' };
+  if (parts[0] === 'account') return parts.length === 1 ? { page: 'account' } : { page: 'notfound' };
+  if (parts[0] === 'settings') {
+    if (parts.length === 1) return { page: 'settings', section: 'appearance' };
+    const section = SETTINGS_SECTIONS.find((item) => item === parts[1]);
+    return section && parts.length === 2 ? { page: 'settings', section } : { page: 'notfound' };
+  }
   if (parts[0] === 'audit' && parts.length === 1) return { page: 'audit' };
   if (parts[0] === 'admin' && parts[1] === 'users' && parts.length === 2) return { page: 'users' };
   // Where an MCP client sends the browser to approve a connection (OAuth). It has its own page, outside the dashboard shell.

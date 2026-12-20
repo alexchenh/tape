@@ -32,13 +32,13 @@ export function signupEmail({ origin, email, total }: { origin: string; email: s
 
 /** The saved CrowdVolt login expired. `origin` is null when the app has no public address to link to. */
 export function sessionExpiryEmail({ origin, checkedAt }: { origin: string | null; checkedAt: string }): Built {
-  const lead = 'Your saved CrowdVolt login expired. Reconnect it from the Account page in Tape. Price collection isn’t affected.';
+  const lead = 'Your saved CrowdVolt login expired. Reconnect it from the CrowdVolt connection settings in Tape. Price collection isn’t affected.';
   return {
     subject: 'Your CrowdVolt session needs attention',
     text: `${lead}${origin ? `\n\n${origin}/` : ''}\n\nThe last session check was ${checkedAt}.`,
     html: renderEmail({
-      origin: origin ?? 'http://localhost:8787', preheader: 'Reconnect it from the Account page. Price collection isn’t affected.', title: 'Your CrowdVolt session needs attention', lead,
-      details: [['Last checked', new Date(checkedAt).toLocaleString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })]], ...(origin ? { button: { label: 'Open Account', url: origin + '/account' } } : {}), footer
+      origin: origin ?? 'http://localhost:8787', preheader: 'Reconnect it from the CrowdVolt connection settings. Price collection isn’t affected.', title: 'Your CrowdVolt session needs attention', lead,
+      details: [['Last checked', new Date(checkedAt).toLocaleString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })]], ...(origin ? { button: { label: 'Open settings', url: origin + '/settings/crowdvolt' } } : {}), footer
     })
   };
 }

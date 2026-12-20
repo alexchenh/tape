@@ -495,8 +495,14 @@ const sidebarMenuButtonVariants = cva(
     },
   }
 )
+type SidebarMenuButtonProps = useRender.ComponentProps<"button"> &
+  React.ComponentProps<"button"> & {
+    isActive?: boolean
+    tooltip?: string | React.ComponentProps<typeof TooltipContent>
+  } & VariantProps<typeof sidebarMenuButtonVariants>
 
-function SidebarMenuButton({
+// React 18 drops `ref` on a plain function component (see Button), so a menu trigger rendered as this button needs forwardRef to get an anchor.
+const SidebarMenuButton = React.forwardRef<HTMLButtonElement, SidebarMenuButtonProps>(function SidebarMenuButton({
   render,
   isActive = false,
   variant = "default",
@@ -504,11 +510,7 @@ function SidebarMenuButton({
   tooltip,
   className,
   ...props
-}: useRender.ComponentProps<"button"> &
-  React.ComponentProps<"button"> & {
-    isActive?: boolean
-    tooltip?: string | React.ComponentProps<typeof TooltipContent>
-  } & VariantProps<typeof sidebarMenuButtonVariants>) {
+}, ref) {
   const { isMobile, state } = useSidebar()
   const comp = useRender({
     defaultTagName: "button",
@@ -519,6 +521,7 @@ function SidebarMenuButton({
       props
     ),
     render: !tooltip ? render : <TooltipTrigger render={render} />,
+    ref,
     state: {
       slot: "sidebar-menu-button",
       sidebar: "menu-button",
@@ -548,7 +551,7 @@ function SidebarMenuButton({
       />
     </Tooltip>
   )
-}
+})
 
 function SidebarMenuAction({
   className,
