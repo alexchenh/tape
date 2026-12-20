@@ -17,7 +17,7 @@
   unicode-range: U+2192;
 }
 
-/* Theme: Cyber. Plum-tinted neutrals with silver borders, hot pink primary, tight corners. Dark is the lead mode. */
+/* Theme: Cyber. Plum-tinted neutrals with silver borders, hot pink primary, softly rounded corners (0.5rem base radius). Dark is the lead mode. */
 
 @custom-variant dark (&:is(.dark *));
 
@@ -71,7 +71,7 @@
 }
 
 :root {
-  --radius: 0.25rem;
+  --radius: 0.5rem;
   --background: oklch(0.962 0.008 320);
   --foreground: oklch(0.2 0.02 320);
   --card: oklch(0.985 0.005 320);

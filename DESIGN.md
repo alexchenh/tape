@@ -67,6 +67,8 @@ Status chips are outline Badges, tinted with the token at 10% background and 40%
 
 Theme: System, Light or Dark, chosen under Appearance on the Account page. System is the default and follows the device, including when it changes. Only Light and Dark are saved (`localStorage` key `theme`).
 
+Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` step scales from it (cards `xl`, buttons, fields and menus `lg`). Change the token, not individual components, and keep an inner element's radius at or below its container's.
+
 ## Form fields
 
 - Every field (input, textarea, input group, select trigger) is 32px tall (28px for `size="sm"`) with the same corner radius and border, so a row of mixed fields lines up. Use the shadcn parts and pass props; do not restyle a field's box.
