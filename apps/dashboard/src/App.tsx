@@ -33,6 +33,7 @@ import { Separator } from '@/components/ui/separator';
 import { Segmented } from '@/components/segmented';
 import { Toaster } from '@/components/ui/sonner';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { readSidebarOpen, writeSidebarOpen } from '@/lib/sidebar-state';
 import { TapeLogo } from '@/components/tape-logo';
 import { NameForm } from '@/components/name-form';
 import { ProfileCard, type Profile } from '@/components/profile-card';
@@ -480,6 +481,8 @@ function Dashboard() {
   const loadError = eventsQuery.error ?? statusQuery.error;
   const error = actionError ?? (loadError ? loadError.message : null);
   const [theme, setTheme] = useState<Theme>(storedTheme);
+  const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen);
+  const chooseSidebarOpen = (next: boolean) => { setSidebarOpen(next); writeSidebarOpen(next); };
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const dark = theme === 'dark' || (theme === 'system' && systemDark);
   const chooseTheme = (next: Theme) => { setTheme(next); try { if (next === 'system') localStorage.removeItem('theme'); else localStorage.setItem('theme', next); } catch { /* storage blocked: the choice lasts until reload */ } };
@@ -569,7 +572,7 @@ function Dashboard() {
 
   const eventName = route.page === 'event' ? pageTitle : null;
   if (me?.needsName && me.email) return <NameForm email={me.email} />;
-  return <SidebarProvider>
+  return <SidebarProvider open={sidebarOpen} onOpenChange={chooseSidebarOpen}>
     <CloseMobileSidebar route={route} />
     <CommandPalette events={events} isAdmin={isAdmin} open={paletteOpen} onOpenChange={setPaletteOpen} onGiveFeedback={openFeedback} />
     <FeedbackDialog key={feedbackSession} open={feedbackOpen} onOpenChange={setFeedbackOpen} />
