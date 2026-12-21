@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
@@ -292,11 +293,15 @@ const settingsLabel = (section: SettingsSection) => SETTINGS_PAGES.find((page) =
 function SettingsPage({ section, isAdmin, collectionPaused, children }: { section: SettingsSection; isAdmin: boolean; collectionPaused: boolean; children: ReactNode }) {
   return <div className="space-y-6">
     <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-    <nav aria-label="Settings" className="flex flex-wrap gap-1">
-      {SETTINGS_PAGES.filter((page) => isAdmin || !page.adminOnly).map((page) => <Button key={page.section} variant={page.section === section ? 'secondary' : 'ghost'} size="sm" render={<a href={settingsHref(page.section)} aria-current={page.section === section ? 'page' : undefined} />}>
-        {page.label}{page.section === 'collection' && collectionPaused && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label="Paused" />}
-      </Button>)}
-    </nav>
+    <Tabs value={section} onValueChange={(value) => value && navigate(settingsHref(value as SettingsSection))}>
+      <div className="overflow-x-auto">
+        <TabsList aria-label="Settings" className="min-w-max">
+          {SETTINGS_PAGES.filter((page) => isAdmin || !page.adminOnly).map((page) => <TabsTrigger key={page.section} value={page.section}>
+            {page.label}{page.section === 'collection' && collectionPaused && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label="Paused" />}
+          </TabsTrigger>)}
+        </TabsList>
+      </div>
+    </Tabs>
     {children}
   </div>;
 }

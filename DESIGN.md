@@ -101,8 +101,8 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 - The sidebar nav is one flat list (Overview, Events, Alerts) with no group label. The Admin group keeps its label.
 - The sidebar footer is shadcn's `nav-user` menu: avatar, name (the email's local part when there is no name), email and an up/down chevron. It opens to the side (below on a phone). The menu has a header with the same identity, Account, Settings and Log out. Nothing else goes in it. Notifications stay in the top bar.
 - Account (`/account`) is the profile and the signed-in email. Log out is an action, not a page.
-- Settings (`/settings`) has a link row for its pages: Appearance (the default), Price collection, Agent access and, for admins only, CrowdVolt connection (`/settings/<page>`). An unknown page, or CrowdVolt connection for a member, shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
-- An amber dot on the menu button (and on the Settings item and the Price collection link) means collection is paused.
+- Settings (`/settings`) has tabs for its pages: Appearance (the default), Price collection, Agent access and, for admins only, CrowdVolt connection (`/settings/<page>`). The URL is the selected tab, and each tab navigates to its own address. On narrow screens, the tab list scrolls horizontally. An unknown page, or CrowdVolt connection for a member, shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
+- An amber dot on the menu button (and on the Settings item and the Price collection tab) means collection is paused.
 
 ## People and shared events
 
