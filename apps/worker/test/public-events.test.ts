@@ -182,13 +182,13 @@ async function sharing(extra: Record<string, unknown> = {}) {
   return { ...s, anon, cookie };
 }
 
-test('anyone can open a small preview of an event with no account, and it holds only facts, a count and the best ask and bid', async () => {
+test('anyone can open a small preview of an event with no account, and it holds only facts, a count, the best ask and bid and a relative shape', async () => {
   const s = await sharing();
   const response = await s.anon('/api/public/events/one');
   assert.equal(response.status, 200);
   assert.match(response.headers.get('cache-control') ?? '', /public, max-age=300/);
   const body = await response.json() as Record<string, unknown>;
-  assert.deepEqual(Object.keys(body).sort(), ['asOf', 'bestAskCents', 'bestBidCents', 'city', 'ended', 'id', 'signupsOpen', 'startsAt', 'timeZone', 'title', 'trackerCount', 'venue']);
+  assert.deepEqual(Object.keys(body).sort(), ['asOf', 'bestAskCents', 'bestBidCents', 'city', 'ended', 'id', 'shape', 'signupsOpen', 'startsAt', 'timeZone', 'title', 'trackerCount', 'venue']);
   assert.equal(body.bestAskCents, 8100);
   assert.equal(body.bestBidCents, 7000);
   assert.equal(body.trackerCount, 1);
@@ -202,6 +202,61 @@ test('anyone can open a small preview of an event with no account, and it holds 
   assert.equal((await s.anon('/api/public/events/missing')).status, 404);
   assert.equal((await s.anon('/api/public/events/one', { method: 'POST' })).status, 405);
   assert.equal((await s.anon('/api/events?scope=all')).status, 403, 'the rest of the API still needs an account');
+  s.sqlite.close();
+});
+
+test('the preview carries the relative shape of recent prices, never a price or a time', async () => {
+  const s = await sharing();
+  assert.equal(((await (await s.anon('/api/public/events/one')).json()) as { shape: unknown }).shape, null, 'one snapshot is too little');
+  const addSnapshot = s.sqlite.prepare("INSERT INTO snapshots(observation_id, run_id, event_id, observed_at, status, currency, price_basis, buy_price_cents, sell_price_cents, ask_state, bid_state, ask_rows_seen, bid_rows_seen, payload_hash, created_at, source) VALUES (?, 'r1', 'one', ?, ?, 'USD', 'x', 1, 1, 'complete', 'complete', 1, 1, 'h', 'x', ?)");
+  const addRow = s.sqlite.prepare("INSERT INTO quote_rows(observation_id, side, rank, ticket_type, price_cents, quantity_min, quantity_max, status) VALUES (?, ?, 1, ?, ?, 1, 2, 'available')");
+  const addRow2 = s.sqlite.prepare("INSERT INTO quote_rows(observation_id, side, rank, ticket_type, price_cents, quantity_min, quantity_max, status) VALUES (?, ?, 2, ?, ?, 1, 2, 'available')");
+  // Ask and bid prices (cents), oldest first. The final one is the existing snapshot o1 (8100 and 7000, at 2099-01-01).
+  const history = [[12345, 9876], [11111, 8765], [10234, 8123], [9321, 7777], [8765, 7211], [8100, 7000]];
+  history.slice(0, -1).forEach(([ask, bid], i) => {
+    const id = 'h' + i, at = new Date(Date.parse('2099-01-01T00:00:00Z') - (history.length - 1 - i) * 3 * 86400000).toISOString();
+    addSnapshot.run(id, at, 'complete', 'collector'); addRow.run(id, 'ask', 'GA', ask); addRow.run(id, 'bid', 'GA', bid);
+    addRow2.run(id, 'ask', 'VIP', 99999);
+  });
+  // Snapshots that must not count: partial, a manual source, and one older than 30 days with an extreme price.
+  addSnapshot.run('p1', '2098-12-30T00:00:00Z', 'partial', 'collector'); addRow.run('p1', 'ask', 'GA', 777777);
+  addSnapshot.run('m1', '2098-12-30T00:00:00Z', 'complete', 'manual'); addRow.run('m1', 'ask', 'GA', 666666);
+  addSnapshot.run('old', '2098-10-01T00:00:00Z', 'complete', 'collector'); addRow.run('old', 'ask', 'GA', 555555);
+  const response = await s.anon('/api/public/events/one');
+  const text = await response.text();
+  const body = JSON.parse(text) as { shape: { ask: number[]; bid: number[] } };
+  assert.equal(body.shape.ask.length, 24);
+  assert.equal(body.shape.bid.length, 24);
+  const all = [...body.shape.ask, ...body.shape.bid];
+  assert.ok(all.every((v) => v >= 0 && v <= 1 && v === Math.round(v * 100) / 100));
+  assert.equal(Math.max(...all), 1, 'one scale for both lines: the highest point is 1');
+  assert.equal(Math.min(...all), 0, 'and the lowest is 0');
+  assert.equal(body.shape.ask[0], 1, 'the oldest ask is the highest');
+  assert.equal(body.shape.bid[23], 0, 'the latest bid is the lowest');
+  assert.deepEqual(Object.keys(body.shape).sort(), ['ask', 'bid']);
+  for (const secret of ['12345', '9876', '8765', '8123', '7777', '7211', '99999', '777777', '666666', '555555', '2098', '"h0"', 'o1', 'GA', 'VIP']) assert.ok(!text.replace(/"id":"one"/, '').includes(secret), 'the response does not hold ' + secret);
+  assert.ok(!/\d{4}-\d{2}-\d{2}T/.test(text.replace(/"(startsAt|asOf)":"[^"]*"/g, '')), 'no time beyond the two the page already shows');
+  s.sqlite.close();
+});
+
+test('flat history, and an event with no bids, give no shape or one line', async () => {
+  const s = await sharing();
+  const add = (id: string, at: string, ask: number, bid: number | null) => {
+    s.sqlite.prepare("INSERT INTO snapshots(observation_id, run_id, event_id, observed_at, status, currency, price_basis, buy_price_cents, sell_price_cents, ask_state, bid_state, ask_rows_seen, bid_rows_seen, payload_hash, created_at, source) VALUES (?, 'r1', 'one', ?, 'complete', 'USD', 'x', 1, 1, 'complete', 'complete', 1, 1, 'h', 'x', 'collector')").run(id, at);
+    s.sqlite.prepare("INSERT INTO quote_rows(observation_id, side, rank, ticket_type, price_cents, quantity_min, quantity_max, status) VALUES (?, 'ask', 1, 'GA', ?, 1, 2, 'available')").run(id, ask);
+    if (bid !== null) s.sqlite.prepare("INSERT INTO quote_rows(observation_id, side, rank, ticket_type, price_cents, quantity_min, quantity_max, status) VALUES (?, 'bid', 1, 'GA', ?, 1, 2, 'available')").run(id, bid);
+  };
+  for (let i = 0; i < 4; i++) add('f' + i, `2098-12-${20 + i}T00:00:00Z`, 7000, 7000);
+  s.sqlite.prepare("UPDATE quote_rows SET price_cents = 7000 WHERE observation_id = 'o1'").run();
+  const shapeOf = async () => ((await (await s.anon('/api/public/events/one')).json()) as { shape: { ask: number[] | null; bid: number[] | null } | null }).shape;
+  assert.equal(await shapeOf(), null, 'every price the same');
+  s.sqlite.prepare("DELETE FROM quote_rows WHERE observation_id = 'o1' AND side = 'bid'").run();
+  s.sqlite.prepare("DELETE FROM quote_rows WHERE side = 'bid'").run();
+  s.sqlite.prepare("UPDATE quote_rows SET price_cents = 8100 + rowid * 100 WHERE side = 'ask'").run();
+  const noBids = await shapeOf();
+  assert.equal(noBids?.bid, null);
+  assert.equal(noBids?.ask?.length, 24);
+  assert.equal((await s.anon('/api/public/events/missing')).status, 404, 'an unknown id still gets the generic answer');
   s.sqlite.close();
 });
 

@@ -3,15 +3,18 @@ import { consume } from './limits.ts';
 import type { Env } from './platform.ts';
 import { errorResponse, json } from './http.ts';
 import { resolveSharedBy } from './share-ref.ts';
+import { buildPriceShape, SHAPE_WINDOW_MS, type PriceShape, type ShapeSample } from './price-shape.ts';
 import pluralize from 'pluralize';
 
 /**
- * What a person without an account may see about an event. Facts, a count and the current best ask and bid. Not sent: the chart, the order book, history,
- * who tracks it, who started it, the schedule, ticket types. The present is shown, the past and the depth stay behind sign-in. It reads D1 only, never a browser, and never the saved CrowdVolt login.
+ * What a person without an account may see about an event. Facts, a count, the current best ask and bid, and the relative shape of their last 30 days. Not sent: the chart's prices or times, the order book,
+ * who tracks it, who started it, the schedule, ticket types. The present is shown and the past is only a blurred outline; its values and the depth stay behind sign-in. It reads D1 only, never a browser, and never the saved CrowdVolt login.
  */
 export type EventPreview = {
   id: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string;
   trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean;
+  /** The relative shape of the last 30 days of the best ask and bid, 0 to 1. Not prices, not times. Null when there is too little or flat history. */
+  shape: PriceShape | null;
   sharedBy?: { firstName: string };
 };
 
@@ -19,6 +22,29 @@ const PER_IP = { limit: 60, windowSeconds: 60 };
 
 /** `PUBLIC_PREVIEWS=off` turns the public pages off without a deploy of code. */
 export const previewsOn = (env: Env) => env.PUBLIC_PREVIEWS !== 'off';
+
+/**
+ * The shape of the best ask and bid of the latest snapshot's headline ticket type (so it matches the numbers on the cards), over complete collector snapshots
+ * in the 30 days up to the latest one. Only heights leave this function.
+ */
+async function loadShape(env: Env, eventId: string, latestObservation: string, latestAt: string | null): Promise<PriceShape | null> {
+  const latest = latestAt === null ? NaN : Date.parse(latestAt);
+  if (Number.isNaN(latest)) return null;
+  const { results } = await env.DB.prepare(
+    `SELECT s.observed_at AS at,
+       MIN(CASE WHEN q.side = 'ask' THEN q.price_cents END) AS ask,
+       MAX(CASE WHEN q.side = 'bid' THEN q.price_cents END) AS bid
+     FROM snapshots s
+     LEFT JOIN quote_rows q ON q.observation_id = s.observation_id AND q.status = 'available' AND q.price_cents IS NOT NULL AND q.ticket_type = ${headlineTicketType('?')}
+     WHERE s.event_id = ? AND s.status = 'complete' AND s.source = 'collector' AND s.observed_at <= ?
+     GROUP BY s.observation_id ORDER BY s.observed_at DESC LIMIT 5000`
+  ).bind(latestObservation, eventId, latestAt).all<{ at: string; ask: number | null; bid: number | null }>();
+  const samples: ShapeSample[] = results
+    .map((row) => ({ at: Date.parse(row.at), ask: row.ask, bid: row.bid }))
+    .filter((sample) => latest - sample.at <= SHAPE_WINDOW_MS && !Number.isNaN(sample.at))
+    .sort((a, b) => a.at - b.at);
+  return buildPriceShape(samples);
+}
 
 export async function loadPreview(env: Env, eventId: string, now = new Date(), ref?: string): Promise<EventPreview | null> {
   const event = await env.DB.prepare(
@@ -35,11 +61,12 @@ export async function loadPreview(env: Env, eventId: string, now = new Date(), r
        (SELECT MAX(price_cents) FROM quote_rows WHERE observation_id = s.observation_id AND ticket_type = ${headlineTicketType('s.observation_id')} AND side = 'bid' AND status = 'available' AND price_cents IS NOT NULL) AS bid
      FROM snapshots s WHERE s.observation_id = ?`
   ).bind(event.observationId).first<{ asOf: string; ask: number | null; bid: number | null }>() : null;
+  const shape = event.observationId ? await loadShape(env, event.id, event.observationId, prices?.asOf ?? null) : null;
   const sharedBy = ref === undefined ? null : await resolveSharedBy(env.DB, env.AUTH_SECRET, event.id, ref);
   return {
     id: event.id, title: event.title, venue: event.venue, city: event.city, startsAt: event.startsAt, timeZone: event.timeZone,
     trackerCount: event.trackerCount, bestAskCents: prices?.ask ?? null, bestBidCents: prices?.bid ?? null, asOf: prices?.ask == null && prices?.bid == null ? null : prices.asOf,
-    ended: Date.parse(event.cutoff) <= now.getTime(), signupsOpen: env.SIGNUPS === 'open',
+    ended: Date.parse(event.cutoff) <= now.getTime(), signupsOpen: env.SIGNUPS === 'open', shape,
     ...(sharedBy ? { sharedBy } : {})
   };
 }

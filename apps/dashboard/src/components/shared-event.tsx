@@ -11,8 +11,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TapeLogo } from '@/components/tape-logo';
 import { useExternalEffect } from '@/lib/effects';
 import { joinHref } from '@/lib/router';
+import { shapePath, SHAPE_VIEW } from '@/lib/shape-path';
 
-type Preview = { id: string; title: string; venue: string | null; city: string | null; startsAt: string; timeZone: string | null; trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean; sharedBy?: { firstName: string } };
+/** Heights from 0 to 1 only, the ask and bid on one scale. */
+type Shape = { ask: number[] | null; bid: number[] | null };
+type Preview = { id: string; title: string; venue: string | null; city: string | null; startsAt: string; timeZone: string | null; trackerCount: number; bestAskCents: number | null; bestBidCents: number | null; asOf: string | null; ended: boolean; signupsOpen: boolean; shape: Shape | null; sharedBy?: { firstName: string } };
 
 const money = (cents: number | null) => cents == null ? '—' : '$' + (cents / 100).toFixed(2);
 const when = (value: string, timeZone: string | null) => new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
@@ -21,12 +24,19 @@ const trackedByText = (preview: Preview) => {
   return preview.trackerCount > 1 ? `${preview.sharedBy.firstName} and ${pluralize('other', preview.trackerCount - 1, true)}` : preview.sharedBy.firstName;
 };
 
-/** Decorative lines that stand in for the chart. They are drawn here, never from the event's prices, and sit under a blur. */
-function ChartStandIn() {
-  return <svg aria-hidden viewBox="0 0 600 200" preserveAspectRatio="none" className="h-56 w-full">
+/** The outline of the chart under the blur. With a shape from the preview it draws the event's real ask and bid, as heights only: no axes, numbers, dates or tooltip, and never a value. Without one it draws fixed decorative lines. */
+function ChartOutline({ shape }: { shape: Shape | null }) {
+  const ask = shape?.ask ? shapePath(shape.ask) : null, bid = shape?.bid ? shapePath(shape.bid) : null;
+  const real = ask !== null || bid !== null;
+  return <svg aria-hidden viewBox={`0 0 ${SHAPE_VIEW.width} ${SHAPE_VIEW.height}`} preserveAspectRatio="none" className="h-56 w-full">
     {[40, 90, 140].map((y) => <line key={y} x1="0" x2="600" y1={y} y2={y} className="stroke-border" />)}
-    <path d="M0 120 C60 110 90 70 150 80 S250 130 310 100 S420 40 480 60 S560 90 600 70" fill="none" className="stroke-chart-1" strokeWidth="3" />
-    <path d="M0 160 C70 150 100 130 160 140 S260 165 320 140 S430 100 490 115 S570 135 600 120" fill="none" className="stroke-chart-2" strokeWidth="3" />
+    {real ? <>
+      {ask && <path d={ask} fill="none" className="stroke-chart-1" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
+      {bid && <path d={bid} fill="none" className="stroke-chart-2" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
+    </> : <>
+      <path d="M0 120 C60 110 90 70 150 80 S250 130 310 100 S420 40 480 60 S560 90 600 70" fill="none" className="stroke-chart-1" strokeWidth="3" />
+      <path d="M0 160 C70 150 100 130 160 140 S260 165 320 140 S430 100 490 115 S570 135 600 120" fill="none" className="stroke-chart-2" strokeWidth="3" />
+    </>}
   </svg>;
 }
 
@@ -97,7 +107,7 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
             </div>
             <div className="relative">
               <div aria-hidden className="pointer-events-none flex select-none flex-col gap-6 blur-sm">
-                <Card><CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a point to open its snapshot.</CardDescription></CardHeader><CardContent><ChartStandIn /></CardContent></Card>
+                <Card><CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a point to open its snapshot.</CardDescription></CardHeader><CardContent><ChartOutline shape={data.shape} /></CardContent></Card>
                 <Card className="max-md:hidden"><CardHeader><CardTitle>Order book</CardTitle><CardDescription>Every listing, by ticket type.</CardDescription></CardHeader><CardContent className="flex flex-col gap-3">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-8 w-full" />)}</CardContent></Card>
               </div>
               {/* Centered over the blurred area, and kept in view while the page scrolls. The order book stand-in is left out on a phone so the area is short and the card stays on the first screen. */}
