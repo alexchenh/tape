@@ -347,6 +347,10 @@ test('alert tools manage the token owner\'s own alerts, the same ones the dashbo
   // The dashboard's own API shows it, and another person's agent does not.
   assert.deepEqual(((await (await s.alice('/api/events/alpha/alerts')).json()) as { alerts: Array<{ id: string }> }).alerts.map((a) => a.id), [alert.id]);
   assert.deepEqual((JSON.parse((await callTool(bob, 'list_alerts', { eventId: 'alpha' })).text) as { alerts: unknown[] }).alerts, []);
+  // Without an event id the tool lists every alert the owner has, with its event, and still only the owner's.
+  const everywhere = JSON.parse((await callTool(alice, 'list_alerts', {})).text) as { alerts: Array<{ id: string; event: { id: string } }>; truncated: boolean };
+  assert.deepEqual(everywhere.alerts.map((a) => [a.id, a.event.id]), [[alert.id, 'alpha']]);
+  assert.deepEqual(JSON.parse((await callTool(bob, 'list_alerts', {})).text), { alerts: [], truncated: false });
   assert.equal((await callTool(bob, 'delete_alert', { eventId: 'alpha', alertId: alert.id })).isError, true, 'someone else\'s alert is not theirs to delete');
   // A duplicate rule, and an event the owner does not track.
   const duplicate = await callTool(alice, 'create_alert', { eventId: 'alpha', side: 'ask', direction: 'below', price: 150.5, ticketType: 'GA' });

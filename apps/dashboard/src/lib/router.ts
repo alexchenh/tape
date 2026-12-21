@@ -10,7 +10,7 @@ export const canOpenSettings = (section: SettingsSection, isAdmin: boolean) => s
 /** Where an old address now lives: the address to show instead, or null when the path is current. */
 export const movedPath = (pathname: string) => pathname.replace(/\/+$/, '') === '/agent-access' ? settingsHref('agent-access') : null;
 
-export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'settings'; section: SettingsSection } | { page: 'notfound' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
+export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'alerts' } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'settings'; section: SettingsSection } | { page: 'notfound' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
 
 /** Parses a path like /events/:id/:snapshot?ticketType=… into a route. Unknown paths show the home page. */
 export function parseLocation(pathname: string, search = ''): Route {
@@ -22,6 +22,7 @@ export function parseLocation(pathname: string, search = ''): Route {
     const section = SETTINGS_SECTIONS.find((item) => item === parts[1]);
     return section && parts.length === 2 ? { page: 'settings', section } : { page: 'notfound' };
   }
+  if (parts[0] === 'alerts' && parts.length === 1) return { page: 'alerts' };
   if (parts[0] === 'audit' && parts.length === 1) return { page: 'audit' };
   if (parts[0] === 'admin' && parts[1] === 'users' && parts.length === 2) return { page: 'users' };
   // Where an MCP client sends the browser to approve a connection (OAuth). It has its own page, outside the dashboard shell.

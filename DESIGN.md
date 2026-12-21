@@ -12,7 +12,7 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 
 ## Headings and titles
 
-- A page's heading, its sidebar label, its breadcrumb and its browser tab title (`<name> · Tape`) are the same word: Overview, Events, Account, Settings, Audit log, Users. An event page uses the event's title for all of them.
+- A page's heading, its sidebar label, its breadcrumb and its browser tab title (`<name> · Tape`) are the same word: Overview, Events, Alerts, Account, Settings, Audit log, Users. An event page uses the event's title for all of them.
 - A card never repeats its page's heading. Cards say what is in them: Price history, My events, My past events, Upcoming events, Past events.
 - Sentence case everywhere. The shared event page (`/e/:id`) sets its tab title the same way.
 
@@ -94,6 +94,7 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 
 ## Account menu and settings
 
+- The sidebar nav is one flat list (Overview, Events, Alerts) with no group label. The Admin group keeps its label.
 - The sidebar footer is shadcn's `nav-user` menu: avatar, name (the email's local part when there is no name), email and an up/down chevron. It opens to the side (below on a phone). The menu has a header with the same identity, Account, Settings and Log out. Nothing else goes in it. Notifications stay in the top bar.
 - Account (`/account`) is the profile and the signed-in email. Log out is an action, not a page.
 - Settings (`/settings`) has a link row for its pages: Appearance (the default), Price collection, Agent access and, for admins only, CrowdVolt connection (`/settings/<page>`). An unknown page, or CrowdVolt connection for a member, shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
@@ -118,6 +119,7 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 - The form reads as a sentence in order: Best ask or Best bid, At or below or At or above, an amount in dollars, a ticket type. Each alert is an `Item variant="outline"` with what it watches, a Waiting or Reached badge, and a remove icon button with an aria-label. Clicking anywhere on the row edits it: it loads into the form above with Save and Cancel, and the row is outlined while it is open. No separate edit icon. There is no empty-state line; the form is the empty state. Do not repeat the current price in a row, the metrics above already show it.
 - Say plainly that an alert emails once per crossing, so a quiet inbox is not mistaken for a broken alert.
 - Stopping tracking deletes the person's alerts on that event, so the confirmation says how many.
+- The Alerts page (sidebar, `BellRing` so it differs from the header `Bell`) lists every alert across events in a `DataTable`: event (linked, with an Ended badge), ticket type, side and direction, price, status, last fired. Last fired is relative ("3 hours ago") with the exact time in a `title`. Alerts on ended events are dimmed, and only tracked, live events can be picked for a new one. Add and Edit are dialogs that reuse `AlertForm`; the event picker is a searchable `Combobox`. Delete asks first. With no alerts the page is an `Empty` state that explains alerts and offers Add alert.
 
 ## CrowdVolt connection
 

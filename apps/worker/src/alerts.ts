@@ -62,6 +62,26 @@ export async function listAlerts(db: D1Database, viewer: Viewer, eventId: string
   return rows.results.map((row) => ({ ...row, matched: row.matched === 1 }));
 }
 
+/** An alert with the event it is on, for the page that lists every alert a person has. `ended` is true once collection for the event has stopped. */
+export type AlertWithEvent = Alert & { event: { id: string; title: string; venue: string; startsAt: string; ended: boolean } };
+
+/** The most alerts the all-events list returns. Past it `truncated` is true. A person has at most `MAX_ALERTS_PER_EVENT` on each event they track, so this is a backstop. */
+export const MAX_ALERTS_LISTED = 500;
+
+/** Everything the viewer has set, across their events, newest first. Only their own rows are ever read. */
+export async function listAllAlerts(db: D1Database, viewer: Viewer, now = new Date()): Promise<{ alerts: AlertWithEvent[]; truncated: boolean }> {
+  type Row = AlertRow & { eventId: string; title: string; venue: string; startsAt: string; collectionCutoffAt: string };
+  const rows = await db.prepare(
+    `SELECT a.id, a.side, a.ticket_type AS ticketType, a.direction, a.price_cents AS priceCents, a.matched, a.last_sent_at AS lastSentAt,
+      e.id AS eventId, e.title, e.venue, e.starts_at AS startsAt, e.collection_cutoff_at AS collectionCutoffAt
+     FROM event_alerts a JOIN events e ON e.id = a.event_id WHERE a.user_id = ? ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
+  ).bind(viewer.id, MAX_ALERTS_LISTED + 1).all<Row>();
+  const alerts = rows.results.slice(0, MAX_ALERTS_LISTED).map(({ eventId, title, venue, startsAt, collectionCutoffAt, matched, ...alert }): AlertWithEvent => ({
+    ...alert, matched: matched === 1, event: { id: eventId, title, venue, startsAt, ended: Date.parse(collectionCutoffAt) <= now.getTime() }
+  }));
+  return { alerts, truncated: rows.results.length > MAX_ALERTS_LISTED };
+}
+
 /** Whether the latest complete snapshot already meets the rule. An alert starts out matched then, so the first email is for the next time the price gets there, not for a price already on screen. */
 async function meetsLatest(db: D1Database, eventId: string, rule: AlertRule): Promise<boolean> {
   const latest = await latestObservation(db, eventId);

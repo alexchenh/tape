@@ -53,6 +53,7 @@ test('commands make the same requests as the MCP tools', async () => {
     [['resume'], 'POST', '/api/me/collection', { paused: false }],
     [['untrack', 'e'], 'DELETE', '/api/events/e/tracking'],
     [['alerts', 'e'], 'GET', '/api/events/e/alerts'],
+    [['alerts'], 'GET', '/api/alerts'],
     [['alert', 'e', 'ask', 'below', '125.5'], 'POST', '/api/events/e/alerts', { side: 'ask', direction: 'below', priceCents: 12550, ticketType: null }],
     [['alert', 'e', 'bid', 'above', '90', '--type', 'General Admission'], 'POST', '/api/events/e/alerts', { side: 'bid', direction: 'above', priceCents: 9000, ticketType: 'General Admission' }],
     [['edit-alert', 'e', 'a1', 'bid', 'below', '80'], 'PATCH', '/api/events/e/alerts/a1', { side: 'bid', direction: 'below', priceCents: 8000, ticketType: null }],
@@ -73,6 +74,11 @@ test('alerts print as a table and a sentence', async () => {
   assert.equal(await run(['alerts', 'e'], listed.io), 0);
   assert.match(listed.out.join(''), /a1\s+best ask for General Admission at or below \$120\.00\s+Waiting/);
   assert.match(listed.out.join(''), /a2\s+best bid at or above \$120\.00\s+Reached\s+2099-01-01T00:00:00Z/);
+  const all = harness([{ body: { alerts: [{ ...alert, event: { id: 'e', title: 'Event', venue: 'V', startsAt: '2099-01-01T00:00:00Z', ended: false } }], truncated: true } }]);
+  assert.equal(await run(['alerts'], all.io), 0);
+  assert.match(all.out.join(''), /EVENT\s+ID\s+ALERT/);
+  assert.match(all.out.join(''), /e\s+a1\s+best ask for General Admission/);
+  assert.match(all.out.join(''), /Showing the newest 1 alerts\./);
   const empty = harness([{ body: { alerts: [] } }]);
   await run(['alerts', 'e'], empty.io);
   assert.match(empty.out.join(''), /No alerts\. Add one with: tape alert/);

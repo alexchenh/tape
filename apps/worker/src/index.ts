@@ -24,7 +24,7 @@ import { avatarPath, detectImageType, MAX_AVATAR_BYTES, removeAvatar, saveAvatar
 import { nameState, parseProfile, saveProfile, setVisibility } from './profile.ts';
 import { publicOrigin } from './email-layout.ts';
 import { feedbackEmail } from './owner-emails.ts';
-import { createAlert, deleteAlert, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
+import { createAlert, deleteAlert, listAllAlerts, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
 import { handlePrivateRoute } from './private-routes.ts';
@@ -497,6 +497,7 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   }
   const avatarMatch = url.pathname.match(/^\/api\/avatars\/(.+)$/);
   if (avatarMatch && request.method === 'GET') return serveAvatar(env, decodeURIComponent(avatarMatch[1]), Number(url.searchParams.get('size')));
+  if (url.pathname === '/api/alerts' && request.method === 'GET') return json(await listAllAlerts(env.DB, viewer), { headers: { 'cache-control': 'no-store' } });
   if (url.pathname === '/api/notifications' && request.method === 'GET') return json(await listNotifications(env.DB, viewer), { headers: { 'cache-control': 'no-store' } });
   if (url.pathname === '/api/notifications/read' && request.method === 'POST') {
     if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');

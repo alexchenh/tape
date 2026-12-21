@@ -1,7 +1,7 @@
 // Visits every route and open overlay of the running app, as an admin and as a member, and hands each view to `audit(page, where, tag)`.
 // Shared by the audits (`pnpm audit:cursors`, `pnpm audit:forms`) so they cover the same places. It needs the app running with some events
 // (`pnpm dashboard:build`, then `pnpm worker:dev`) and Google Chrome installed.
-//   tag marks a view an audit may add its own check to: 'event page'.
+//   tag marks a view an audit may add its own check to: 'event page', 'add alert dialog'.
 // `trackEvent` makes the member and the admin track the event they are shown first, so the event page has its tracking-only parts (the alerts form).
 import { chromium, type BrowserContextOptions, type Page } from 'playwright-core';
 
@@ -45,6 +45,20 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
     const rowMenu = page.locator('[aria-label^="More actions for"]').first();
     if (await rowMenu.count()) { await rowMenu.click(); await audit(page, at('events row menu open')); await page.getByRole('menuitem', { name: 'Stop tracking' }).click(); await audit(page, at('events row stop dialog')); await dismiss(page); }
     await go('/events?track=1'); await audit(page, at('add event'));
+    await go('/alerts'); await audit(page, at('alerts'));
+    const alertFilter = page.getByRole('combobox').first();
+    if (await alertFilter.count()) { await alertFilter.click(); await audit(page, at('alerts filter open')); await dismiss(page); }
+    const addAlert = page.getByRole('button', { name: 'Add alert' }).first();
+    if (await addAlert.count()) {
+      await addAlert.click(); await audit(page, at('add alert dialog'), 'add alert dialog');
+      const picker = page.getByRole('combobox', { name: 'Event' });
+      if (await picker.count()) { await picker.click(); await audit(page, at('add alert event picker open')); await dismiss(page); }
+      await dismiss(page);
+    }
+    const editAlert = page.locator('[aria-label^="Edit alert"]').first();
+    if (await editAlert.count()) { await editAlert.click(); await audit(page, at('edit alert dialog')); await dismiss(page); }
+    const deleteAlert = page.locator('[aria-label^="Delete alert"]').first();
+    if (await deleteAlert.count()) { await deleteAlert.click(); await audit(page, at('delete alert dialog')); await dismiss(page); }
 
     if (event) {
       await go('/events/' + event.id); await audit(page, at('event page'), 'event page');

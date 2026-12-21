@@ -32,7 +32,7 @@ Usage: tape <command> [options]
   schedule <event-id>                   Show the collection schedule
   pause | resume                        Pause or resume collection for your events
   untrack <event-id>                    Stop tracking an event
-  alerts <event-id>                     List your price alerts on an event
+  alerts [<event-id>]                   List your price alerts (on one event, or on all of them)
   alert <event-id> <ask|bid> <below|above> <dollars> [--type <ticket type>]
                                         Email you when that price is reached
   edit-alert <event-id> <alert-id> <ask|bid> <below|above> <dollars> [--type <ticket type>]
@@ -109,6 +109,12 @@ const pad = (rows: string[][]) => { const widths = rows[0].map((_, i) => Math.ma
 
 const alertText = (a: any) => `${a.side === 'ask' ? 'best ask' : 'best bid'}${a.ticketType ? ' for ' + a.ticketType : ''} at or ${a.direction} ${money(a.priceCents)}`;
 
+/** Alerts from every event name their event; alerts on one event do not. */
+const alertTable = (alerts: any[]) => {
+  const withEvent = alerts.some((a) => a.event);
+  return pad([[...(withEvent ? ['EVENT'] : []), 'ID', 'ALERT', 'STATE', 'LAST FIRED'], ...alerts.map((a) => [...(withEvent ? [a.event ? a.event.id : '—'] : []), a.id, alertText(a), a.matched ? 'Reached' : 'Waiting', a.lastSentAt ?? '—'])]);
+};
+
 const FORMATTERS: Record<string, (data: any) => string> = {
   list_events: (data) => data.events.length === 0 ? 'No events. Add one with: tape track <crowdvolt-url>' : pad([['ID', 'EVENT', 'STARTS', 'ASK', 'BID', 'OBSERVED', 'STATUS'], ...data.events.map((e: any) => [e.id, e.title, String(e.startsAt).slice(0, 16), money(e.sellPriceCents), money(e.buyPriceCents), e.latestObservedAt ?? '—', e.ended ? 'ended' : e.tracking ? 'tracking' : 'not tracking'])]),
   join_event: (data) => `Now tracking ${data.eventId}.`,
@@ -120,7 +126,7 @@ const FORMATTERS: Record<string, (data: any) => string> = {
   delete_observation: (data) => `Deleted ${data.observationId}.`,
   set_collection_paused: (data) => data.paused ? 'Collection paused for your events.' : 'Collection resumed for your events.',
   stop_tracking: () => 'Stopped tracking.',
-  list_alerts: (data) => data.alerts.length === 0 ? 'No alerts. Add one with: tape alert <event-id> <ask|bid> <below|above> <dollars>' : pad([['ID', 'ALERT', 'STATE', 'LAST FIRED'], ...data.alerts.map((a: any) => [a.id, alertText(a), a.matched ? 'Reached' : 'Waiting', a.lastSentAt ?? '—'])]),
+  list_alerts: (data) => data.alerts.length === 0 ? 'No alerts. Add one with: tape alert <event-id> <ask|bid> <below|above> <dollars>' : alertTable(data.alerts) + (data.truncated ? '\nShowing the newest ' + data.alerts.length + ' alerts.' : ''),
   create_alert: (data) => `Alert ${data.alert.id} added: ${alertText(data.alert)}.`,
   update_alert: () => 'Alert updated.',
   delete_alert: () => 'Alert deleted.',
@@ -128,7 +134,7 @@ const FORMATTERS: Record<string, (data: any) => string> = {
   mark_notifications_read: (data) => data.read ? 'Marked read.' : 'Nothing to mark: already read.'
 };
 
-const COMMANDS: Record<string, { tool: string; positional: number; args(p: string[], flags: Parsed['flags'], io: Io): Promise<Record<string, unknown>> | Record<string, unknown> }> = {
+const COMMANDS: Record<string, { tool: string; positional: number; /** The last positional argument may be left out. */ optional?: boolean; args(p: string[], flags: Parsed['flags'], io: Io): Promise<Record<string, unknown>> | Record<string, unknown> }> = {
   events: { tool: 'list_events', positional: 0, args: (_, flags) => flags.all ? { scope: 'all' } : {} },
   track: { tool: 'track_event', positional: 1, args: ([url]) => ({ url }) },
   join: { tool: 'join_event', positional: 1, args: ([eventId]) => ({ eventId }) },
@@ -139,7 +145,7 @@ const COMMANDS: Record<string, { tool: string; positional: number; args(p: strin
   pause: { tool: 'set_collection_paused', positional: 0, args: () => ({ paused: true }) },
   resume: { tool: 'set_collection_paused', positional: 0, args: () => ({ paused: false }) },
   untrack: { tool: 'stop_tracking', positional: 1, args: ([eventId]) => ({ eventId }) },
-  alerts: { tool: 'list_alerts', positional: 1, args: ([eventId]) => ({ eventId }) },
+  alerts: { tool: 'list_alerts', positional: 1, optional: true, args: ([eventId]) => eventId ? { eventId } : {} },
   alert: { tool: 'create_alert', positional: 4, args: ([eventId, side, direction, price], flags) => ({ eventId, side, direction, price: Number(price), ...(flags.type ? { ticketType: flags.type } : {}) }) },
   'edit-alert': { tool: 'update_alert', positional: 5, args: ([eventId, alertId, side, direction, price], flags) => ({ eventId, alertId, side, direction, price: Number(price), ...(flags.type ? { ticketType: flags.type } : {}) }) },
   'delete-alert': { tool: 'delete_alert', positional: 2, args: ([eventId, alertId]) => ({ eventId, alertId }) },
@@ -180,7 +186,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
     }
     const spec = COMMANDS[command];
     if (!spec) throw new ArgError(`Unknown command "${command}". Run tape --help.`);
-    if (rest.length !== spec.positional) throw new ArgError(`tape ${command} takes ${pluralize('argument', spec.positional, true)}.`);
+    if (rest.length !== spec.positional && !(spec.optional && rest.length === spec.positional - 1)) throw new ArgError(`tape ${command} takes ${spec.optional ? 'up to ' : ''}${pluralize('argument', spec.positional, true)}.`);
     const args = await spec.args(rest, flags, io);
     const tool = TOOLS.find((item) => item.name === spec.tool)!;
     const api = tool.request(parseToolArgs(tool, args));

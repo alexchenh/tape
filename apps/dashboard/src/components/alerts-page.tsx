@@ -1,0 +1,183 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { BellRing, Pencil, Plus, Trash2 } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from '@/components/ui/combobox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
+import { AlertForm, useAlertMutations } from '@/components/alerts';
+import { alertsLeft, alertSentence, alertStatus, MAX_ALERTS_PER_EVENT, money, pickableEvents, relativeTime, type AlertWithEvent } from '@/lib/alerts';
+import { eventHref, TRACK_EVENT_HREF } from '@/lib/router';
+import pluralize from 'pluralize';
+
+type PickableEvent = { id: string; title: string; venue: string; startsAt: string; tracking: boolean; ended: boolean };
+type AllAlerts = { alerts: AlertWithEvent[]; truncated: boolean };
+
+const allAlertsQuery = {
+  queryKey: ['alerts', 'all'],
+  queryFn: async (): Promise<AllAlerts> => {
+    const response = await fetch('/api/alerts');
+    if (!response.ok) throw new Error('Request failed (' + response.status + ')');
+    return await response.json() as AllAlerts;
+  }
+};
+
+/** An event's ticket types, from its latest snapshot. */
+const ticketTypesQuery = (eventId: string) => ({
+  queryKey: ['alerts', 'ticket-types', eventId],
+  queryFn: async () => {
+    const response = await fetch('/api/events/' + encodeURIComponent(eventId) + '/order-book/latest');
+    if (!response.ok) throw new Error('Request failed (' + response.status + ')');
+    const book = await response.json() as { prices?: Array<{ ticketType: string }> };
+    return [...new Set((book.prices ?? []).map((price) => price.ticketType))].sort();
+  }
+});
+
+const dateTime = (value: string) => new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** Searchable by title or venue. Only events the person tracks that have not ended are offered. */
+function EventPicker({ events, value, onChange }: { events: PickableEvent[]; value: PickableEvent | null; onChange: (event: PickableEvent | null) => void }) {
+  // The list opens under the whole field, not under its chevron.
+  const anchor = useComboboxAnchor();
+  return <Field className="w-full">
+    <FieldLabel htmlFor="alert-event">Event</FieldLabel>
+    <Combobox items={events} value={value} onValueChange={onChange} itemToStringLabel={(event) => event.title} itemToStringValue={(event) => event.id} isItemEqualToValue={(a, b) => a.id === b.id}
+      filter={(event, query) => (event.title + ' ' + event.venue).toLowerCase().includes(query.trim().toLowerCase())}>
+      <div ref={anchor} className="w-full"><ComboboxInput id="alert-event" name="event" autoComplete="off" placeholder="Search events or venues…" className="w-full" /></div>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxEmpty>No tracked events match.</ComboboxEmpty>
+        <ComboboxList>
+          {(event: PickableEvent) => <ComboboxItem key={event.id} value={event} className="cursor-pointer">
+            <span className="min-w-0 flex-1"><span className="block truncate">{event.title}</span><span className="block truncate text-xs text-muted-foreground">{event.venue} · {dateTime(event.startsAt)}</span></span>
+          </ComboboxItem>}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  </Field>;
+}
+
+function AddAlertDialog({ open, onOpenChange, events, alerts }: { open: boolean; onOpenChange: (open: boolean) => void; events: PickableEvent[]; alerts: AlertWithEvent[] }) {
+  const { add } = useAlertMutations();
+  const [picked, setPicked] = useState<PickableEvent | null>(null);
+  const types = useQuery({ ...ticketTypesQuery(picked?.id ?? ''), enabled: !!picked });
+  const left = picked ? alertsLeft(alerts, picked.id) : MAX_ALERTS_PER_EVENT;
+  const close = (next: boolean) => { if (!next) { add.reset(); setPicked(null); } onOpenChange(next); };
+  return <Dialog open={open} onOpenChange={close}>
+    <DialogContent className="sm:max-w-xl">
+      <DialogHeader><DialogTitle>Add alert</DialogTitle><DialogDescription>Get an email and a notification when an event’s best ask or bid reaches a price.</DialogDescription></DialogHeader>
+      {events.length === 0
+        ? <p className="text-sm text-muted-foreground">You aren’t tracking an upcoming event. <a className="underline underline-offset-4" href={TRACK_EVENT_HREF}>Add an event</a> to set an alert on it.</p>
+        : <AlertForm ticketTypes={types.data ?? []} editing={null} disabled={!picked || left === 0 || types.isPending && !!picked} saving={add.isPending}
+          leading={<>
+            <EventPicker events={events} value={picked} onChange={(next) => { add.reset(); setPicked(next); }} />
+            {left === 0 && <FieldDescription className="w-full text-destructive" role="alert">You have {MAX_ALERTS_PER_EVENT} alerts on this event, the most allowed. Remove one to add another.</FieldDescription>}
+          </>}
+          onSubmit={(rule) => picked ? add.mutateAsync({ eventId: picked.id, rule }).then(() => { close(false); return true; }, () => false) : Promise.resolve(false)} />}
+      {add.isError && <div role="alert" className="text-sm text-destructive">{add.error.message}</div>}
+    </DialogContent>
+  </Dialog>;
+}
+
+function EditAlertDialog({ alert, onClose }: { alert: AlertWithEvent | null; onClose: () => void }) {
+  const { update } = useAlertMutations();
+  const types = useQuery({ ...ticketTypesQuery(alert?.event.id ?? ''), enabled: !!alert });
+  const close = () => { update.reset(); onClose(); };
+  return <Dialog open={!!alert} onOpenChange={(next) => { if (!next) close(); }}>
+    <DialogContent className="sm:max-w-xl">
+      <DialogHeader><DialogTitle>Edit alert</DialogTitle><DialogDescription>{alert?.event.title}</DialogDescription></DialogHeader>
+      {alert && <AlertForm ticketTypes={types.data ?? []} editing={alert} disabled={false} saving={update.isPending} onCancel={close}
+        onSubmit={(rule) => update.mutateAsync({ eventId: alert.event.id, id: alert.id, rule }).then(() => { close(); return true; }, () => false)} />}
+      {update.isError && <div role="alert" className="text-sm text-destructive">{update.error.message}</div>}
+    </DialogContent>
+  </Dialog>;
+}
+
+function DeleteAlertDialog({ alert, onClose }: { alert: AlertWithEvent | null; onClose: () => void }) {
+  const { remove } = useAlertMutations();
+  return <AlertDialog open={!!alert} onOpenChange={(next) => { if (!next) { remove.reset(); onClose(); } }}>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Delete this alert?</AlertDialogTitle>
+        <AlertDialogDescription>{alert && `${alertSentence(alert)} on ${alert.event.title}. You will no longer get an email or notification for it.`}</AlertDialogDescription>
+      </AlertDialogHeader>
+      {remove.isError && <div role="alert" className="text-sm text-destructive">{remove.error.message}</div>}
+      <AlertDialogFooter>
+        <AlertDialogCancel>Keep alert</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" disabled={remove.isPending} onClick={(click) => { click.preventDefault(); if (alert) remove.mutate({ eventId: alert.event.id, id: alert.id }, { onSuccess: onClose }); }}>{remove.isPending ? 'Deleting…' : 'Delete alert'}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
+/** Alerts on an ended event stay listed but dimmed, since nothing will fire on them. */
+const dim = (alert: AlertWithEvent) => alert.event.ended ? 'opacity-60' : undefined;
+
+function columnsFor(now: number, onEdit: (alert: AlertWithEvent) => void, onDelete: (alert: AlertWithEvent) => void): ColumnDef<TableFeatures, AlertWithEvent>[] {
+  return [
+    { id: 'event', header: ({ column }) => <SortHeader column={column} label="Event" />, accessorFn: (alert) => `${alert.event.title} ${alert.event.venue} ${alert.ticketType ?? ''}`, filterFn: 'includesString',
+      cell: ({ row }) => { const { event } = row.original; return <div className={dim(row.original)}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><a className="font-medium underline-offset-4 hover:underline" href={eventHref(event.id)}>{event.title}</a>{event.ended && <Badge variant="outline">Ended</Badge>}</div>
+        <div className="text-xs text-muted-foreground">{event.venue}</div>
+      </div>; } },
+    { id: 'ticketType', header: ({ column }) => <SortHeader column={column} label="Ticket type" />, accessorFn: (alert) => alert.ticketType ?? '', cell: ({ row }) => <span className={dim(row.original)}>{row.original.ticketType ?? 'Any'}</span> },
+    { id: 'side', header: ({ column }) => <SortHeader column={column} label="Watch" />, accessorFn: (alert) => alert.side, filterFn: 'includesString', cell: ({ row }) => <span className={'whitespace-nowrap ' + (dim(row.original) ?? '')}>{row.original.side === 'ask' ? 'Ask' : 'Bid'}, {row.original.direction === 'below' ? 'at or below' : 'at or above'}</span> },
+    { id: 'price', header: ({ column }) => <SortHeader column={column} label="Price" />, accessorFn: (alert) => alert.priceCents, cell: ({ row }) => <span className={'tabular-nums ' + (dim(row.original) ?? '')}>{money(row.original.priceCents)}</span> },
+    { id: 'status', header: ({ column }) => <SortHeader column={column} label="Status" />, accessorFn: (alert) => alertStatus(alert).toLowerCase(), filterFn: 'includesString',
+      cell: ({ row }) => <Badge className={dim(row.original)} variant={row.original.matched ? 'secondary' : 'outline'}>{alertStatus(row.original)}</Badge> },
+    { id: 'lastSentAt', header: ({ column }) => <SortHeader column={column} label="Last fired" />, accessorFn: (alert) => alert.lastSentAt ?? '',
+      cell: ({ row }) => { const at = row.original.lastSentAt; return <span className={'whitespace-nowrap text-muted-foreground ' + (dim(row.original) ?? '')}>{at ? <time dateTime={at} title={dateTime(at)}>{relativeTime(at, now)}</time> : 'Never'}</span>; } },
+    { id: 'actions', header: '', enableSorting: false, cell: ({ row }) => <div className="flex justify-end gap-1">
+      <Button variant="ghost" size="icon" aria-label={`Edit alert: ${alertSentence(row.original)} on ${row.original.event.title}`} onClick={() => { onEdit(row.original); }}><Pencil /></Button>
+      <Button variant="ghost" size="icon" aria-label={`Delete alert: ${alertSentence(row.original)} on ${row.original.event.title}`} onClick={() => { onDelete(row.original); }}><Trash2 /></Button>
+    </div> }
+  ];
+}
+
+const FILTERS = [
+  { column: 'status', label: 'Status', options: [{ value: 'waiting', label: 'Waiting' }, { value: 'reached', label: 'Reached' }] },
+  { column: 'side', label: 'Side', options: [{ value: 'ask', label: 'Ask' }, { value: 'bid', label: 'Bid' }] }
+];
+
+/** Every price alert the signed-in person has, across their events, with the form to add one without opening an event first. */
+export function AlertsPage({ events }: { events: PickableEvent[] }) {
+  const query = useQuery(allAlertsQuery);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<AlertWithEvent | null>(null);
+  const [deleting, setDeleting] = useState<AlertWithEvent | null>(null);
+  const alerts = query.data?.alerts;
+  // Relative times are measured from when the list was fetched, so a render never shifts them.
+  const fetchedAt = query.dataUpdatedAt;
+  const columns = useMemo(() => columnsFor(fetchedAt, setEditing, setDeleting), [fetchedAt]);
+  const choices = useMemo(() => pickableEvents(events), [events]);
+  const addButton = <Button size="sm" onClick={() => { setAdding(true); }}><Plus data-icon="inline-start" />Add alert</Button>;
+  return <div className="space-y-4">
+    <h1 className="text-2xl font-semibold tracking-tight">Alerts</h1>
+    {query.isError && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">Couldn’t load your alerts. Reload to try again.</div>}
+    {alerts && alerts.length === 0
+      ? <Card><CardContent><Empty className="border-0">
+        <EmptyHeader>
+          <EmptyMedia variant="icon"><BellRing /></EmptyMedia>
+          <EmptyTitle>No alerts yet</EmptyTitle>
+          <EmptyDescription>An alert emails you and adds a notification when an event’s best ask or best bid reaches a price you choose. Add one here for any event you track.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>{addButton}</EmptyContent>
+      </Empty></CardContent></Card>
+      : !query.isError && <Card>
+        <CardHeader><CardTitle>Your alerts</CardTitle><CardDescription>{alerts ? pluralize('alert', alerts.length, true) + ' across your events. You get one email and notification each time a price reaches its target.' : <Skeleton className="h-4 w-64 max-w-full" />}</CardDescription><CardAction>{addButton}</CardAction></CardHeader>
+        <CardContent className="space-y-3">
+          <DataTable columns={columns} data={alerts ?? []} loading={!alerts} filterColumn="event" placeholder="Filter alerts…" empty="No alerts match." filters={FILTERS} />
+          {query.data?.truncated && <p className="text-sm text-muted-foreground">Showing your newest {alerts?.length} alerts.</p>}
+        </CardContent>
+      </Card>}
+    <AddAlertDialog open={adding} onOpenChange={setAdding} events={choices} alerts={alerts ?? []} />
+    <EditAlertDialog alert={editing} onClose={() => { setEditing(null); }} />
+    <DeleteAlertDialog alert={deleting} onClose={() => { setDeleting(null); }} />
+  </div>;
+}

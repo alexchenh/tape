@@ -65,6 +65,14 @@ for (const [device, config] of [['desktop', DESKTOP], ['phone', PHONE]] as [stri
       const add = page.getByRole('button', { name: 'Add alert' });
       if (await add.count()) { await add.click(); await audit(device, page, where + ', invalid amount'); }
     }
+    if (tag === 'add alert dialog') {
+      // The Add alert dialog with an event chosen and a bad amount, so the invalid state is on screen.
+      const picker = page.getByRole('combobox', { name: 'Event' });
+      if (await picker.count()) { await picker.click(); await page.getByRole('option').first().click(); await page.waitForTimeout(500); }
+      await page.locator('#alert-price').fill('abc');
+      await page.getByRole('dialog').getByRole('button', { name: 'Add alert' }).click();
+      await audit(device, page, where + ', invalid amount');
+    }
   });
 }
 

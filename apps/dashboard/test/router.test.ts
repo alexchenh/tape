@@ -55,3 +55,9 @@ test('only admins may open the CrowdVolt connection settings', () => {
   assert.equal(canOpenSettings('crowdvolt', true), true);
   for (const section of SETTINGS_SECTIONS.filter((item) => item !== 'crowdvolt')) assert.equal(canOpenSettings(section, false), true);
 });
+
+test('the Alerts page has its own address, and a sub-path of it falls back to home like any unknown path', () => {
+  assert.deepEqual(parseLocation('/alerts'), { page: 'alerts' });
+  assert.deepEqual(parseLocation('/alerts/'), { page: 'alerts' });
+  assert.deepEqual(parseLocation('/alerts/x'), { page: 'home' });
+});

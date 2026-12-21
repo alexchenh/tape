@@ -114,9 +114,9 @@ export const TOOLS: AnyTool[] = [
   tool({
     name: 'list_alerts',
     title: 'List price alerts',
-    description: 'List your price alerts on an event. Each says what it watches, its amount, whether it is waiting or has been reached (matched), and when it last fired. Alerts are private to you.',
-    input: { eventId },
-    request: (args) => ({ method: 'GET', path: eventPath(args.eventId, '/alerts') })
+    description: 'List your price alerts. Pass eventId to list the ones on one event. Leave it out to list every alert you have across all events, newest first, each with its event (id, title, venue, startsAt, ended); the list is capped, and truncated says when it was. Each alert says what it watches, its amount, whether it is waiting or has been reached (matched), and when it last fired. Alerts are private to you.',
+    input: { eventId: eventId.optional().describe('The event id from list_events. Leave it out to list your alerts on every event.') },
+    request: (args) => ({ method: 'GET', path: args.eventId ? eventPath(args.eventId, '/alerts') : '/api/alerts' })
   }),
   tool({
     name: 'create_alert',

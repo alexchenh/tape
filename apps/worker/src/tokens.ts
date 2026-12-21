@@ -59,6 +59,7 @@ const TOKEN_ROUTES: Array<[string, RegExp]> = [
   ['GET', /^\/api\/me$/],
   ['POST', /^\/api\/me\/collection$/],
   ['GET', /^\/api\/events$/],
+  ['GET', /^\/api\/alerts$/],
   ['GET', /^\/api\/notifications$/],
   ['POST', /^\/api\/notifications\/read$/],
   ['POST', /^\/api\/events\/track$/],

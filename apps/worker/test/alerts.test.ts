@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import worker from '../src/index.ts';
 import { archiveUser } from '../src/admin-users.ts';
-import { evaluateAlerts, MAX_ALERTS_PER_EVENT, parseAlertRule } from '../src/alerts.ts';
+import { evaluateAlerts, MAX_ALERTS_LISTED, MAX_ALERTS_PER_EVENT, parseAlertRule } from '../src/alerts.ts';
 import { LIMITS } from '../src/limits.ts';
 import { createAuthHarness } from './support.ts';
 import type { Env } from '../src/platform.ts';
@@ -390,4 +390,38 @@ test('archiving a person deletes their alerts and notifications and leaves every
   assert.equal(feed(s).length, 0);
   assert.equal(feed(s, 'bob@example.test').length, 1);
   assert.equal((s.sqlite.prepare('SELECT COUNT(*) AS n FROM event_alerts').get() as { n: number }).n, 1);
+});
+
+test('the all-events list is the viewer\'s own alerts with their events, newest first, and empty when there are none', async () => {
+  const s = await setup();
+  const bob = await s.signIn('bob@example.test');
+  const list = async (as: string) => (await (await s.api(as, '/api/alerts')).json()) as { alerts: Array<{ id: string; priceCents: number; matched: boolean; event: { id: string; title: string; venue: string; startsAt: string; ended: boolean } }>; truncated: boolean };
+  assert.deepEqual(await list(s.cookie), { alerts: [], truncated: false });
+  s.sqlite.prepare("INSERT INTO events(id, canonical_url, title, venue, starts_at, time_zone, collection_cutoff_at, active, created_at, updated_at) VALUES ('old', 'https://www.crowdvolt.com/event/old', 'Old night', 'Hall', '2020-06-01T20:00:00-04:00', 'America/New_York', '2020-06-02T03:00:00-04:00', 1, 'x', 'x')").run();
+  s.sqlite.prepare("INSERT INTO user_events(user_id, event_id, created_at) VALUES (?, 'old', 'x')").run(s.userId('alice@example.test'));
+  s.sqlite.prepare("INSERT INTO user_events(user_id, event_id, created_at) VALUES (?, 'one', 'x')").run(s.userId('bob@example.test'));
+  await s.post(s.rule({ priceCents: 5000 }));
+  await s.post(s.rule({ priceCents: 6000 }));
+  s.sqlite.prepare("INSERT INTO event_alerts(id, user_id, event_id, side, ticket_type, direction, price_cents, matched, created_at) VALUES ('older', ?, 'old', 'bid', 'GA', 'above', 7000, 1, '2000-01-01T00:00:00Z')").run(s.userId('alice@example.test'));
+  await s.post(s.rule({ priceCents: 9100 }), bob);
+  const mine = await list(s.cookie);
+  assert.deepEqual(mine.alerts.map((alert) => alert.priceCents), [6000, 5000, 7000]);
+  assert.equal(mine.truncated, false);
+  assert.deepEqual(mine.alerts[0].event, { id: 'one', title: 'Event one', venue: 'Venue', startsAt: '2099-06-01T20:00:00-04:00', ended: false });
+  assert.deepEqual(mine.alerts[2].event, { id: 'old', title: 'Old night', venue: 'Hall', startsAt: '2020-06-01T20:00:00-04:00', ended: true });
+  assert.equal(mine.alerts[2].matched, true);
+  // Bob sees only his own, and never Alice's.
+  assert.deepEqual((await list(bob)).alerts.map((alert) => alert.priceCents), [9100]);
+  assert.equal((await s.api(s.cookie, '/api/alerts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);
+});
+
+test('the all-events list stops at its cap and says so', async () => {
+  const s = await setup();
+  const me = s.userId('alice@example.test');
+  const insert = s.sqlite.prepare("INSERT INTO event_alerts(id, user_id, event_id, side, ticket_type, direction, price_cents, matched, created_at) VALUES (?, ?, 'one', 'ask', NULL, 'below', ?, 0, ?)");
+  for (let i = 1; i <= MAX_ALERTS_LISTED + 1; i++) insert.run('a' + i, me, i, new Date(Date.UTC(2030, 0, 1, 0, 0, i)).toISOString());
+  const body = (await (await s.api(s.cookie, '/api/alerts')).json()) as { alerts: Array<{ priceCents: number }>; truncated: boolean };
+  assert.equal(body.alerts.length, MAX_ALERTS_LISTED);
+  assert.equal(body.truncated, true);
+  assert.equal(body.alerts[0].priceCents, MAX_ALERTS_LISTED + 1);
 });

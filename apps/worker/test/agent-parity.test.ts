@@ -69,9 +69,11 @@ const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':
 /** What each tool asks of the API, read from the registry itself. Placeholder arguments stand in for ids. */
 function toolRoutes(): Array<Route & { tool: string }> {
   const args = { eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
-  return TOOLS.map((tool) => {
-    const request = tool.request(args);
-    return { tool: tool.name, method: request.method, path: normalize(request.path) };
+  return TOOLS.flatMap((tool) => {
+    const requests = [tool.request(args)];
+    // A tool whose event id is optional asks for a different route without it.
+    if (tool.input.eventId?.isOptional()) requests.push(tool.request({ ...args, eventId: undefined }));
+    return requests.map((request) => ({ tool: tool.name, method: request.method, path: normalize(request.path) }));
   });
 }
 

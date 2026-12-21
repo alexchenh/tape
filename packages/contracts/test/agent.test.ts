@@ -30,6 +30,7 @@ test('alert tools take dollars and send whole cents, and a rule is always comple
   const byName = (name: string, args: Record<string, unknown>) => { const tool = TOOLS.find((item) => item.name === name)!; return tool.request(parseToolArgs(tool, args)); };
   const rule = { side: 'ask', direction: 'below', price: 125.5 };
   assert.deepEqual(byName('list_alerts', { eventId: 'e' }), { method: 'GET', path: '/api/events/e/alerts' });
+  assert.deepEqual(byName('list_alerts', {}), { method: 'GET', path: '/api/alerts' });
   assert.deepEqual(byName('create_alert', { eventId: 'e', ...rule }), { method: 'POST', path: '/api/events/e/alerts', body: { side: 'ask', direction: 'below', priceCents: 12550, ticketType: null } });
   assert.deepEqual(byName('create_alert', { eventId: 'e', ...rule, side: 'bid', direction: 'above', price: 0.29, ticketType: ' VIP ' }), { method: 'POST', path: '/api/events/e/alerts', body: { side: 'bid', direction: 'above', priceCents: 29, ticketType: 'VIP' } });
   assert.deepEqual(byName('update_alert', { eventId: 'e', alertId: 'a/1', ...rule }), { method: 'PATCH', path: '/api/events/e/alerts/a%2F1', body: { side: 'ask', direction: 'below', priceCents: 12550, ticketType: null } });

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
 import { useExternalEffect } from '@/lib/effects';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, Users } from 'lucide-react';
+import { BellRing, CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, Users } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,7 @@ import { DataTable, SortHeader, type TableFeatures } from '@/components/data-tab
 import { PriceChart } from '@/components/price-chart';
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { EventAlerts } from '@/components/alerts';
+import { AlertsPage } from '@/components/alerts-page';
 import { AccountSidePanel, EventSidePanel } from '@/private-slots';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
 import { CollectionSchedule } from '@/components/collection-schedule';
@@ -561,9 +562,9 @@ function Dashboard() {
       setStoppingImpersonation(false);
     }
   }
-  const nav = [{ page: 'home', label: 'Overview', href: '/', icon: ChartLine }, { page: 'events', label: 'Events', href: '/events', icon: CalendarDays }] as const;
-  const activePage = route.page === 'account' ? 'account' : route.page === 'settings' ? 'settings' : route.page === 'audit' ? 'audit' : route.page === 'users' ? 'users' : route.page === 'home' ? 'home' : 'events';
-  const pageTitle = route.page === 'account' ? 'Account' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'audit' ? 'Audit log' : route.page === 'users' ? 'Users' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : 'Events';
+  const nav = [{ page: 'home', label: 'Overview', href: '/', icon: ChartLine }, { page: 'events', label: 'Events', href: '/events', icon: CalendarDays }, { page: 'alerts', label: 'Alerts', href: '/alerts', icon: BellRing }] as const;
+  const activePage = route.page === 'account' ? 'account' : route.page === 'settings' ? 'settings' : route.page === 'audit' ? 'audit' : route.page === 'users' ? 'users' : route.page === 'home' ? 'home' : route.page === 'alerts' ? 'alerts' : 'events';
+  const pageTitle = route.page === 'account' ? 'Account' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'audit' ? 'Audit log' : route.page === 'users' ? 'Users' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : route.page === 'alerts' ? 'Alerts' : 'Events';
   useExternalEffect(() => { document.title = pageTitle + ' · Tape'; }, [pageTitle], 'set the browser tab title');
 
   const eventName = route.page === 'event' ? pageTitle : null;
@@ -583,9 +584,8 @@ function Dashboard() {
           </SidebarMenu></SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
-          <SidebarGroupLabel>Market</SidebarGroupLabel>
           <SidebarGroupContent><SidebarMenu>
-            {nav.filter(({ page }) => page === 'home' || page === 'events').map(({ page, label, href, icon: Icon }) => <SidebarMenuItem key={page}><SidebarMenuButton tooltip={label} isActive={activePage === page} render={<a href={href} aria-current={activePage === page ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton></SidebarMenuItem>)}
+            {nav.map(({ page, label, href, icon: Icon }) => <SidebarMenuItem key={page}><SidebarMenuButton tooltip={label} isActive={activePage === page} render={<a href={href} aria-current={activePage === page ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton></SidebarMenuItem>)}
           </SidebarMenu></SidebarGroupContent>
         </SidebarGroup>
         {isAdmin && <SidebarGroup>
@@ -628,6 +628,7 @@ function Dashboard() {
         {route.page === 'home' && <HomePage events={myEvents} eventsLoading={eventsLoading} />}
         {route.page === 'audit' && (isAdmin ? <AuditPage /> : <EventNotFound />)}
         {route.page === 'users' && (isAdmin ? <AdminUsersPage /> : <EventNotFound />)}
+        {route.page === 'alerts' && <AlertsPage events={events} />}
         {route.page === 'events' && <><h1 className="text-2xl font-semibold tracking-tight">Events</h1><EventsPage events={events} loading={eventsLoading} adding={!!route.adding} onTracked={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} /></>}
         {route.page === 'event' && (!eventsLoading && !events.some((item) => item.id === route.eventId) ? <EventNotFound /> : <EventPage eventId={route.eventId} observationId={route.observationId} selectedType={route.ticketType} join={route.join} event={events.find((item) => item.id === route.eventId)} collecting={collectorOk} isAdmin={isAdmin} onRefreshed={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} />)}
         {route.page === 'account' && <AccountPage viewer={viewer} />}

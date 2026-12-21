@@ -74,7 +74,7 @@ bearer_token_env_var = "TAPE_TOKEN"
 | `get_schedule` | Collection cadence and next run | `GET /api/events/:id/schedule` |
 | `set_collection_paused` | Pause or resume collection for your events | `POST /api/me/collection` |
 | `stop_tracking` | Remove an event from your list | `DELETE /api/events/:id/tracking` |
-| `list_alerts` | Your price alerts on an event, with whether each is waiting or reached | `GET /api/events/:id/alerts` |
+| `list_alerts` | Your price alerts, with whether each is waiting or reached. Give an `eventId` for one event, or leave it out for every alert you have, each with its event (newest first, capped, with `truncated`) | `GET /api/events/:id/alerts`, or `GET /api/alerts` without an event |
 | `create_alert` | Email the owner when the best ask or bid reaches a price (`side`, `direction`, `price` in dollars, optional `ticketType`). Needs the event tracked | `POST /api/events/:id/alerts` |
 | `update_alert` | Replace an alert's whole rule | `PATCH /api/events/:id/alerts/:alertId` |
 | `delete_alert` | Delete an alert | `DELETE /api/events/:id/alerts/:alertId` |
@@ -96,7 +96,7 @@ pnpm tape snapshot <event-id>
 pnpm tape book <event-id>
 pnpm tape history <event-id>
 pnpm tape pause   # and: resume, untrack <id>, schedule <id>
-pnpm tape alerts <event-id>
+pnpm tape alerts [<event-id>]
 pnpm tape alert <event-id> ask below 120 --type "General Admission"   # best ask, at or below $120.00
 pnpm tape edit-alert <event-id> <alert-id> bid above 90                # replaces the whole rule
 pnpm tape delete-alert <event-id> <alert-id>
