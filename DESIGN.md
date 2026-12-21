@@ -2,6 +2,10 @@
 
 Read this before changing anything in `apps/dashboard`. AGENTS.md says how to build UI (shadcn first); this file says how it should look and read. Keep it short and update it when a convention changes.
 
+## Table rows
+
+A row that opens a page is clickable as a whole (`onRowClick` on `DataTable`; a check in `pnpm test` fails a `DataTable` with neither that nor a `// row-click-ok: <reason>` comment). Its first cell contains a real button or link so keyboard users can reach and open the row with Enter. Action buttons and other controls inside the row stop click and keyboard activation from opening the row destination.
+
 ## Copy
 
 - Sentence case everywhere: headings, buttons, labels, badges, table headers, errors. Only brand and product names keep their capitals (Tape, CrowdVolt).

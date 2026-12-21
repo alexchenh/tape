@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
 import { AlertForm, useAlertMutations } from '@/components/alerts';
 import { alertsLeft, alertSentence, alertStatus, MAX_ALERTS_PER_EVENT, money, pickableEvents, relativeTime, type AlertWithEvent } from '@/lib/alerts';
-import { eventHref, TRACK_EVENT_HREF } from '@/lib/router';
+import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import pluralize from 'pluralize';
 
 type PickableEvent = { id: string; title: string; venue: string; startsAt: string; tracking: boolean; ended: boolean };
@@ -123,9 +123,10 @@ function columnsFor(now: number, onEdit: (alert: AlertWithEvent) => void, onDele
   return [
     { id: 'event', header: ({ column }) => <SortHeader column={column} label="Event" />, accessorFn: (alert) => `${alert.event.title} ${alert.event.venue} ${alert.ticketType ?? ''}`, filterFn: 'includesString',
       cell: ({ row }) => { const { event } = row.original; return <div className={dim(row.original)}>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><a className="font-medium underline-offset-4 hover:underline" href={eventHref(event.id)}>{event.title}</a>{event.ended && <Badge variant="outline">Ended</Badge>}</div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-medium">{event.title}</span>{event.ended && <Badge variant="outline">Ended</Badge>}</div>
         <div className="text-xs text-muted-foreground">{event.venue}</div>
       </div>; } },
+    { id: 'startsAt', header: ({ column }) => <SortHeader column={column} label="Starts" />, accessorFn: (alert) => new Date(alert.event.startsAt).getTime(), cell: ({ row }) => <span className={'whitespace-nowrap ' + (dim(row.original) ?? '')}>{dateTime(row.original.event.startsAt)}</span> },
     { id: 'ticketType', header: ({ column }) => <SortHeader column={column} label="Ticket type" />, accessorFn: (alert) => alert.ticketType ?? '', cell: ({ row }) => <span className={dim(row.original)}>{row.original.ticketType ?? 'Any'}</span> },
     { id: 'side', header: ({ column }) => <SortHeader column={column} label="Watch" />, accessorFn: (alert) => alert.side, filterFn: 'includesString', cell: ({ row }) => <span className={'whitespace-nowrap ' + (dim(row.original) ?? '')}>{row.original.side === 'ask' ? 'Ask' : 'Bid'}, {row.original.direction === 'below' ? 'at or below' : 'at or above'}</span> },
     { id: 'price', header: ({ column }) => <SortHeader column={column} label="Price" />, accessorFn: (alert) => alert.priceCents, cell: ({ row }) => <span className={'tabular-nums ' + (dim(row.original) ?? '')}>{money(row.original.priceCents)}</span> },
@@ -134,8 +135,8 @@ function columnsFor(now: number, onEdit: (alert: AlertWithEvent) => void, onDele
     { id: 'lastSentAt', header: ({ column }) => <SortHeader column={column} label="Last fired" />, accessorFn: (alert) => alert.lastSentAt ?? '',
       cell: ({ row }) => { const at = row.original.lastSentAt; return <span className={'whitespace-nowrap text-muted-foreground ' + (dim(row.original) ?? '')}>{at ? <time dateTime={at} title={dateTime(at)}>{relativeTime(at, now)}</time> : 'Never'}</span>; } },
     { id: 'actions', header: '', enableSorting: false, cell: ({ row }) => <div className="flex justify-end gap-1">
-      <Button variant="ghost" size="icon" aria-label={`Edit alert: ${alertSentence(row.original)} on ${row.original.event.title}`} onClick={() => { onEdit(row.original); }}><Pencil /></Button>
-      <Button variant="ghost" size="icon" aria-label={`Delete alert: ${alertSentence(row.original)} on ${row.original.event.title}`} onClick={() => { onDelete(row.original); }}><Trash2 /></Button>
+      <Button variant="ghost" size="icon" aria-label={`Edit alert: ${alertSentence(row.original)} on ${row.original.event.title}`} onClick={(event) => { event.stopPropagation(); onEdit(row.original); }} onKeyDown={(event) => { event.stopPropagation(); }}><Pencil /></Button>
+      <Button variant="ghost" size="icon" aria-label={`Delete alert: ${alertSentence(row.original)} on ${row.original.event.title}`} onClick={(event) => { event.stopPropagation(); onDelete(row.original); }} onKeyDown={(event) => { event.stopPropagation(); }}><Trash2 /></Button>
     </div> }
   ];
 }
@@ -172,7 +173,7 @@ export function AlertsPage({ events }: { events: PickableEvent[] }) {
       : !query.isError && <Card>
         <CardHeader><CardTitle>Your alerts</CardTitle><CardDescription>{alerts ? pluralize('alert', alerts.length, true) + ' across your events. You get one email and notification each time a price reaches its target.' : <Skeleton className="h-4 w-64 max-w-full" />}</CardDescription><CardAction>{addButton}</CardAction></CardHeader>
         <CardContent className="space-y-3">
-          <DataTable columns={columns} data={alerts ?? []} loading={!alerts} filterColumn="event" placeholder="Filter alerts…" empty="No alerts match." filters={FILTERS} />
+          <DataTable columns={columns} data={alerts ?? []} loading={!alerts} filterColumn="event" placeholder="Filter alerts…" empty="No alerts match." filters={FILTERS} onRowClick={(alert) => { navigate(eventHref(alert.event.id)); }} initialSorting={[{ id: 'startsAt', desc: false }, { id: 'side', desc: false }, { id: 'price', desc: false }]} />
           {query.data?.truncated && <p className="text-sm text-muted-foreground">Showing your newest {alerts?.length} alerts.</p>}
         </CardContent>
       </Card>}
