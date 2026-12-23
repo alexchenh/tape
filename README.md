@@ -169,6 +169,8 @@ Implement `collectBrowserObservation(input)` and `lookupEvent(token, canonicalUr
 | [Kernel](https://www.kernel.sh/docs) | Hosted browser: create a session, navigate once with Playwright, read `page.content()`, then delete the session. | `KERNEL_API_KEY`, `KERNEL_API_URL` | [kernel.ts](examples/adapters/kernel.ts) |
 | [Browserbase](https://docs.browserbase.com/) | Fetch API: `POST /v1/fetch`, returning page HTML. | `BROWSERBASE_API_KEY` | [browserbase.ts](examples/adapters/browserbase.ts) |
 
+For live event search, [event-search.ts](examples/adapters/event-search.ts) reads a JSON feed you are permitted to use. Without a search adapter, a search that Tape's own catalog cannot answer fails. The [adapter example notes](examples/adapters/README.md#event-search) give the two lines that turn it on and the feed's shape.
+
 All examples check the target's `robots.txt`, use request timeouts, and fail closed when access is disallowed. They do not include a site-specific parser or require provider SDK dependencies. See [adapter example notes](examples/adapters/README.md) for API references, tests, and limits. Check the target site's terms of service and keep request volume low; do not retry around a block.
 
 ## Quick start
@@ -251,7 +253,7 @@ Optional web research uses `EXA_API_KEY`: put it in `apps/worker/.dev.vars` and 
 - `apps/dashboard`: React dashboard, chat UI, settings, alerts, shared previews, and theme tokens (`src/styles.css`).
 - `packages/contracts`: shared schemas, validation, cadence rules, and agent tool definitions (`src/agent.ts`).
 - `packages/cli`: `tape` command line client.
-- `examples/adapters`: reference collector adapters using Context.dev, Kernel, and Browserbase.
+- `examples/adapters`: reference collector adapters using Context.dev, Kernel, and Browserbase, and an event search adapter for a JSON feed.
 - `scripts`: demo seeding (`seed-chat-demo.ts`), chat evals (`chat-eval.ts`), and UI audits (`audit:cursors`, `audit:forms`, `audit:phone`).
 - [docs/chat.md](docs/chat.md): AI chat features, safety policy, local setup, models, and evals.
 - [docs/agent-access.md](docs/agent-access.md): MCP, OAuth 2.1, API tokens, and CLI setup.
