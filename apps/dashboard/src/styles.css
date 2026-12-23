@@ -143,8 +143,19 @@
   :where(button, select, [role='switch'], [role='checkbox'], [role='radio']):is(:disabled, [aria-disabled='true'], [data-disabled]:not([data-disabled='false'])) { cursor: not-allowed; }
   /* Reserve the scrollbar's width on every page. Without it the content, centered in the window, jumps sideways when a page is long enough to scroll and the previous one was not. */
   html { scrollbar-gutter: stable; }
+  /* A phone's header stays at the top, so scrolling to something stops short of it. */
+  @media (width < 48rem) { html { scroll-padding-top: 4rem; } }
+  /* A bar along the bottom of a phone would cover what focus scrolls to, so scrolling stops short of it. */
+  html:has([data-bottom-bar]) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
   :root { color-scheme: light; }
   .dark { color-scheme: dark; }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
-  body { @apply bg-background text-foreground font-sans antialiased; min-width: 320px; margin: 0; }
+  /* `relative` is for iOS Safari, where a drawer's backdrop is `absolute` so it reaches under the browser's bars. Without it the backdrop stays at the top of the page and a scrolled page is only half covered. */
+  body { @apply bg-background text-foreground font-sans antialiased; position: relative; min-width: 320px; margin: 0; }
+  /* `viewport-fit=cover` in index.html is what makes iOS report the safe areas, and it also lets the page run under them. The bars along the bottom pad themselves; the rest is here.
+     The sides matter in landscape, where the Dynamic Island is beside the page. `pnpm audit:phone` checks the bottom. */
+  body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  [data-slot='sidebar-container'] { margin-left: env(safe-area-inset-left); }
+  [data-slot='drawer-popup'], [data-slot='sheet-content'] { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 }
+

@@ -1,5 +1,6 @@
 import type { Env } from './platform.ts';
 import type { Viewer } from './tenancy.ts';
+import type { PrivateChatPolicy } from './chat/policy.ts';
 
 export type PrivateRouteContext = {
   viewer: Viewer;
@@ -8,6 +9,21 @@ export type PrivateRouteContext = {
 };
 
 export const privateAuditTables: string[] = [];
+
+/** Routes a build adds that an API token or agent grant may call, and whether to offer that build's tools to this person. */
+export const privateTokenRoutes: Array<[string, RegExp]> = [];
+
+/** How the in-app chat treats that build's tools: which run without a click, and the card for the ones that wait. */
+export const privateChatPolicy: PrivateChatPolicy = { read: [], auto: [], dangerous: [], money: [], prepare: async () => null };
+
+export async function privateToolsEnabled(_env: Env, _viewer: Viewer): Promise<boolean> {
+  return false;
+}
+
+/** Runs a batch from a queue of this build's own. False leaves the batch to the Worker. */
+export async function handlePrivateQueue(_batch: MessageBatch<unknown>, _env: Env): Promise<boolean> {
+  return false;
+}
 
 export async function handlePrivateRoute(
   _request: Request,

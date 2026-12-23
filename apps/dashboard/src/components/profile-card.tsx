@@ -14,7 +14,7 @@ export type Profile = { email: string; firstName: string | null; lastName: strin
 const MAX_BYTES = 8 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-/** Name and picture, on the Account page. The picture is stored once and shrunk by the Worker when it is shown. */
+/** Name and picture, on the Profile settings tab. The picture is stored once and shrunk by the Worker when it is shown. */
 export function ProfileCard({ profile }: { profile: Profile }) {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['me'] });
@@ -68,7 +68,7 @@ export function ProfileCard({ profile }: { profile: Profile }) {
     <CardHeader><CardTitle>Profile</CardTitle><CardDescription>Your name and photo appear on events you track.</CardDescription></CardHeader>
     <CardContent className="flex flex-col gap-6">
       <div className="flex items-center gap-4">
-        <UserAvatar url={profile.avatarUrl} name={display} email={profile.email} size="lg" className="size-16!" />
+        <UserAvatar url={profile.avatarUrl} name={display} size="lg" className="size-16!" />
         <div className="flex flex-col items-start gap-2">
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>{upload.isPending && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{profile.avatarUrl ? 'Change photo' : 'Upload photo'}</Button>

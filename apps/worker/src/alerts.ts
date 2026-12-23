@@ -57,7 +57,7 @@ type AlertRow = { id: string; side: AlertSide; ticketType: string | null; direct
 /** The viewer's own alerts on an event. */
 export async function listAlerts(db: D1Database, viewer: Viewer, eventId: string): Promise<Alert[]> {
   const rows = await db.prepare(
-    'SELECT id, side, ticket_type AS ticketType, direction, price_cents AS priceCents, matched, last_sent_at AS lastSentAt FROM event_alerts WHERE user_id = ? AND event_id = ? ORDER BY created_at, id'
+    'SELECT id, side, ticket_type AS ticketType, direction, price_cents AS priceCents, matched, last_sent_at AS lastSentAt FROM event_alerts WHERE user_id = ? AND event_id = ? ORDER BY created_at, rowid'
   ).bind(viewer.id, eventId).all<AlertRow>();
   return rows.results.map((row) => ({ ...row, matched: row.matched === 1 }));
 }
@@ -74,7 +74,7 @@ export async function listAllAlerts(db: D1Database, viewer: Viewer, now = new Da
   const rows = await db.prepare(
     `SELECT a.id, a.side, a.ticket_type AS ticketType, a.direction, a.price_cents AS priceCents, a.matched, a.last_sent_at AS lastSentAt,
       e.id AS eventId, e.title, e.venue, e.starts_at AS startsAt, e.collection_cutoff_at AS collectionCutoffAt
-     FROM event_alerts a JOIN events e ON e.id = a.event_id WHERE a.user_id = ? ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
+     FROM event_alerts a JOIN events e ON e.id = a.event_id WHERE a.user_id = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?`
   ).bind(viewer.id, MAX_ALERTS_LISTED + 1).all<Row>();
   const alerts = rows.results.slice(0, MAX_ALERTS_LISTED).map(({ eventId, title, venue, startsAt, collectionCutoffAt, matched, ...alert }): AlertWithEvent => ({
     ...alert, matched: matched === 1, event: { id: eventId, title, venue, startsAt, ended: Date.parse(collectionCutoffAt) <= now.getTime() }

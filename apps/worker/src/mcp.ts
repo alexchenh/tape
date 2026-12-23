@@ -1,8 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
-import { describeError, TOOLS, type ToolRequest } from '../../../packages/contracts/src/agent.ts';
+import { ADMIN_TOOLS, describeError, PUBLIC_TOOLS, type ToolRequest } from '../../../packages/contracts/src/agent.ts';
 import { errorResponse } from './http.ts';
+import { PRIVATE_INSTRUCTIONS, PRIVATE_TOOLS } from '../../../packages/contracts/src/private-agent.ts';
+import { privateToolsEnabled } from './private-routes.ts';
 import { SERVER_ICONS } from './mcp-icon.ts';
 import type { Env } from './platform.ts';
 import { admit, type Principal } from './tokens.ts';
@@ -15,7 +17,7 @@ import type { Viewer } from './tenancy.ts';
  * and rate rule applies unchanged. The tools come from the shared registry in packages/contracts, the same one the CLI uses.
  */
 
-const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. To browse every event Tape has, call list_events with scope "all"; to follow one of them, call join_event with its id. To add an event Tape does not have yet, call track_event with its CrowdVolt URL. Read prices with get_order_book (latest order book) and get_history (past snapshots), and call create_alert to get an email and a notification when the best ask or bid reaches a price. Tape also manages the events you track and your notifications. It cannot write price data.';
+const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. To browse every event Tape has, call list_events with scope "all"; to follow one of them, call join_event with its id. To add an event Tape does not have yet, find it by name, artist or venue with search_events, then call track_event with its url. Read prices with get_order_book (latest order book) and get_history (past snapshots), and call create_alert to get an email and a notification when the best ask or bid reaches a price. Tape also manages the events you track and your notifications. It cannot write price data.';
 
 export type Dispatch = (request: Request, viewer: Viewer, agentId: string) => Promise<Response>;
 
@@ -27,10 +29,11 @@ function toolResult(status: number, body: unknown) {
   return { isError: true, content: [{ type: 'text' as const, text: `${code}: ${describeError(code, status)}${Object.keys(data).length > 1 ? '\n' + JSON.stringify(body) : ''}` }] };
 }
 
-function buildServer(origin: string, viewer: Viewer, agentId: string, dispatch: Dispatch) {
-  const server = new McpServer({ name: 'tape', title: 'Tape', version: '0.2.0', websiteUrl: origin, icons: SERVER_ICONS }, { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
-  for (const tool of TOOLS) {
-    server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: tool.input }, async (args: Record<string, unknown>) => {
+function buildServer(origin: string, viewer: Viewer, agentId: string, dispatch: Dispatch, withPrivate: boolean) {
+  const server = new McpServer({ name: 'tape', title: 'Tape', version: '0.2.0', websiteUrl: origin, icons: SERVER_ICONS }, { instructions: withPrivate ? INSTRUCTIONS + PRIVATE_INSTRUCTIONS : INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+  const tools = [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? ADMIN_TOOLS : []), ...(withPrivate ? PRIVATE_TOOLS : [])];
+  for (const tool of tools) {
+    server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: tool.input, annotations: tool.annotations }, async (args: Record<string, unknown>) => {
       const api: ToolRequest = tool.request(args);
       const init: RequestInit = { method: api.method, headers: { 'content-type': 'application/json' } };
       if (api.body !== undefined) init.body = JSON.stringify(api.body);
@@ -53,7 +56,7 @@ export async function handleMcp(request: Request, env: Env, principal: Principal
   if (!admitted.ok) {
     return Response.json({ error: admitted.code, message: describeError(admitted.code, admitted.status) }, { status: admitted.status, headers: admitted.status === 401 ? { 'www-authenticate': 'Bearer error="invalid_token"' } : {} });
   }
-  const server = buildServer(url.origin, admitted.viewer, principal.agentId, dispatch);
+  const server = buildServer(url.origin, admitted.viewer, principal.agentId, dispatch, await privateToolsEnabled(env, admitted.viewer));
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);

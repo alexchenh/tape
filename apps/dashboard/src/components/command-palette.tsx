@@ -1,11 +1,12 @@
-import { BellRing, CalendarDays, ChartLine, MessageSquareText, Users, ScrollText, CircleUserRound, Settings } from 'lucide-react';
+import { CalendarDays, MessageSquareText, Users, ScrollText, CircleUserRound, Settings } from 'lucide-react';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { useExternalEffect } from '@/lib/effects';
-import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
+import type { NavPage } from '@/lib/pages';
+import { eventHref, navigate, settingsHref, TRACK_EVENT_HREF, type SettingsSection } from '@/lib/router';
 
 type CommandEvent = { id: string; title: string; venue: string; city: string | null; startsAt: string };
 
-export function CommandPalette({ events, isAdmin, open, onOpenChange, onGiveFeedback }: { events: CommandEvent[]; isAdmin: boolean; open: boolean; onOpenChange: (open: boolean) => void; onGiveFeedback: () => void }) {
+export function CommandPalette({ pages, settings, events, isAdmin, open, onOpenChange, onGiveFeedback }: { pages: NavPage[]; settings: ReadonlyArray<{ section: SettingsSection; label: string; keywords?: string }>; events: CommandEvent[]; isAdmin: boolean; open: boolean; onOpenChange: (open: boolean) => void; onGiveFeedback: () => void }) {
   useExternalEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -18,14 +19,13 @@ export function CommandPalette({ events, isAdmin, open, onOpenChange, onGiveFeed
   }, [open, onOpenChange], 'open the command palette with the keyboard shortcut');
 
   const pageItems = [
-    { label: 'Overview', value: 'Overview', href: '/', icon: ChartLine },
-    { label: 'Events', value: 'Events', href: '/events', icon: CalendarDays },
-    { label: 'Alerts', value: 'Alerts price alerts', href: '/alerts', icon: BellRing },
-    { label: 'Account', value: 'Account', href: '/account', icon: CircleUserRound },
+    ...pages.map(({ label, href, icon, keywords }) => ({ label, value: keywords ? `${label} ${keywords}` : label, href, icon })),
+    { label: 'Profile', value: 'Profile account', href: settingsHref('profile'), icon: CircleUserRound },
+    ...settings.map(({ section, label, keywords }) => ({ label, value: keywords ? `${label} ${keywords}` : label, href: settingsHref(section), icon: Settings })),
     { label: 'Settings', value: 'Settings', href: '/settings', icon: Settings },
     ...(isAdmin ? [
-      { label: 'Audit log', value: 'Audit log', href: '/audit', icon: ScrollText },
-      { label: 'Users', value: 'Users', href: '/admin/users', icon: Users }
+      { label: 'Audit log', value: 'Audit log', href: '/settings/audit-log', icon: ScrollText },
+      { label: 'Users', value: 'Users', href: '/settings/users', icon: Users }
     ] : [])
   ];
 
@@ -43,7 +43,7 @@ export function CommandPalette({ events, isAdmin, open, onOpenChange, onGiveFeed
           <CommandSeparator />
           <CommandGroup heading="Actions">
             <CommandItem value="Track a new event add event" onSelect={() => { onOpenChange(false); navigate(TRACK_EVENT_HREF); }}><CalendarDays />Track an event</CommandItem>
-            <CommandItem value="Give feedback send feedback" onSelect={() => { onOpenChange(false); onGiveFeedback(); }}><MessageSquareText />Give feedback</CommandItem>
+            <CommandItem value="Send feedback give feedback" onSelect={() => { onOpenChange(false); onGiveFeedback(); }}><MessageSquareText />Send feedback</CommandItem>
           </CommandGroup>
           {events.length > 0 && <>
             <CommandSeparator />

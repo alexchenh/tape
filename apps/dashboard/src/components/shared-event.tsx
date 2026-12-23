@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TapeLogo } from '@/components/tape-logo';
+import { Page } from '@/components/page';
 import { useExternalEffect } from '@/lib/effects';
 import { joinHref } from '@/lib/router';
 import { shapePath, SHAPE_VIEW } from '@/lib/shape-path';
@@ -80,7 +81,7 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
       </SidebarFooter>
     </Sidebar>
     <SidebarInset className="min-w-0">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-background">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-1 data-vertical:h-4" />
         <Breadcrumb><BreadcrumbList>
@@ -92,13 +93,10 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
       <main className="space-y-6 p-4 md:p-8">
         {preview.isPending && <div className="space-y-6" aria-busy><div><Skeleton className="h-8 w-64 max-w-full" /><Skeleton className="mt-2 h-5 w-48 max-w-full" /></div><div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((key) => <Skeleton key={key} className="h-20" />)}</div><Skeleton className="h-72" /></div>}
         {(preview.isError || data === null) && <Card className="mx-auto mt-10 max-w-md text-center"><CardHeader><CardTitle className="text-xl">{preview.isError ? 'Couldn’t load this event' : 'There is no event with this link'}</CardTitle><CardDescription>{preview.isError ? 'Check your connection and try again.' : 'It may have been mistyped, or the event is no longer on Tape.'}</CardDescription></CardHeader><CardContent><Button variant="outline" render={<a href="/" />}>Back to Tape</Button></CardContent></Card>}
-        {data && <>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{data.title}</h1>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><span>{[data.venue, data.city].filter(Boolean).join(', ')}{(data.venue || data.city) && ' · '}{when(data.startsAt, data.timeZone)}</span>{data.ended && <Badge variant="outline">Ended</Badge>}</p>
-            <p className="mt-2 text-sm text-muted-foreground">Tracked by <span className="text-foreground tabular-nums">{trackedByText(data)}</span></p>
-          </div>
-          <div className="flex flex-col gap-6">
+        {data && <Page title={data.title} details={<>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span>{[data.venue, data.city].filter(Boolean).join(', ')}{(data.venue || data.city) && ' · '}{when(data.startsAt, data.timeZone)}</span>{data.ended && <Badge variant="outline">Ended</Badge>}</p>
+          <p>Tracked by <span className="text-foreground tabular-nums">{trackedByText(data)}</span></p>
+        </>}>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
               <Card size="sm"><CardHeader><CardDescription>Best visible ask</CardDescription><CardTitle className="text-xl tabular-nums">{money(data.bestAskCents)}</CardTitle></CardHeader></Card>
               <Card size="sm"><CardHeader><CardDescription>Best visible bid</CardDescription><CardTitle className="text-xl tabular-nums">{money(data.bestBidCents)}</CardTitle></CardHeader></Card>
@@ -108,7 +106,7 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
             <div className="relative">
               <div aria-hidden className="pointer-events-none flex select-none flex-col gap-6 blur-sm">
                 <Card><CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a point to open its snapshot.</CardDescription></CardHeader><CardContent><ChartOutline shape={data.shape} /></CardContent></Card>
-                <Card className="max-md:hidden"><CardHeader><CardTitle>Order book</CardTitle><CardDescription>Every listing, by ticket type.</CardDescription></CardHeader><CardContent className="flex flex-col gap-3">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-8 w-full" />)}</CardContent></Card>
+                <Card className="max-md:hidden"><CardHeader><CardTitle>Order book</CardTitle></CardHeader><CardContent className="flex flex-col gap-3">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-8 w-full" />)}</CardContent></Card>
               </div>
               {/* Centered over the blurred area, and kept in view while the page scrolls. The order book stand-in is left out on a phone so the area is short and the card stays on the first screen. */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4">
@@ -125,8 +123,7 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
                 </Card>
               </div>
             </div>
-          </div>
-        </>}
+        </Page>}
       </main>
     </SidebarInset>
   </SidebarProvider>;

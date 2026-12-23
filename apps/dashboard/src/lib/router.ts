@@ -1,30 +1,47 @@
-export const SETTINGS_SECTIONS = ['appearance', 'collection', 'agent-access', 'crowdvolt'] as const;
+import { EXTRA_EVENT_TABS, EXTRA_PATHS, EXTRA_SETTINGS, MOVED_PATHS } from '../private-paths.ts';
+
+export { EXTRA_EVENT_TABS, EXTRA_PATHS };
+
+export const SETTINGS_SECTIONS = ['profile', ...EXTRA_SETTINGS, 'collection', 'agent-access', 'appearance', 'users', 'audit-log'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** The URL of a settings page. */
 export const settingsHref = (section: SettingsSection) => '/settings/' + section;
 
-/** Whether someone may open a settings page. CrowdVolt connection is for admins only. */
-export const canOpenSettings = (section: SettingsSection, isAdmin: boolean) => section !== 'crowdvolt' || isAdmin;
+/** Where the connections that used to be on the Account page are: a build's first extra tab, else Profile. */
+const connectionSection = (): SettingsSection => (EXTRA_SETTINGS as readonly SettingsSection[])[0] ?? 'profile';
 
 /** Where an old address now lives: the address to show instead, or null when the path is current. */
-export const movedPath = (pathname: string) => pathname.replace(/\/+$/, '') === '/agent-access' ? settingsHref('agent-access') : null;
+export const movedPath = (pathname: string) => {
+  const path = pathname.replace(/\/+$/, '');
+  if (path === '/agent-access') return settingsHref('agent-access');
+  // The admin pages were in the sidebar. Emails already sent link to them.
+  if (path === '/admin/users') return settingsHref('users');
+  if (path === '/audit') return settingsHref('audit-log');
+  if (path === '/account') return settingsHref('profile');
+  if (Object.hasOwn(MOVED_PATHS, path)) return MOVED_PATHS[path];
+  // Expiry emails from the removed Settings connection link here.
+  return path === '/settings/crowdvolt' ? settingsHref(connectionSection()) : null;
+};
 
-export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'alerts' } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'account' } | { page: 'settings'; section: SettingsSection } | { page: 'notfound' } | { page: 'audit' } | { page: 'users' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
+export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'alerts' } | { page: 'chat'; conversationId?: string } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'extra'; path: string } | { page: 'settings'; section: SettingsSection } | { page: 'notfound' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
 
 /** Parses a path like /events/:id/:snapshot?ticketType=… into a route. Unknown paths show the home page. */
 export function parseLocation(pathname: string, search = ''): Route {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'agent-access' && parts.length === 1) return { page: 'settings', section: 'agent-access' };
-  if (parts[0] === 'account') return parts.length === 1 ? { page: 'account' } : { page: 'notfound' };
+  if (parts[0] === 'settings' && parts[1] === 'crowdvolt' && parts.length === 2) return { page: 'settings', section: connectionSection() };
+  if (parts[0] === 'account') return parts.length === 1 ? { page: 'settings', section: 'profile' } : { page: 'notfound' };
   if (parts[0] === 'settings') {
-    if (parts.length === 1) return { page: 'settings', section: 'appearance' };
+    if (parts.length === 1) return { page: 'settings', section: 'profile' };
     const section = SETTINGS_SECTIONS.find((item) => item === parts[1]);
     return section && parts.length === 2 ? { page: 'settings', section } : { page: 'notfound' };
   }
+  if (parts.length === 1 && EXTRA_PATHS.includes(parts[0])) return { page: 'extra', path: parts[0] };
   if (parts[0] === 'alerts' && parts.length === 1) return { page: 'alerts' };
-  if (parts[0] === 'audit' && parts.length === 1) return { page: 'audit' };
-  if (parts[0] === 'admin' && parts[1] === 'users' && parts.length === 2) return { page: 'users' };
+  if (parts[0] === 'chat' && parts.length <= 2) return { page: 'chat', ...(parts[1] && { conversationId: parts[1] }) };
+  if (parts[0] === 'audit' && parts.length === 1) return { page: 'settings', section: 'audit-log' };
+  if (parts[0] === 'admin' && parts[1] === 'users' && parts.length === 2) return { page: 'settings', section: 'users' };
   // Where an MCP client sends the browser to approve a connection (OAuth). It has its own page, outside the dashboard shell.
   if (parts[0] === 'authorize' && parts.length === 1) return { page: 'authorize' };
   // A shared link. Signed-out visitors see a small preview here, and signed-in people are sent to the event.

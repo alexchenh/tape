@@ -11,8 +11,10 @@ permissions:
   contents: read
 
 jobs:
+  # A private repository can send its jobs to self-hosted runners by setting the CI_RUNNER and DEPLOY_RUNNER variables to a runner label.
+  # Without them, or on a public repository, every job runs on GitHub's runners.
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.ref }}
@@ -37,7 +39,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.fork != true &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read

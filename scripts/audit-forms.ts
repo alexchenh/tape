@@ -4,7 +4,7 @@
 // Fields are text inputs, textareas, input groups and select triggers. What it checks, from each field as it renders:
 //   name        a visible field has an accessible name (a label, aria-label or aria-labelledby).
 //   size        every field of one size (default or sm) has the same height, corner radius and border. The most common value is the standard, so one odd field stands out.
-//               A textarea is as tall as it needs to be, a focused or invalid field shows its ring color on purpose, and the command palette is its own component.
+//               A textarea, or a group around one, is as tall as it needs to be, a focused or invalid field shows its ring color on purpose, and the command palette is its own component.
 //   font        a field you type in, and the addon inside an input group, has 16px text on a phone (a smaller text input makes iOS Safari zoom the page on focus) and 14px on a desktop. A select trigger is a button, so it is 14px everywhere, like the buttons beside it.
 //   target      a field is at least 24px tall (WCAG 2.2 target size, level AA).
 //   autofill    a text input that can be typed in says what it is with an explicit `autocomplete`, "off" for a search box or an id, so the browser does not guess.
@@ -17,7 +17,7 @@ const base = process.argv[2] || 'http://localhost:8787';
 
 type Field = {
   addon: boolean; command: boolean; focused: boolean; ownInvalid: boolean; tag: string; slot: string; type: string; size: 'sm' | 'default'; inGroup: boolean; control: boolean;
-  name: string; named: boolean; h: number; radius: string; border: string; font: string; readonly: boolean; disabled: boolean; autocomplete: string | null; invalid: boolean; described: boolean;
+  name: string; named: boolean; multiline: boolean; h: number; radius: string; border: string; font: string; readonly: boolean; disabled: boolean; autocomplete: string | null; invalid: boolean; described: boolean;
 };
 type Observed = Field & { device: string; where: string };
 type Problem = { rule: string; device: string; field: string; detail: string; where: Set<string> };
@@ -41,6 +41,7 @@ function collect(): Field[] {
       addon, command: !!el.closest('[data-slot=command]'), focused: el.matches(':focus-within'), ownInvalid: el.getAttribute('aria-invalid') === 'true',
       tag: el.tagName.toLowerCase(), slot, type: el.getAttribute('type') ?? '', size: el.getAttribute('data-size') === 'sm' ? 'sm' : 'default', inGroup, control,
       name: nameOf(el) || (el.getAttribute('placeholder') ?? ''), named: !!nameOf(el),
+      multiline: el.tagName === 'TEXTAREA' || (slot === 'input-group' && !!el.querySelector('textarea')),
       h: Math.round(rect.height * 10) / 10, radius: style.borderTopLeftRadius, border: style.borderTopWidth + ' ' + style.borderTopColor, font: style.fontSize,
       readonly: el.hasAttribute('readonly'), disabled: el.matches(':disabled'), autocomplete: el.getAttribute('autocomplete'), invalid: el.getAttribute('aria-invalid') === 'true' || (slot === 'input-group' && !!el.querySelector('[aria-invalid=true]')), described
     });
@@ -97,7 +98,7 @@ for (const device of ['desktop', 'phone']) {
     if (fieldLike) {
       const want = standard[record.size]!;
       if (!record.command) {
-        if (record.h !== want.h && record.tag !== 'textarea') flag('size', record, `is ${record.h}px tall, the standard is ${want.h}px`);
+        if (record.h !== want.h && !record.multiline) flag('size', record, `is ${record.h}px tall, the standard is ${want.h}px`);
         if (record.radius !== want.radius) flag('size', record, `has corner radius ${record.radius}, the standard is ${want.radius}`);
         if (record.border !== want.border && !record.focused && !record.invalid) flag('size', record, `has border ${record.border}, the standard is ${want.border}`);
       }

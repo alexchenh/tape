@@ -8,7 +8,7 @@ import pluralize from 'pluralize';
 
 /**
  * What a person without an account may see about an event. Facts, a count, the current best ask and bid, and the relative shape of their last 30 days. Not sent: the chart's prices or times, the order book,
- * who tracks it, who started it, the schedule, ticket types. The present is shown and the past is only a blurred outline; its values and the depth stay behind sign-in. It reads D1 only, never a browser, and never the saved CrowdVolt login.
+ * who tracks it, who started it, the schedule, ticket types. The present is shown and the past is only a blurred outline; its values and the depth stay behind sign-in. It reads D1 only, never a browser.
  */
 export type EventPreview = {
   id: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string;

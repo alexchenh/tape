@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Email } from '@/components/email';
 import { getJson } from '@/lib/api';
 import { useExternalEffect } from '@/lib/effects';
 import type { ColumnDef } from '@tanstack/react-table';
-import { BellRing, CalendarDays, ChartLine, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, ScrollText, Search, Sun, Users } from 'lucide-react';
+import { ChevronLeft, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, Search, Sun } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -11,20 +12,21 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/co
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
 import { PriceChart } from '@/components/price-chart';
 import { CollapsibleCard } from '@/components/collapsible-card';
-import { EventAlerts } from '@/components/alerts';
+import { useEventAlerts } from '@/components/alerts';
+import { EventActionBar, EventActions } from '@/components/event-actions';
 import { AlertsPage } from '@/components/alerts-page';
-import { AccountSidePanel, EventSidePanel } from '@/private-slots';
+import { EventActivity, useEventActions, useExtraPages, useExtraSettings } from '@/private-slots';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
-import { CollectionSchedule } from '@/components/collection-schedule';
+import { CollectionSchedule, PausedBadge, useSchedule } from '@/components/collection-schedule';
 import { AuditPage } from '@/components/audit-page';
 import { AdminUsersPage } from '@/components/admin-users-page';
 import { onRefreshBusy, onRefreshSaved, useRefresh } from '@/lib/refresh-store';
-import { eventHref, interceptLinks, TRACK_EVENT_HREF, canOpenSettings, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection } from '@/lib/router';
+import { eventHref, interceptLinks, TRACK_EVENT_HREF, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection } from '@/lib/router';
 import { HomePage } from '@/components/home-page';
 import { AddedBy, copyShareLink, ShareButton, StopTrackingDialog, stopTrackingEvent, TrackButton, trackEvent, TrackedRowActions, Trackers, type Person } from '@/components/people';
 import { toast } from 'sonner';
@@ -33,7 +35,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { Segmented } from '@/components/segmented';
 import { Toaster } from '@/components/ui/sonner';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { readSidebarOpen, writeSidebarOpen } from '@/lib/sidebar-state';
 import { TapeLogo } from '@/components/tape-logo';
 import { NameForm } from '@/components/name-form';
@@ -42,13 +44,23 @@ import { AccountMenu } from '@/components/account-menu';
 import { AgentAccessPage } from '@/components/agent-access';
 import { TrackEventForm } from '@/components/track-event';
 import { CommandPalette } from '@/components/command-palette';
+import { barItems, navGroups, navPages, type NavPage } from '@/lib/pages';
+import { useKeyboardViewport } from '@/hooks/use-keyboard-viewport';
+import { BottomBar, ViewTabs } from '@/components/phone-nav';
+import { CHAT_COLUMN, useChatEnabled } from '@/lib/chat';
 import { FeedbackDialog } from '@/components/feedback-dialog';
 import { Notifications } from '@/components/notifications';
 import { ConsentPage } from '@/components/oauth-consent';
 import { SharedEventPage } from '@/components/shared-event';
+import { Page } from '@/components/page';
+import { ChatLoading } from '@/components/chat/chat-frame';
 import { toPricePoints } from '@/lib/chart-math';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/use-mobile';
 import pluralize from 'pluralize';
+
+// Loaded when opened: the model and markdown libraries are large, and only an account with chat turned on needs them.
+const ChatPage = lazy(async () => ({ default: (await import('@/components/chat/chat-page')).ChatPage }));
 
 type EventSummary = { id: string; canonicalUrl: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string; latestObservedAt: string | null; latestStatus: 'complete' | 'partial' | null; ticketType: string | null; buyPriceCents: number | null; sellPriceCents: number | null; collecting: boolean; paused: boolean; tracking: boolean; cadenceMinutes: number | null; active: boolean; ended: boolean; trackerCount: number; trackers: Person[]; addedBy: Person | null; idle: boolean; trackedBy?: string[] };
 type TicketPrice = { ticketType: string; bestAskCents: number | null; bestBidCents: number | null };
@@ -64,11 +76,7 @@ type CollectorStatus = {
   manifest?: { version: string; validatedEvents: number; status: string } | null;
 };
 type ViewerSession = { state: 'loading' } | { state: 'ready'; email: string; role: 'admin' | 'member'; profile: Profile | null; impersonatedBy?: { email: string } } | { state: 'unavailable' };
-type ConnectedAccount = { idTail: string | null; balance: string | null; sales: number | null; orders: number | null; sessionExpiresAt: string | null };
-type AccountStatus = { phase: string; sessionHealth: 'unchecked' | 'signed_in' | 'signed_out' | 'unknown'; sessionCheckedAt: string | null; sessionCheckEnabled: boolean; sessionAlertStatus: string; checking?: boolean; account?: ConnectedAccount | null };
 
-const accountLine = (account: ConnectedAccount) => [account.idTail && `Account ending ${account.idTail}`, account.balance && `Balance ${account.balance}`, account.sales !== null && `Sales ${account.sales}`, account.orders !== null && `Orders ${account.orders}`].filter(Boolean).join(' · ');
-const hasNoSalesOrOrders = (account: ConnectedAccount) => account.sales === 0 && account.orders === 0;
 
 type Theme = 'system' | 'light' | 'dark';
 const storedTheme = (): Theme => { try { const value = window.localStorage.getItem('theme'); return value === 'light' || value === 'dark' ? value : 'system'; } catch { return 'system'; } };
@@ -79,8 +87,11 @@ const time = (value: string | null | undefined) => value ? dateTime(value) : 'No
 const NO_HISTORY: HistoryEntry[] = [];
 const HISTORY_LIMIT = 500;
 const NO_EVENTS: EventSummary[] = [];
-const STALE_MS = 12 * 60 * 60 * 1000;
 
+
+/** How far up a toast sits on a phone, clear of the bar along the bottom. */
+const toastBottom = 'calc(5rem + env(safe-area-inset-bottom))';
+const chatToastTop = '4.5rem';
 
 function useRoute() {
   const [route, setRoute] = useState<Route>(() => {
@@ -105,8 +116,10 @@ function StatusBadge({ status }: { status: string | null }) {
   return <Badge variant={status === 'complete' ? 'secondary' : 'outline'} className={status === 'partial' ? 'border-amber-500/60 text-amber-600 dark:text-amber-400' : undefined}>{SNAPSHOT_LABELS[status] ?? status.charAt(0).toUpperCase() + status.slice(1)}</Badge>;
 }
 
-function Metric({ label, value, small, className }: { label: string; value: string; small?: boolean; className?: string }) {
-  return <Card size="sm" className={className}><CardHeader><CardDescription>{label}</CardDescription><CardTitle className={cn('tabular-nums', small ? 'text-base leading-7' : 'text-xl')}>{value}</CardTitle></CardHeader></Card>;
+function Metric({ label, value, small, className, loading, onOpen, openLabel, badge }: { label: string; value: string; small?: boolean; className?: string; loading?: boolean; onOpen?: () => void; openLabel?: string; badge?: ReactNode }) {
+  return <Card size="sm" className={cn(onOpen && 'relative hover:bg-muted/50', className)}><CardHeader><CardDescription>{label}</CardDescription><CardTitle className={cn('tabular-nums', small ? 'text-base leading-7' : 'text-xl')}>
+    {loading ? <Skeleton className="h-7 w-20" /> : onOpen ? <span className="flex flex-wrap items-center gap-2"><button type="button" className="text-left after:absolute after:inset-0" aria-label={openLabel} onClick={onOpen}>{value}</button>{badge}</span> : value}
+  </CardTitle></CardHeader></Card>;
 }
 
 function ErrorNotice({ message }: { message: string }) {
@@ -131,7 +144,7 @@ function EventsPage({ events, loading, adding, onTracked }: { events: EventSumma
   return <div className="space-y-4">
     {adding && <TrackEventForm onOpenEvent={(id) => { navigate(eventHref(id)); }} onCancel={() => { navigate('/events'); }} onTracked={(id) => { navigate('/events', true); onTracked(id); }} />}
   <Card>
-    <CardHeader><CardTitle>Upcoming events</CardTitle><CardDescription>What everyone is tracking, soonest first.</CardDescription>{!adding && <CardAction><Button size="sm" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button></CardAction>}</CardHeader>
+    <CardHeader><CardTitle>Upcoming events</CardTitle>{!adding && <CardAction><Button size="sm" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button></CardAction>}</CardHeader>
     <CardContent><DataTable columns={columns} data={upcoming} filterColumn="title" placeholder="Filter events…" loading={loading} empty={'No upcoming events. Select Add event to add one.'} onRowClick={(event) => { navigate(eventHref(event.id)); }}
       filters={filters} initialSorting={[{ id: 'startsAt', desc: false }]} /></CardContent>
   </Card>
@@ -148,15 +161,14 @@ function EventNotFound() {
   </Card>;
 }
 
-function CloseMobileSidebar({ route }: { route: unknown }) {
-  const { setOpenMobile } = useSidebar();
-  useExternalEffect(() => { setOpenMobile(false); }, [route, setOpenMobile], 'close the mobile sidebar when the route changes');
-  return null;
-}
-
 function EventPage({ eventId, observationId, selectedType, join, event, collecting, isAdmin, onRefreshed }: { eventId: string; observationId?: string; selectedType?: string; join?: boolean; event?: EventSummary; collecting: boolean; isAdmin: boolean; onRefreshed: () => void }) {
   const [stopOpen, setStopOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [action, setAction] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const isMobile = useIsMobile();
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const paused = useSchedule(eventId, onRefreshed).schedule?.paused;
   const soleTracker = (event?.trackerCount ?? 0) <= 1;
   const joinable = !!event && !event.tracking && !event.ended;
   const canRefresh = !!event && (event.tracking || isAdmin) && !event.ended;
@@ -204,22 +216,23 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
     { id: 'rows', header: 'Rows (ask / bid)', cell: ({ row }) => row.original.askRowsSeen + ' / ' + row.original.bidRowsSeen }
   ], [observationId]);
 
+  const openSnapshot = (id: string) => { navigate(eventHref(eventId, id, ticketType)); };
+  const live = !!event?.tracking && !event.ended;
+  // Until the event is known, hold room for what a tracked one has beside its chart.
+  const beside = !event || live;
+  const alerts = useEventAlerts({ eventId, ticketTypes: priceTypes, startType: priceTypes.length > 1 ? ticketType : null, tracking: !!event?.tracking, ended: !!event?.ended, onEdit: () => { setAction('alert'); if (isMobile) setDrawerOpen(true); else requestAnimationFrame(() => { document.getElementById('alert-price')?.scrollIntoView({ block: 'center' }); }); } });
+  const extra = useEventActions({ eventId, ticketType, onPlaced: () => { setDrawerOpen(false); } });
+  const actions = [...extra.actions, { value: 'alert', label: 'Alert', element: alerts.form }];
+  const current = actions.some((item) => item.value === action) ? action : actions[0].value;
   const pricePoints = useMemo(() => toPricePoints(matchingHistory.filter((row) => row.source !== 'agent')), [matchingHistory]);
   const snapshot = book?.snapshot ?? null;
-  return <div className="space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        {event ? <>
-          <h1 className="text-2xl font-semibold tracking-tight">{event.title}</h1>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><span>{[event.venue, event.city].filter(Boolean).join(', ')} · {dateTime(event.startsAt)}</span>{event.ended && <Badge variant="outline">Ended</Badge>}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm"><span className="flex items-center gap-2 text-muted-foreground">Added by <span className="text-foreground"><AddedBy person={event.addedBy} /></span></span><span className="flex items-center gap-2 text-muted-foreground">Tracking <span className="text-foreground"><Trackers trackers={event.trackers} count={event.trackerCount} /></span></span></div>
-        </> : <>
-          <h1 className="sr-only">Event</h1>
-          <Skeleton className="h-8 w-64 max-w-full" />
-          <Skeleton className="mt-2 h-5 w-48 max-w-full" />
-        </>}
-      </div>
-      {event && <div className="flex flex-wrap items-center gap-2 [&_button]:touch-manipulation">
+  const snapshotTime = snapshot ? new Date(snapshot.observedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No snapshot yet';
+  return <div className={cn(isMobile && live && 'pb-20')}><Page title={event?.title ?? null}
+    details={!event ? <><Skeleton className="h-5 w-64 max-w-full" /><Skeleton className="h-6 w-56 max-w-full" /></> : <>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span>{[event.venue, event.city].filter(Boolean).join(', ')} · {dateTime(event.startsAt)}</span>{event.ended && <Badge variant="outline">Ended</Badge>}</p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1"><span className="flex items-center gap-2">Added by <span className="text-foreground"><AddedBy person={event.addedBy} /></span></span><span className="flex items-center gap-2 text-muted-foreground">Tracking <span className="text-foreground"><Trackers trackers={event.trackers} count={event.trackerCount} /></span></span></div>
+    </>}
+    actions={!event ? <Skeleton className="h-8 w-40" aria-hidden /> : <div className="flex flex-wrap items-center gap-2 [&_button]:touch-manipulation">
         {joinable && <TrackButton eventId={eventId} size="default" onTracked={onRefreshed} />}
         {!joinable && canRefresh && <Button variant="outline" disabled={snapshotAction.running} onClick={() => void snapshotAction.refresh()}>{snapshotAction.running ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}{snapshotAction.running ? 'Refreshing…' : 'Refresh snapshot'}</Button>}
         {!joinable && <ShareButton eventId={eventId} />}
@@ -229,81 +242,102 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
             <DropdownMenuGroup>
               {joinable && canRefresh && <DropdownMenuItem className="pointer-coarse:py-3" disabled={snapshotAction.running} onClick={() => void snapshotAction.refresh()}>{snapshotAction.running ? 'Refreshing…' : 'Refresh snapshot'}</DropdownMenuItem>}
               {joinable && <DropdownMenuItem className="pointer-coarse:py-3" onClick={() => void copyShareLink(eventId).then((copied) => { if (copied) toast.success('Link copied.'); else toast.error('Couldn’t copy the link.'); })}>Copy share link</DropdownMenuItem>}
+              <DropdownMenuItem className="pointer-coarse:py-3" onClick={() => { setScheduleOpen(true); }}>Collection schedule</DropdownMenuItem>
               <DropdownMenuItem className="pointer-coarse:py-3" render={<a href={event.canonicalUrl} target="_blank" rel="noreferrer" />}>Open CrowdVolt<ExternalLink className="ml-auto" /></DropdownMenuItem>
               {event.tracking && <DropdownMenuItem className="pointer-coarse:py-3" variant="destructive" onClick={() => { setDeleteError(null); setStopOpen(true); }}>Stop tracking</DropdownMenuItem>}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
         {event.tracking && <StopTrackingDialog eventId={eventId} soleTracker={soleTracker} open={stopOpen} onOpenChange={setStopOpen} onStopped={() => { onRefreshed(); navigate('/events'); }} onError={setDeleteError} />}
-      </div>}
-    </div>
+      </div>}>
     {!snapshotAction.running && snapshotAction.result && !snapshotAction.result.ok && <ErrorNotice message={snapshotAction.result.text} />}
     {error && <ErrorNotice message={error} />}
     {deleteError && <ErrorNotice message={deleteError} />}
     {observationId && <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm"><span>Viewing snapshot from {time(snapshot?.observedAt)}{snapshot?.status === 'partial' && ' (partial)'}{snapshot?.source === 'agent' && ' (submitted by your agent, only you can see it)'}</span><Button size="sm" variant="outline" render={<a href={eventHref(eventId, undefined, ticketType)} />}>Back to latest</Button></div>}
     {loading && !ticketType && <Skeleton className="h-8 w-72 max-w-full" aria-hidden />}
     {ticketType && <div className="flex flex-wrap items-center gap-3"><label htmlFor="ticket-type" className="text-sm font-medium">Ticket type</label><Select value={ticketType} onValueChange={(next) => { navigate(eventHref(eventId, observationId, String(next))); }}><SelectTrigger id="ticket-type" className="max-w-full"><SelectValue /></SelectTrigger><SelectContent>{(priceTypes.includes(ticketType) ? priceTypes : [ticketType, ...priceTypes]).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent></Select></div>}
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      <Metric label="Best visible ask" value={money(selectedPrice?.bestAskCents)} />
-      <Metric label="Best visible bid" value={money(selectedPrice?.bestBidCents)} />
-      <Metric label="Open asks" value={String(sideCount('ask'))} />
-      <Metric label="Open bids" value={String(sideCount('bid'))} />
-      <Metric small className="col-span-2 lg:col-span-1" label={observationId ? 'Observed' : 'Latest full snapshot'} value={snapshot ? new Date(snapshot.observedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No snapshot yet'} />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
+      <Metric loading={loading} label="Best visible ask" value={money(selectedPrice?.bestAskCents)} />
+      <Metric loading={loading} label="Best visible bid" value={money(selectedPrice?.bestBidCents)} />
+      <Metric loading={loading} label="Open asks" value={String(sideCount('ask'))} />
+      <Metric loading={loading} label="Open bids" value={String(sideCount('bid'))} />
+      <Metric loading={loading} small className="col-span-2 whitespace-nowrap lg:col-span-1" label={observationId ? 'Observed' : 'Latest full snapshot'} value={snapshotTime} openLabel={snapshotTime + ', open the collection schedule'} onOpen={() => { setScheduleOpen(true); }} badge={paused && <PausedBadge />} />
     </div>
-    <Card>
-      <CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a point to open its snapshot.</CardDescription></CardHeader>
-      <CardContent><PriceChart points={pricePoints} loading={loading} onSelect={(id) => { navigate(eventHref(eventId, id, ticketType)); }} /></CardContent>
-    </Card>
-    {isAdmin && event?.tracking && !event.ended && <EventSidePanel eventId={eventId} />}
-    {event?.tracking && !event.ended && <EventAlerts eventId={eventId} ticketTypes={priceTypes} tracking />}
-    <CollectionSchedule eventId={eventId} collecting={collecting} running={snapshotAction.running} canManage={isAdmin} onChanged={onRefreshed} />
-    <CollapsibleCard key={observationId ?? 'latest'} defaultOpen={!!observationId} title="Order book" summary={snapshot ? pluralize('ask row', snapshot.askRowsSeen, true) + ' · ' + pluralize('bid row', snapshot.bidRowsSeen, true) : loading ? <Skeleton className="h-5 w-48" /> : 'No accepted snapshot yet.'}>
-      <OrderBook key={snapshot?.observationId ?? 'none'} rows={book?.rows ?? []} loading={loading} />
-    </CollapsibleCard>
-    <CollapsibleCard title="Snapshot history" summary={loading ? <Skeleton className="h-5 w-24" /> : history.length === 0 ? 'No snapshots yet.' : history.length >= HISTORY_LIMIT ? HISTORY_LIMIT + '+ ' + pluralize('snapshot', HISTORY_LIMIT) : pluralize('snapshot', history.length, true)}>
-      <DataTable columns={historyColumns} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { navigate(eventHref(eventId, entry.observationId, ticketType)); }}
-        filters={[{ column: 'status', label: 'Status', options: [{ value: 'complete', label: 'Full' }, { value: 'partial', label: 'Partial' }] }]} initialSorting={[{ id: 'observedAt', desc: true }]} />
-    </CollapsibleCard>
-  </div>;
+    <div className={cn('grid grid-cols-1 items-start gap-6', beside && 'xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_auto_1fr]')}>
+      <Card>
+        <CardHeader><CardTitle>Bid and ask over time</CardTitle>{(loading || pricePoints.length > 0) && <CardDescription>Select a point to open its snapshot.</CardDescription>}</CardHeader>
+        <CardContent><PriceChart points={pricePoints} loading={loading} onSelect={openSnapshot} /></CardContent>
+      </Card>
+      {/* What you can do here and what you have here. Beside the market on a wide screen, under the chart otherwise. */}
+      <div className={cn('flex min-w-0 flex-col gap-4 empty:hidden', beside && 'xl:col-start-2 xl:row-span-3 xl:row-start-1')}>
+        {!event && !isMobile && <Card aria-hidden><CardContent className="flex flex-col gap-3"><Skeleton className="h-8" /><Skeleton className="h-40" /></CardContent></Card>}
+        {live && !isMobile && <Card><CardContent><EventActions actions={actions} pending={extra.pending} value={current} onValueChange={setAction} /></CardContent></Card>}
+        {event && <EventActivity eventId={eventId} live={live} />}
+        {alerts.list}
+      </div>
+      <Card>
+        <CardHeader><CardTitle>Order book</CardTitle></CardHeader>
+        <CardContent>
+          {!loading && !snapshot
+            ? <p className="text-sm text-muted-foreground">No accepted snapshot yet.</p>
+            : <OrderBook key={(snapshot?.observationId ?? 'none') + ':' + ticketType} rows={book?.rows ?? []} ticketType={ticketType} loading={loading} />}
+        </CardContent>
+      </Card>
+      <CollapsibleCard title="Snapshot history" summary={loading ? <Skeleton className="h-5 w-24" /> : history.length === 0 ? 'No snapshots yet.' : history.length >= HISTORY_LIMIT ? HISTORY_LIMIT + '+ ' + pluralize('snapshot', HISTORY_LIMIT) : pluralize('snapshot', history.length, true)}>
+        <DataTable columns={historyColumns} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
+          filters={[{ column: 'status', label: 'Status', options: [{ value: 'complete', label: 'Full' }, { value: 'partial', label: 'Partial' }] }]} initialSorting={[{ id: 'observedAt', desc: true }]} />
+      </CollapsibleCard>
+    </div>
+    {live && isMobile && <EventActionBar title={event.title} actions={actions} pending={extra.pending} value={current} onValueChange={setAction} open={drawerOpen} onOpenChange={(open) => { setDrawerOpen(open); if (!open) alerts.stopEditing(); }} />}
+    <CollectionSchedule eventId={eventId} collecting={collecting} running={snapshotAction.running} canManage={isAdmin} onChanged={onRefreshed} open={scheduleOpen} onOpenChange={setScheduleOpen} />
+  </Page></div>;
 }
 
-function AccountPage({ viewer }: { viewer: ViewerSession }) {
-  return <div className="space-y-6">
-    <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
+function ProfileSettings({ viewer }: { viewer: ViewerSession }) {
+  return <>
     {viewer.state === 'ready' && viewer.profile && <ProfileCard key={viewer.profile.firstName + '|' + viewer.profile.lastName} profile={viewer.profile} />}
     <Card>
       <CardHeader><CardTitle>Session</CardTitle></CardHeader>
       <CardContent>
         <Item variant="outline">
-          <ItemContent><ItemDescription>Signed in as</ItemDescription><ItemTitle className="break-all">{viewer.state === 'loading' ? <Skeleton className="h-5 w-48" /> : viewer.state === 'ready' ? viewer.email : 'Unavailable'}</ItemTitle></ItemContent>
+          <ItemContent><ItemDescription>Signed in as</ItemDescription><ItemTitle className="break-all">{viewer.state === 'loading' ? <Skeleton className="h-5 w-48" /> : viewer.state === 'ready' ? <Email value={viewer.email} /> : 'Unavailable'}</ItemTitle></ItemContent>
         </Item>
       </CardContent>
     </Card>
-  </div>;
+  </>;
 }
 
-const SETTINGS_PAGES: { section: SettingsSection; label: string; adminOnly?: true }[] = [
-  { section: 'appearance', label: 'Appearance' },
-  { section: 'collection', label: 'Price collection' },
-  { section: 'agent-access', label: 'Agent access' },
-  { section: 'crowdvolt', label: 'CrowdVolt connection', adminOnly: true }
-];
-const settingsLabel = (section: SettingsSection) => SETTINGS_PAGES.find((page) => page.section === section)?.label ?? 'Settings';
+type SettingsTab = { section: SettingsSection; label: string; listed: boolean };
 
-function SettingsPage({ section, isAdmin, collectionPaused, children }: { section: SettingsSection; isAdmin: boolean; collectionPaused: boolean; children: ReactNode }) {
-  return <div className="space-y-6">
-    <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-    <Tabs value={section} onValueChange={(value) => value && navigate(settingsHref(value as SettingsSection))}>
+/** The tabs in order. A build's own tabs sit after Profile. */
+const settingsTabs = (extra: readonly SettingsTab[]): SettingsTab[] => [
+  { section: 'profile', label: 'Profile', listed: true },
+  ...extra,
+  { section: 'collection', label: 'Price collection', listed: true },
+  { section: 'agent-access', label: 'Agent access', listed: true },
+  { section: 'appearance', label: 'Appearance', listed: true }
+];
+/** The pages inside the Admin tab, which only admins have. */
+const ADMIN_VIEWS = [{ value: 'users', label: 'Users' }, { value: 'audit-log', label: 'Audit log' }] as const;
+const isAdminSection = (section: SettingsSection) => ADMIN_VIEWS.some((view) => view.value === section);
+const settingsLabel = (section: SettingsSection, tabs: readonly SettingsTab[]) => isAdminSection(section) ? 'Admin' : tabs.find((tab) => tab.section === section)?.label ?? 'Settings';
+
+function SettingsPage({ section, tabs, collectionPaused, isAdmin, children }: { section: SettingsSection; tabs: readonly SettingsTab[]; collectionPaused: boolean; isAdmin: boolean; children: ReactNode }) {
+  const inAdmin = isAdminSection(section);
+  return <Page title="Settings">
+    <Tabs value={inAdmin ? 'users' : section} onValueChange={(value) => value && navigate(settingsHref(value as SettingsSection))}>
       <div className="overflow-x-auto">
         <TabsList aria-label="Settings" className="min-w-max">
-          {SETTINGS_PAGES.filter((page) => isAdmin || !page.adminOnly).map((page) => <TabsTrigger key={page.section} value={page.section}>
+          {tabs.filter((tab) => tab.listed).map((page) => <TabsTrigger key={page.section} value={page.section}>
             {page.label}{page.section === 'collection' && collectionPaused && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label="Paused" />}
           </TabsTrigger>)}
+          {isAdmin && <TabsTrigger value="users">Admin</TabsTrigger>}
         </TabsList>
       </div>
     </Tabs>
+    {inAdmin && <Segmented label="Admin page" value={section as (typeof ADMIN_VIEWS)[number]['value']} options={[...ADMIN_VIEWS]} onChange={(next) => { navigate(settingsHref(next)); }} />}
     {children}
-  </div>;
+  </Page>;
 }
 
 function AppearanceSettings({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
@@ -338,120 +372,6 @@ function CollectionSettings({ isAdmin, collector, switching, setCollectorPaused,
       </Item>}
     </CardContent>
   </Card>;
-}
-
-function CrowdVoltSettings({ account, refresh, isAdmin }: { account: AccountStatus | null; refresh: () => Promise<void>; isAdmin: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [url, setUrl] = useState('');
-  const phase = account?.phase ?? 'idle';
-
-  function connectionActionMessage(action: 'start' | 'finish' | 'close' | 'resume' | 'check', code: string | undefined) {
-    if (code === 'browser_expired') {
-      if (phase === 'verify') return 'The private browser timed out; your login is saved, so select Check session to confirm it.';
-      if (phase === 'login') return 'The private browser timed out before you signed in; connect the account again.';
-      return 'The private browser timed out; connect the account again.';
-    }
-    if (code === 'browser_unavailable') return "Couldn't open the private browser; try again.";
-    if (code === 'provider_not_configured') return "Private browser access isn't configured; try again later.";
-    if (code === 'connection_in_progress') return 'A CrowdVolt connection is already in progress; try again shortly.';
-    if (code === 'no_active_browser') return 'The private browser is no longer available; connect the account again.';
-    if (action === 'check' && code === 'busy') return 'A session check is already running; try again shortly.';
-    if (action === 'check' && code === 'disabled') return "Couldn't check the CrowdVolt session; try again later.";
-    if (action === 'finish' && code === 'still_signed_out') return 'Sign in to CrowdVolt, then select “I’m signed in”.';
-    if (action === 'finish' && code === 'profile_save_failed') return "Couldn't save your CrowdVolt login; try again.";
-    if (action === 'finish' && code === 'verification_browser_failed') return "Couldn't open the private browser to verify your login; try again.";
-    if (action === 'close' && code === 'browser_close_failed') return "Couldn't close the private browser; try again.";
-    if (action === 'start' && code === 'connection_start_failed') return "Couldn't start the private browser; try again.";
-    if (action === 'check') return "Couldn't check the CrowdVolt session; try again.";
-    if (action === 'finish') return "Couldn't finish connecting your CrowdVolt account; try again.";
-    if (action === 'close') return "Couldn't close the private browser; try again.";
-    if (action === 'start') return "Couldn't start the private browser; try again.";
-    return "Couldn't open the private browser; try again.";
-  }
-
-  async function act(action: 'start' | 'finish' | 'close' | 'resume' | 'check', browserTab?: Window | null) {
-    setBusy(true); setConnectionError(null);
-    let errorCode: string | undefined;
-    let requestSucceeded = false;
-    try {
-      const response = await fetch('/api/account/connection/' + action, { method: 'POST' });
-      const result = await response.json() as { phase?: string; liveViewUrl?: string; error?: string };
-      if (!response.ok) {
-        errorCode = result.error;
-        if (errorCode === 'browser_expired') await refresh().catch(() => {});
-        throw new Error('account connection action failed');
-      }
-      if (action === 'resume' && !result.liveViewUrl) {
-        errorCode = 'browser_unavailable';
-        throw new Error('account browser URL missing');
-      }
-      setUrl(result.liveViewUrl || '');
-      if (browserTab && result.liveViewUrl) browserTab.location.href = result.liveViewUrl;
-      requestSucceeded = true;
-      await refresh();
-    } catch {
-      if (browserTab && !requestSucceeded) browserTab.close();
-      setConnectionError(requestSucceeded ? "Couldn't refresh the connection status; try again." : connectionActionMessage(action, errorCode));
-    }
-    finally { setBusy(false); }
-  }
-
-  function openPrivateBrowser() {
-    setConnectionError(null);
-    const browserTab = window.open('about:blank', '_blank');
-    if (!browserTab) {
-      setConnectionError('Allow pop-ups to open the private browser; try again.');
-      return;
-    }
-    browserTab.opener = null;
-    void act('resume', browserTab);
-  }
-
-  const [openedAt] = useState(Date.now);
-  const stale = !!account?.sessionCheckedAt && openedAt - Date.parse(account.sessionCheckedAt) > STALE_MS;
-  const health = account?.sessionHealth;
-  const connection = !account ? { label: 'Unavailable', className: '' }
-    : health === 'signed_in' && !stale ? { label: 'Connected', className: 'border-chart-3/40 bg-chart-3/10 text-chart-3' }
-    : health === 'signed_in' || health === 'unknown' ? { label: health === 'unknown' ? 'Unverified' : 'Check needed', className: 'border-amber-500/60 text-amber-600 dark:text-amber-400' }
-    : health === 'signed_out' ? { label: 'Expired', className: 'border-destructive/40 bg-destructive/10 text-destructive' }
-    : { label: 'Not checked', className: '' };
-  return <div className="space-y-6">
-    <Card>
-      <CardHeader>
-        <CardTitle>CrowdVolt connection</CardTitle>
-        <CardDescription>For future buying and selling, not price collection. Log in through the private browser, never in Tape.</CardDescription>
-        <CardAction><Badge variant="outline" className={connection.className}>{connection.label}</Badge></CardAction>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        {connectionError && <ErrorNotice message={connectionError} />}
-        {health === 'signed_out' && <ErrorNotice message="Your CrowdVolt session expired. Reconnect to use your account." />}
-        {health === 'signed_out' && account?.sessionAlertStatus === 'sent' && <p className="text-muted-foreground">We emailed you an alert.</p>}
-        {health === 'signed_out' && ['failed', 'unconfigured'].includes(account?.sessionAlertStatus ?? '') && <p className="text-amber-600 dark:text-amber-400">The alert email didn’t send. We’ll retry.</p>}
-        {health === 'signed_in' && <p>Last checked {time(account?.sessionCheckedAt)}.</p>}
-        {account?.account && accountLine(account.account) && <p className="text-muted-foreground">{accountLine(account.account)}{account.account.sessionExpiresAt && <> · Session lasts until {new Date(account.account.sessionExpiresAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</>}</p>}
-        {account?.account && hasNoSalesOrOrders(account.account) && <p className="text-amber-600 dark:text-amber-400">This account has no sales or orders. If you expected your history, you signed in to a different CrowdVolt account. Reconnect with the same sign-in method you use on CrowdVolt.</p>}
-        {stale && <p className="text-amber-600 dark:text-amber-400">Last checked over 12 hours ago. Check again.</p>}
-        {health === 'unknown' && <p className="text-amber-600 dark:text-amber-400">Couldn’t verify the session. Last checked {time(account?.sessionCheckedAt)}. Check again.</p>}
-        {health === 'unchecked' && <p className="text-muted-foreground">Not checked yet.</p>}
-        {!account && <p className="text-muted-foreground">Status unavailable. Try again later.</p>}
-        <div className="flex flex-wrap gap-2">
-          {phase === 'idle' && <Button variant={health === 'signed_out' ? 'default' : 'outline'} disabled={busy} onClick={() => void act('start')}>{health === 'unchecked' || !health ? 'Connect account' : 'Reconnect account'}</Button>}
-          <Button variant="outline" disabled={busy || !!account?.checking} onClick={() => void act('check')}>{busy ? 'Working…' : account?.checking ? 'Checking…' : 'Check session'}</Button>
-        </div>
-        {(phase === 'login' || phase === 'verify') && <Item variant="outline" className="flex-col items-stretch">
-          <ItemContent><ItemDescription>{phase === 'login' ? 'Log in to CrowdVolt in the private browser with the same sign-in method you normally use, or CrowdVolt may create a second account. Then come back and select “I’m signed in”.' : 'Check that this is your account, then close the private browser.'}</ItemDescription></ItemContent>
-          <div className="flex flex-wrap gap-2">
-            {url ? <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>Open private browser <ExternalLink /></Button> : <Button variant="outline" disabled={busy} onClick={openPrivateBrowser}>Open private browser</Button>}
-            {phase === 'login' && <Button disabled={busy} onClick={() => void act('finish')}>I’m signed in</Button>}
-            <Button variant="ghost" disabled={busy} onClick={() => void act('close')}>{phase === 'login' ? 'Cancel' : 'Close browser'}</Button>
-          </div>
-        </Item>}
-        {!['idle', 'login', 'verify'].includes(phase) && <p className="text-muted-foreground">Connecting…</p>}
-      </CardContent>
-    </Card>
-    {isAdmin && <AccountSidePanel />}
-  </div>;
 }
 
 function Dashboard() {
@@ -502,9 +422,6 @@ function Dashboard() {
   useExternalEffect(() => onRefreshSaved(() => { void reloadEvents(); }), [reloadEvents], 'refresh the events when any snapshot is saved');
   useExternalEffect(() => onRefreshBusy(() => { void reloadEvents(); }), [reloadEvents], 'show the collecting state when a refresh finds the event already being collected');
   const isAdmin = viewer.state === 'ready' && viewer.role === 'admin';
-  const accountQuery = useQuery({ queryKey: ['account'], queryFn: () => getJson<AccountStatus>('/api/account/connection'), enabled: isAdmin, refetchInterval: (query) => query.state.data?.checking ? 3000 : false });
-  const account = accountQuery.data ?? null;
-  const refreshAccount = useCallback(async () => { await queryClient.invalidateQueries({ queryKey: ['account'] }); }, [queryClient]);
 
   const globalPaused = !!status?.enabled && !!status.collector?.paused;
   const myPaused = !!status?.enabled && !!status.mine?.paused;
@@ -570,18 +487,55 @@ function Dashboard() {
       setStoppingImpersonation(false);
     }
   }
-  const nav = [{ page: 'home', label: 'Overview', href: '/', icon: ChartLine }, { page: 'events', label: 'Events', href: '/events', icon: CalendarDays }, { page: 'alerts', label: 'Alerts', href: '/alerts', icon: BellRing }] as const;
-  const activePage = route.page === 'account' ? 'account' : route.page === 'settings' ? 'settings' : route.page === 'audit' ? 'audit' : route.page === 'users' ? 'users' : route.page === 'home' ? 'home' : route.page === 'alerts' ? 'alerts' : 'events';
-  const pageTitle = route.page === 'account' ? 'Account' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'audit' ? 'Audit log' : route.page === 'users' ? 'Users' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : route.page === 'alerts' ? 'Alerts' : 'Events';
+  const extraPages = useExtraPages();
+  const extraSettings = useExtraSettings();
+  const tabs = settingsTabs(extraSettings);
+  const chat = useChatEnabled();
+  const pages = navPages(extraPages, chat.enabled);
+  const isMobile = useIsMobile();
+  const keyboard = useKeyboardViewport();
+  const extraPage = route.page === 'extra' ? extraPages.find((item) => item.path === route.path) : undefined;
+  const activePage = route.page === 'extra' ? route.path : route.page === 'settings' ? 'settings' : route.page === 'home' ? 'home' : route.page === 'alerts' ? 'alerts' : route.page === 'chat' ? 'chat' : 'events';
+  const pageTitle = route.page === 'extra' ? extraPage?.label ?? 'Not found' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : route.page === 'alerts' ? 'Alerts' : route.page === 'chat' ? 'Chat' : 'Events';
   useExternalEffect(() => { document.title = pageTitle + ' · Tape'; }, [pageTitle], 'set the browser tab title');
 
   const eventName = route.page === 'event' ? pageTitle : null;
+  // A live event has its own bar of actions on a phone, which takes the place of the page bar. It waits for the list, so neither flashes.
+  // The chat has no bar at all, which puts its message box at the bottom.
+  const shownEvent = route.page === 'event' ? events.find((item) => item.id === route.eventId) : undefined;
+  const bottomBar = isMobile && (route.page !== 'chat' || (!chat.loading && !chat.enabled)) && (route.page !== 'event' || (!eventsLoading && !(shownEvent?.tracking && !shownEvent.ended)));
+  const chatKeyboard = isMobile && route.page === 'chat' ? keyboard : null;
+  // iOS can leave the window scrolled once the keyboard closes, with the top of the chat above the screen. The chat never scrolls the window itself.
+  const chatAtRest = isMobile && route.page === 'chat' && !keyboard;
+  useExternalEffect(() => { if (chatAtRest) window.scrollTo(0, 0); }, [chatAtRest], 'Puts the window’s scroll position back after the on-screen keyboard leaves.');
+  // Pages under no heading sit by Search in the sidebar, and in the header on a phone.
+  const ungrouped = pages.filter((page) => !page.group);
+  const sidebarItem = ({ key, label, href, icon: Icon }: NavPage) => <SidebarMenuItem key={key}><SidebarMenuButton tooltip={label} isActive={activePage === key} render={<a href={href} aria-current={activePage === key ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton></SidebarMenuItem>;
+  const views = pages.filter((page) => page.view);
+  const account = viewer.state === 'ready' ? { email: viewer.email, name: viewer.profile ? [viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ') : '', avatarUrl: viewer.profile?.avatarUrl ?? null } : null;
+  const accountMenu = (compact: boolean) => <AccountMenu compact={compact} user={account} active={activePage === 'settings' ? activePage : null} collectionPaused={collectionPaused} signingOut={signingOut} onFeedback={openFeedback} onSignOut={() => void signOut()} />;
   if (me?.needsName && me.email) return <NameForm email={me.email} />;
+  const notices = <>
+    {error && <ErrorNotice message={error} />}
+    {signOutError && <ErrorNotice message="Couldn’t sign out. Check your connection and try again." />}
+    {viewer.state === 'ready' && viewer.impersonatedBy && <Alert>
+      <Eye />
+      <AlertTitle>Viewing as <Email value={viewer.email} /></AlertTitle>
+      <AlertDescription>Actions are recorded against your admin account. This session ends after 15 minutes.</AlertDescription>
+      <AlertAction><Button size="sm" variant="outline" disabled={stoppingImpersonation} onClick={() => void stopImpersonating()}>{stoppingImpersonation ? 'Stopping…' : 'Stop viewing'}</Button></AlertAction>
+    </Alert>}
+    {collectionPaused && !chatKeyboard && !(route.page === 'settings' && route.section === 'collection') && <Alert>
+      <Pause />
+      <AlertTitle>{globalPaused ? 'Collection is paused' : 'Your collection is paused'}</AlertTitle>
+      <AlertDescription>{globalPaused ? (isAdmin ? 'No prices update until you resume.' : 'An admin paused collection for everyone. Your history is kept.') : 'Events only you track aren’t updating. Your history is kept.'}</AlertDescription>
+      {(isAdmin || !globalPaused) && <AlertAction><Button size="sm" variant="outline" disabled={switching} onClick={() => void (globalPaused ? setCollectorPaused(false) : setMyPaused(false))}>{switching ? 'Resuming…' : 'Resume'}</Button></AlertAction>}
+    </Alert>}
+  </>;
   return <SidebarProvider open={sidebarOpen} onOpenChange={chooseSidebarOpen}>
-    <CloseMobileSidebar route={route} />
-    <CommandPalette events={events} isAdmin={isAdmin} open={paletteOpen} onOpenChange={setPaletteOpen} onGiveFeedback={openFeedback} />
+    <CommandPalette pages={pages} settings={extraSettings.filter((tab) => tab.listed)} events={events} isAdmin={isAdmin} open={paletteOpen} onOpenChange={setPaletteOpen} onGiveFeedback={openFeedback} />
     <FeedbackDialog key={feedbackSession} open={feedbackOpen} onOpenChange={setFeedbackOpen} />
-    <Sidebar variant="inset" collapsible="icon">
+    {/* A phone has the bar and the header instead. */}
+    {!isMobile && <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
         <SidebarMenu><SidebarMenuItem><SidebarMenuButton size="lg" tooltip="Tape home" render={<a href="/" aria-label="Tape home" />}><span className="flex size-8 shrink-0 items-center justify-center"><TapeLogo className="size-8! group-data-[collapsible=icon]:size-6!" /></span><span className="text-lg font-semibold tracking-tight">Tape</span></SidebarMenuButton></SidebarMenuItem></SidebarMenu>
       </SidebarHeader>
@@ -589,67 +543,68 @@ function Dashboard() {
         <SidebarGroup>
           <SidebarGroupContent><SidebarMenu>
             <SidebarMenuItem><SidebarMenuButton tooltip="Search" onClick={() => { setPaletteOpen(true); }}><Search /><span>Search</span><kbd className="ml-auto rounded border border-sidebar-border px-1.5 text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘K</kbd></SidebarMenuButton></SidebarMenuItem>
+            {ungrouped.map(sidebarItem)}
           </SidebarMenu></SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
+        {navGroups(pages).map((group) => <SidebarGroup key={group.group}>
+          <SidebarGroupLabel>{group.group}</SidebarGroupLabel>
           <SidebarGroupContent><SidebarMenu>
-            {nav.map(({ page, label, href, icon: Icon }) => <SidebarMenuItem key={page}><SidebarMenuButton tooltip={label} isActive={activePage === page} render={<a href={href} aria-current={activePage === page ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton></SidebarMenuItem>)}
+            {group.pages.map(sidebarItem)}
           </SidebarMenu></SidebarGroupContent>
-        </SidebarGroup>
-        {isAdmin && <SidebarGroup>
-          <SidebarGroupLabel>Admin</SidebarGroupLabel>
-          <SidebarGroupContent><SidebarMenu>
-            <SidebarMenuItem><SidebarMenuButton tooltip="Audit log" isActive={activePage === 'audit'} render={<a href="/audit" aria-current={activePage === 'audit' ? 'page' : undefined} />}><ScrollText />Audit log</SidebarMenuButton></SidebarMenuItem>
-            <SidebarMenuItem><SidebarMenuButton tooltip="Users" isActive={activePage === 'users'} render={<a href="/admin/users" aria-current={activePage === 'users' ? 'page' : undefined} />}><Users />Users</SidebarMenuButton></SidebarMenuItem>
-          </SidebarMenu></SidebarGroupContent>
-        </SidebarGroup>}
+        </SidebarGroup>)}
       </SidebarContent>
       <SidebarFooter>
-        <AccountMenu user={viewer.state === 'ready' ? { email: viewer.email, name: viewer.profile ? [viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ') : '', avatarUrl: viewer.profile?.avatarUrl ?? null } : null} active={activePage === 'account' || activePage === 'settings' ? activePage : null} collectionPaused={collectionPaused} signingOut={signingOut} onSignOut={() => void signOut()} />
+        {accountMenu(false)}
       </SidebarFooter>
-    </Sidebar>
-    <SidebarInset className="min-w-0">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-        <SidebarTrigger className="-ml-1" />
-        <Separator orientation="vertical" className="mr-1 data-vertical:h-4" />
-        <Breadcrumb><BreadcrumbList>
-          {eventName ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/events" />}>Events</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" />{route.page === 'event' && route.observationId ? <><BreadcrumbItem><BreadcrumbLink render={<a href={eventHref(route.eventId, undefined, route.ticketType)} />}>{eventName}</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Snapshot</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem><BreadcrumbPage>{eventName}</BreadcrumbPage></BreadcrumbItem>}</>
-            : route.page === 'settings' ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/settings" />}>Settings</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem><BreadcrumbPage>{settingsLabel(route.section)}</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>}
+    </Sidebar>}
+    {/* The chat fills the window and scrolls inside itself, so its message box stays in view. */}
+    <SidebarInset className={cn('min-w-0', route.page === 'chat' && 'h-svh md:peer-data-[variant=inset]:h-[calc(100svh-1rem)]')} style={chatKeyboard ? { height: chatKeyboard.height, translate: `0 ${chatKeyboard.top}px` } : undefined}>
+      {/* On a phone it stays at the top, solid: iOS 26 blurs the top of an installed app unless such a bar is there. With the chat keyboard open the box is moved by hand instead. */}
+      <header className={cn('flex h-14 shrink-0 items-center gap-2 border-b px-4 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-background', chatKeyboard && 'max-md:static')}>
+        {isMobile
+          ? route.page === 'event'
+            ? <a href="/events" aria-label="Back to events" className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), '-ml-1')}><ChevronLeft /></a>
+            : <a href="/" aria-label="Tape home" className="mr-1 flex shrink-0"><TapeLogo className="size-7" /></a>
+          : <><SidebarTrigger className="-ml-1" /><Separator orientation="vertical" className="mr-1 data-vertical:h-4" /></>}
+        <Breadcrumb className="min-w-0"><BreadcrumbList className="flex-nowrap">
+          {eventName ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/events" />}>Events</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" />{route.page === 'event' && route.observationId ? <><BreadcrumbItem className="min-w-0"><BreadcrumbLink className="truncate" render={<a href={eventHref(route.eventId, undefined, route.ticketType)} />}>{eventName}</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Snapshot</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{eventName}</BreadcrumbPage></BreadcrumbItem>}</>
+            : route.page === 'settings' ? <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink render={<a href="/settings" />}>Settings</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem><BreadcrumbPage>{settingsLabel(route.section, tabs)}</BreadcrumbPage></BreadcrumbItem></> : <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>}
         </BreadcrumbList></Breadcrumb>
-        <div className="ml-auto flex items-center gap-1"><Notifications /></div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {isMobile && <Button variant="ghost" size="icon-sm" aria-label="Search" onClick={() => { setPaletteOpen(true); }}><Search /></Button>}
+          {isMobile && ungrouped.map(({ key, label, href, icon: Icon }) => <a key={key} href={href} aria-label={label} aria-current={activePage === key ? 'page' : undefined} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), activePage === key && 'text-primary hover:text-primary')}><Icon /></a>)}
+          <Notifications />
+          {isMobile && accountMenu(true)}
+        </div>
       </header>
-      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 space-y-6 px-4 py-6 md:px-8 md:py-8">
-        {error && <ErrorNotice message={error} />}
-        {signOutError && <ErrorNotice message="Couldn’t sign out. Check your connection and try again." />}
-        {viewer.state === 'ready' && viewer.impersonatedBy && <Alert>
-          <Eye />
-          <AlertTitle>Viewing as {viewer.email}</AlertTitle>
-          <AlertDescription>Actions are recorded against your admin account. This session ends after 15 minutes.</AlertDescription>
-          <AlertAction><Button size="sm" variant="outline" disabled={stoppingImpersonation} onClick={() => void stopImpersonating()}>{stoppingImpersonation ? 'Stopping…' : 'Stop viewing'}</Button></AlertAction>
-        </Alert>}
-        {collectionPaused && !(route.page === 'settings' && route.section === 'collection') && <Alert>
-          <Pause />
-          <AlertTitle>{globalPaused ? 'Collection is paused' : 'Your collection is paused'}</AlertTitle>
-          <AlertDescription>{globalPaused ? (isAdmin ? 'No prices update until you resume.' : 'An admin paused collection for everyone. Your history is kept.') : 'Events only you track aren’t updating. Your history is kept.'}</AlertDescription>
-          {(isAdmin || !globalPaused) && <AlertAction><Button size="sm" variant="outline" disabled={switching} onClick={() => void (globalPaused ? setCollectorPaused(false) : setMyPaused(false))}>{switching ? 'Resuming…' : 'Resume'}</Button></AlertAction>}
-        </Alert>}
+      <div className={cn('mx-auto w-full min-w-0 flex-1 py-6 md:py-8', route.page === 'chat' ? cn('flex min-h-0 flex-col gap-3 max-md:pt-3', chatKeyboard ? 'max-md:pb-3' : 'max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]') : 'max-w-6xl space-y-6 px-4 md:px-8', bottomBar && 'pb-24')}>
+        {route.page === 'chat' ? <div className={cn(CHAT_COLUMN, 'flex flex-col gap-3 empty:hidden')}>{notices}</div> : notices}
         {route.page === 'home' && <HomePage events={myEvents} eventsLoading={eventsLoading} />}
-        {route.page === 'audit' && (isAdmin ? <AuditPage /> : <EventNotFound />)}
-        {route.page === 'users' && (isAdmin ? <AdminUsersPage /> : <EventNotFound />)}
+        {route.page === 'settings' && isAdminSection(route.section) && !isAdmin && viewer.state !== 'loading' && <EventNotFound />}
         {route.page === 'alerts' && <AlertsPage events={events} />}
-        {route.page === 'events' && <><h1 className="text-2xl font-semibold tracking-tight">Events</h1><EventsPage events={events} loading={eventsLoading} adding={!!route.adding} onTracked={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} /></>}
-        {route.page === 'event' && (!eventsLoading && !events.some((item) => item.id === route.eventId) ? <EventNotFound /> : <EventPage eventId={route.eventId} observationId={route.observationId} selectedType={route.ticketType} join={route.join} event={events.find((item) => item.id === route.eventId)} collecting={collectorOk} isAdmin={isAdmin} onRefreshed={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} />)}
-        {route.page === 'account' && <AccountPage viewer={viewer} />}
-        {route.page === 'settings' && (!canOpenSettings(route.section, isAdmin) ? <EventNotFound /> : <SettingsPage section={route.section} isAdmin={isAdmin} collectionPaused={collectionPaused}>
+        {route.page === 'chat' && (chat.enabled ? <Suspense fallback={<ChatLoading saved={!!route.conversationId} />}><ChatPage conversationId={route.conversationId} /></Suspense> : chat.loading ? <ChatLoading saved={!!route.conversationId} /> : <EventNotFound />)}
+        {route.page === 'events' && <Page title="Events"><EventsPage events={events} loading={eventsLoading} adding={!!route.adding} onTracked={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} /></Page>}
+        {route.page === 'event' && (!eventsLoading && !events.some((item) => item.id === route.eventId) ? <EventNotFound /> : <EventPage key={route.eventId} eventId={route.eventId} observationId={route.observationId} selectedType={route.ticketType} join={route.join} event={events.find((item) => item.id === route.eventId)} collecting={collectorOk} isAdmin={isAdmin} onRefreshed={() => { reloadEvents().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to reload events')); }} />)}
+        {route.page === 'extra' && (isMobile && extraPage && views.length > 1
+          ? <ViewTabs label={extraPage.group} pages={views} active={route.path}>{extraPage.element}</ViewTabs>
+          : extraPage?.element ?? <EventNotFound />)}
+        {route.page === 'settings' && (isAdmin || viewer.state === 'loading' || !isAdminSection(route.section)) && <SettingsPage section={route.section} tabs={tabs} collectionPaused={collectionPaused} isAdmin={isAdmin}>
+          {route.section === 'profile' && <ProfileSettings viewer={viewer} />}
+          {extraSettings.find((tab) => tab.section === route.section)?.element}
           {route.section === 'appearance' && <AppearanceSettings theme={theme} onTheme={chooseTheme} />}
           {route.section === 'collection' && <CollectionSettings isAdmin={isAdmin} collector={status} switching={switching} setCollectorPaused={setCollectorPaused} setMyPaused={setMyPaused} />}
-          {route.section === 'agent-access' && <AgentAccessPage />}
-          {route.section === 'crowdvolt' && <CrowdVoltSettings account={account} refresh={refreshAccount} isAdmin={isAdmin} />}
-        </SettingsPage>)}
+          {route.section === 'agent-access' && <AgentAccessPage isAdmin={isAdmin} />}
+          {route.section === 'users' && <AdminUsersPage ready={isAdmin} />}
+          {route.section === 'audit-log' && <AuditPage ready={isAdmin} />}
+        </SettingsPage>}
         {route.page === 'notfound' && <EventNotFound />}
-      </main>
+      </div>
     </SidebarInset>
-    <Toaster theme={theme} />
+    {bottomBar && <BottomBar items={barItems(pages)} active={activePage} />}
+    {/* Toasts stay clear of the bar along the bottom of a phone. On the chat they go under the header, so none covers the message box. */}
+    {route.page === 'chat'
+      ? <Toaster theme={theme} position="top-center" offset={{ top: chatToastTop }} mobileOffset={{ top: chatToastTop }} />
+      : <Toaster theme={theme} offset={isMobile ? { bottom: toastBottom } : undefined} mobileOffset={{ bottom: toastBottom }} />}
   </SidebarProvider>;
 }
 

@@ -2,8 +2,12 @@ import { zonedLocalToIso } from '../events.ts';
 
 export type EventDetails = { title: string; venue: string; city: string | null; startsAtLocal: string; timeZone: string | null };
 
+/** An event found by searching, before Tape knows whether it already has it. `slug` is the last part of its page address. */
+export type FoundEvent = { slug: string; title: string; venue: string; city: string | null; startsAt: string; timeZone: string | null; /** The names on the bill, kept for searching. */ performers?: string[] };
+
 export type LookupResult =
   | { kind: 'details'; details: EventDetails }
+  | { kind: 'unavailable' }
   | { kind: 'blocked' }
   | { kind: 'failed'; reason: 'event_mismatch' | 'layout_unrecognized' | 'browser_error' };
 

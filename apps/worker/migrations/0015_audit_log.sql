@@ -3,7 +3,7 @@
 -- Who made a change comes from audit_context, which the Worker sets around each write (see src/audit.ts). A migration that changes
 -- audited data starts with: UPDATE audit_context SET actor = 'migration:<file name without .sql>', request_id = NULL WHERE id = 1;
 -- and ends with: UPDATE audit_context SET actor = 'unattributed', request_id = NULL WHERE id = 1;
--- Secrets are never logged: tokens by id and name only, the CrowdVolt account by phase and health only, users by id only.
+-- Secrets are never logged: tokens by id and name only, account connections by phase and health only, users by id only.
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

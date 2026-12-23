@@ -1,0 +1,8 @@
+/** The first path segment of each page a build adds. This copy adds none. */
+export const EXTRA_PATHS: string[] = [];
+/** Settings tabs a build adds. This copy adds none. */
+export const EXTRA_SETTINGS = [] as const;
+/** Old addresses of those pages. This copy has none. */
+export const MOVED_PATHS: Record<string, string> = {};
+/** Tabs a build adds to the event page's action card, by name, so the UI audits can open them. */
+export const EXTRA_EVENT_TABS: string[] = [];

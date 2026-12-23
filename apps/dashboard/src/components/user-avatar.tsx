@@ -1,3 +1,4 @@
+import { UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
@@ -7,16 +8,16 @@ const INITIALS_TEXT = { sm: 'text-[10px] group-data-[size=sm]/avatar:text-[10px]
 
 export const AVATAR_PX = { sm: 64, md: 64, lg: 256 } as const;
 
-function initials(name: string | null | undefined, email: string) {
+/** A name's initials, or nothing: an address's first letter would show part of it on a shared screen. */
+function initials(name: string | null | undefined) {
   const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (words.length) return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
-  return (email[0] ?? '?').toUpperCase();
+  return words.length ? (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase() : null;
 }
 
-/** The person's picture, shrunk by the Worker to the size shown, or their initials when they have none. */
-export function UserAvatar({ url, name, email, size = 'md', className }: { url: string | null | undefined; name?: string | null; email: string; size?: keyof typeof AVATAR_PX; className?: string }) {
+/** The person's picture, shrunk by the Worker to the size shown, or their initials, or a person icon when there is no name. */
+export function UserAvatar({ url, name, size = 'md', className }: { url: string | null | undefined; name?: string | null; size?: keyof typeof AVATAR_PX; className?: string }) {
   return <Avatar size={size === 'sm' ? 'sm' : 'default'} className={className}>
     {url && <AvatarImage src={url + '?size=' + AVATAR_PX[size]} alt="" />}
-    <AvatarFallback className={cn(INITIALS_TEXT[size])}>{initials(name, email)}</AvatarFallback>
+    <AvatarFallback className={cn(INITIALS_TEXT[size])}>{initials(name) ?? <UserRound className="size-1/2" aria-hidden />}</AvatarFallback>
   </Avatar>;
 }

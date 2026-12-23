@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import worker from '../src/index.ts';
-import { TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { ADMIN_TOOLS, PUBLIC_TOOLS, TOOLS } from '../../../packages/contracts/src/agent.ts';
 import { tokenMayCall } from '../src/tokens.ts';
 import type { Env } from '../src/platform.ts';
 import { createDb, memoryKv } from './support.ts';
@@ -35,16 +35,8 @@ const HUMAN_ONLY: Record<string, string> = {
   'GET /api/overview': 'A dashboard summary of data the tools already return (list_events, get_history).',
   'POST /api/events': 'Adding an event by hand needs a page read first. track_event does the lookup and the add in one call.',
   'POST /api/events/lookup': 'The first half of adding an event. track_event does the lookup and the add in one call.',
-  'POST /api/events/:/schedule': 'An admin speeds up collection for an event. Agents read the schedule but do not change it.',
   'GET /api/collector-status': 'Feeds the dashboard banner. A tool call reports the same outcome when collection is unavailable.',
-  'POST /api/collector-state': 'Admin control of collection for everyone.',
-  'GET /api/coverage': 'Admin view of collection coverage.',
-  'GET /api/audit': 'Admin audit log.',
-  'GET /api/admin/users': 'Admin user management.',
-  'POST /api/admin/users/:/archive': 'Admin user management.',
-  'POST /api/admin/users/:/restore': 'Admin user management.',
-  'POST /api/admin/users/:/name': 'Admin user management.',
-  'POST /api/admin/impersonation': 'Admin viewing as someone else.',
+  'POST /api/admin/impersonation': 'Viewing as someone else is a browser cookie, so it means nothing to an agent.',
   'POST /api/admin/impersonation/stop': 'Admin viewing as someone else.',
   'GET /api/tokens': 'Token management is for a signed-in browser, so a leaked token cannot mint or list others.',
   'POST /api/tokens': 'Token management is for a signed-in browser, so a leaked token cannot mint or list others.',
@@ -53,23 +45,24 @@ const HUMAN_ONLY: Record<string, string> = {
   'POST /api/oauth/consent': 'Approving an app connection is a person clicking Allow in a browser.',
   'GET /api/oauth/grants': 'Connected apps are managed in a signed-in browser.',
   'DELETE /api/oauth/grants/:': 'Connected apps are managed in a signed-in browser.',
-  'GET /api/account/connection': 'The saved CrowdVolt login is never reachable by an agent.',
-  'POST /api/account/connection/check': 'The saved CrowdVolt login is never reachable by an agent.',
-  'POST /api/account/connection/start': 'The saved CrowdVolt login is never reachable by an agent.',
-  'POST /api/account/connection/finish': 'The saved CrowdVolt login is never reachable by an agent.',
-  'POST /api/account/connection/close': 'The saved CrowdVolt login is never reachable by an agent.',
-  'POST /api/account/connection/resume': 'The saved CrowdVolt login is never reachable by an agent.'
+  // Everything under /api/chat/. The chat is itself an agent, and its changes wait for a person, so no agent may reach it.
+  'GET /api/chat/:': 'The in-app chat is for the signed-in person. Agents already have these tools directly.',
+  'POST /api/chat/:': 'Confirming what the chat proposed is the person clicking, so an agent must never reach it.',
+  'PUT /api/chat/:': 'Chat instructions, skills and defaults belong to the person.',
+  'PATCH /api/chat/:': 'Which outside tools may run without a click is the person\'s decision.',
+  'DELETE /api/chat/:': 'Conversations, memories and added servers are the person\'s to remove.',
 };
 
 type Route = { method: string; path: string };
 
 /** `:` stands for any one dynamic segment, so `/api/events/abc/alerts` and `/api/events/:id/alerts` compare equal. */
-const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':').replace(/EVENT_ID|ALERT_ID|OBSERVATION_ID/g, ':');
+const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':').replace(/EVENT_ID|ALERT_ID|OBSERVATION_ID|USER_ID/g, ':');
 
 /** What each tool asks of the API, read from the registry itself. Placeholder arguments stand in for ids. */
 function toolRoutes(): Array<Route & { tool: string }> {
-  const args = { eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
-  return TOOLS.flatMap((tool) => {
+  const args = { userId: 'USER_ID', eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
+  // A build's own tools ask for its own routes, which route() does not list. That build tests them itself.
+  return [...PUBLIC_TOOLS, ...ADMIN_TOOLS].flatMap((tool) => {
     const requests = [tool.request(args)];
     // A tool whose event id is optional asks for a different route without it.
     if (tool.input.eventId?.isOptional()) requests.push(tool.request({ ...args, eventId: undefined }));

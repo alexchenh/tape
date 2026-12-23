@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { buildAgentPrompt, TOKEN_PLACEHOLDER } from '../src/lib/agent-prompt.ts';
-import { TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { PUBLIC_TOOLS } from '../../../packages/contracts/src/agent.ts';
 
 test('the prompt carries the real token only when given one, otherwise the placeholder', () => {
   const secret = 'tape_' + 'x'.repeat(43);
@@ -38,6 +38,6 @@ test('without sign-in the prompt is the token-only setup', () => {
 test('the prompt lists exactly the tools the server offers, and claims no price writing', () => {
   const prompt = buildAgentPrompt('https://tape.example.test');
   const listed = prompt.match(/^Tools: (.+)\.$/m)![1].split(', ');
-  assert.deepEqual(listed, TOOLS.map((tool) => tool.name));
+  assert.deepEqual(listed, PUBLIC_TOOLS.map((tool) => tool.name));
   assert.ok(!/submit/i.test(prompt));
 });

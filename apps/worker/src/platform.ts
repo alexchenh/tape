@@ -38,7 +38,7 @@ export interface Env {
   AUTH_SECRET?: string;
   AUTH_EMAIL_FROM?: string;
   AUTH_EMAIL?: { send(message: { from: string; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
-  /** Comma-separated admin addresses. Admins manage collection, schedules and the CrowdVolt connection. */
+  /** Comma-separated admin addresses. Admins manage collection and schedules. */
   ADMIN_EMAILS?: string;
   /** 'open' lets anyone sign up as a member; anything else limits sign-in to ADMIN_EMAILS. */
   SIGNUPS?: string;

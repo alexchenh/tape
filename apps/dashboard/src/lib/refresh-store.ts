@@ -70,6 +70,21 @@ export async function startRefresh(eventId: string, observedBefore: string | nul
 }
 
 /**
+ * Follows a collection the server started on its own, such as for a preview: the same spinner and reload as a refresh, without a
+ * message, since nobody asked for a snapshot.
+ */
+export async function followCollection(eventId: string) {
+  const owns = !states.get(eventId)?.running;
+  if (owns) set(eventId, { running: true, result: null });
+  try {
+    await waitForCollection(eventId);
+  } finally {
+    if (owns) set(eventId, IDLE);
+  }
+  savedListeners.forEach((callback) => callback(eventId));
+}
+
+/**
  * Refresh status for one event. `serverCollecting` is the server's view (a collection holds a live lease), so the
  * spinner also survives a page reload or a refresh started elsewhere. `onSaved` fires once when a collection finishes.
  */

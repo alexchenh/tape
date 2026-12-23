@@ -4,6 +4,7 @@ import { consume, LIMITS, MAX_TOKENS_PER_USER, sha256Hex } from './limits.ts';
 import type { D1Database, Env } from './platform.ts';
 import type { Viewer } from './tenancy.ts';
 import { changed } from './audit.ts';
+import { privateTokenRoutes } from './private-routes.ts';
 
 export type ApiToken = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 
@@ -54,11 +55,15 @@ export async function authenticateToken(secret: string, request: Request, env: E
   return admitted.ok ? { ok: true, viewer: admitted.viewer, tokenId: principal.agentId } : admitted;
 }
 
-/** A token only reaches the routes the agent tools use. Everything else, admin routes and the CrowdVolt account connection included, is closed to it whoever owns it. */
+/**
+ * A token only reaches the routes the agent tools use. The admin ones are listed too: the route checks the owner's role, so they work only for
+ * an admin. Everything else, token management and app connections included, is closed whoever owns it.
+ */
 const TOKEN_ROUTES: Array<[string, RegExp]> = [
   ['GET', /^\/api\/me$/],
   ['POST', /^\/api\/me\/collection$/],
   ['GET', /^\/api\/events$/],
+  ['GET', /^\/api\/events\/search$/],
   ['GET', /^\/api\/alerts$/],
   ['GET', /^\/api\/notifications$/],
   ['POST', /^\/api\/notifications\/read$/],
@@ -68,9 +73,16 @@ const TOKEN_ROUTES: Array<[string, RegExp]> = [
   ['POST', /^\/api\/events\/[^/]+\/alerts$/],
   ['PATCH', /^\/api\/events\/[^/]+\/alerts\/[^/]+$/],
   ['POST', /^\/api\/events\/[^/]+\/tracking$/],
-  ['DELETE', /^\/api\/events\/[^/]+\/(tracking|alerts\/[^/]+)$/]
+  ['DELETE', /^\/api\/events\/[^/]+\/(tracking|alerts\/[^/]+)$/],
+  // Admin only.
+  ['GET', /^\/api\/admin\/users$/],
+  ['GET', /^\/api\/admin\/chat-feedback$/],
+  ['POST', /^\/api\/admin\/users\/[^/]+\/(archive|restore|name)$/],
+  ['GET', /^\/api\/(audit|coverage)$/],
+  ['POST', /^\/api\/collector-state$/],
+  ['POST', /^\/api\/events\/[^/]+\/schedule$/]
 ];
-export const tokenMayCall = (method: string, pathname: string) => TOKEN_ROUTES.some(([m, pattern]) => m === method && pattern.test(pathname));
+export const tokenMayCall = (method: string, pathname: string) => [...TOKEN_ROUTES, ...privateTokenRoutes].some(([m, pattern]) => m === method && pattern.test(pathname));
 
 export async function listTokens(db: D1Database, userId: string): Promise<ApiToken[]> {
   const result = await db.prepare('SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').bind(userId).all<ApiToken>();

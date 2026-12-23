@@ -41,6 +41,7 @@ test('events sends the bearer token and prints a table, or the raw body with --j
 
 test('commands make the same requests as the MCP tools', async () => {
   const cases: Array<[string[], string, string, unknown?]> = [
+    [['search', 'ocula elsewhere'], 'GET', '/api/events/search?q=ocula+elsewhere', undefined],
     [['track', 'https://www.crowdvolt.com/event/x'], 'POST', '/api/events/track', { url: 'https://www.crowdvolt.com/event/x' }],
     [['events', '--all'], 'GET', '/api/events?scope=all'],
     [['join', 'e'], 'POST', '/api/events/e/tracking'],

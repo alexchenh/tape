@@ -5,8 +5,10 @@ import { canReadEvent, joinEvent, loadTracking, mineScope, snapshotScope, tracks
 import { claimRefresh, findDueEvents, loadCadenceChoices, releaseRefresh, runDueJob, runRefreshJob, type CollectionJob, type RefreshClaim } from './collector/scheduler.ts';
 import { headlineTicketType } from './headline.ts';
 import { collectBrowserObservation } from './collector/browser.ts';
-import { accountConnection } from './account/connection.ts';
-import { checkAccountHealth } from './account/health.ts';
+import { searchEvents } from './collector/event-search.ts';
+import type { FoundEvent } from './collector/event-page.ts';
+import { refreshCatalog, saveFound, searchCatalog } from './event-catalog.ts';
+import { startCollection } from './collector/request.ts';
 import { lookupEvent } from './collector/event-lookup.ts';
 import { isShortLink, parseEventUrl, parseNewEvent, resolveShortLink, trackEvent } from './events.ts';
 import type { Env } from './platform.ts';
@@ -24,10 +26,12 @@ import { avatarPath, detectImageType, MAX_AVATAR_BYTES, removeAvatar, saveAvatar
 import { nameState, parseProfile, saveProfile, setVisibility } from './profile.ts';
 import { publicOrigin } from './email-layout.ts';
 import { feedbackEmail } from './owner-emails.ts';
+import { listFeedback } from './chat/store.ts';
 import { createAlert, deleteAlert, listAllAlerts, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
-import { handlePrivateRoute } from './private-routes.ts';
+import { handlePrivateQueue, handlePrivateRoute } from './private-routes.ts';
+import { handleChat } from './chat/routes.ts';
 
 export function hostAllowed(request: Request, env: Env) {
   if (!env.PUBLIC_HOSTNAME || env.PUBLIC_HOSTNAME.startsWith('REPLACE_')) return isLocalDevRequest(request, env);
@@ -177,6 +181,37 @@ async function createEvent(request: Request, env: Env, viewer: Viewer) {
   return json(result.body, { status: result.status });
 }
 
+/** Events on the marketplace that match a name, artist or venue, marked with what Tape already has. */
+async function searchEventsApi(url: URL, env: Env, viewer: Viewer) {
+  if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
+  const query = url.searchParams.get('q')?.trim() ?? '';
+  if (query.length < 2 || query.length > 100) return errorResponse(400, 'invalid_query');
+  if (!(await consume(env.DB, 'search:user:' + viewer.id, LIMITS.searchPerUser) && await consume(env.DB, 'search:global', LIMITS.searchGlobal))) return errorResponse(429, 'rate_limited');
+  // Tape's own list answers first: it is at once and free. `live` asks the marketplace, for an event listed since the list was read.
+  if (url.searchParams.get('live') !== 'true') {
+    const cached = await searchCatalog(env.DB, query);
+    if (cached.length) return searchReply(env, viewer, cached, true);
+  }
+  // A browser costs money, so it has its own limit and is only asked for when a plain request fails.
+  let spent = false;
+  const found = await searchEvents(query, async () => {
+    if (!env.KERNEL_API_KEY) return null;
+    spent = !(await consume(env.DB, 'search-browser:user:' + viewer.id, LIMITS.searchBrowserPerUser) && await consume(env.DB, 'search-browser:global', LIMITS.searchBrowserGlobal));
+    return spent ? null : env.KERNEL_API_KEY;
+  });
+  if (!found) return spent ? errorResponse(429, 'search_limit') : errorResponse(502, 'search_failed');
+  await saveFound(env.DB, found);
+  return searchReply(env, viewer, found, false);
+}
+
+/** `cached` says the events came from Tape's list, so the caller can offer to ask the marketplace as well. */
+async function searchReply(env: Env, viewer: Viewer, found: FoundEvent[], cached: boolean) {
+  const rows = await env.DB.prepare('SELECT e.id, EXISTS(SELECT 1 FROM user_events u WHERE u.user_id = ? AND u.event_id = e.id) AS tracking FROM events e WHERE e.active = 1 AND e.id IN (SELECT value FROM json_each(?))')
+    .bind(viewer.id, JSON.stringify(found.map((event) => event.slug))).all<{ id: string; tracking: number }>();
+  const onTape = new Map(rows.results.map((row) => [row.id, row.tracking === 1]));
+  return json({ cached, events: found.map(({ slug, performers: _performers, ...event }) => ({ ...event, url: 'https://www.crowdvolt.com/event/' + slug, eventId: onTape.has(slug) ? slug : null, tracking: onTape.get(slug) ?? false })) }, { headers: { 'cache-control': 'no-store' } });
+}
+
 async function lookupEventApi(request: Request, env: Env, viewer: Viewer) {
   if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
   let body: unknown;
@@ -196,12 +231,12 @@ async function lookupEventApi(request: Request, env: Env, viewer: Viewer) {
     if (watched === 'already') return json({ error: 'already_tracked', eventId: tracked.id }, { status: 409 });
     return json({ joined: true, eventId: tracked.id });
   }
-  if (!env.KERNEL_API_KEY) return errorResponse(503, 'lookup_unavailable');
   if (viewer.role === 'member') {
     const allowed = await consume(env.DB, 'lookup:user:' + viewer.id, LIMITS.lookupPerUser) && await consume(env.DB, 'lookup:global', LIMITS.lookupGlobal);
     if (!allowed) return errorResponse(429, 'rate_limited');
   }
   const result = await lookupEvent(env.KERNEL_API_KEY, eventUrl.canonicalUrl);
+  if (result.kind === 'unavailable') return errorResponse(503, 'lookup_unavailable');
   if (result.kind !== 'details') return errorResponse(502, result.kind === 'blocked' ? 'lookup_blocked' : 'lookup_failed');
   const details = { url: eventUrl.canonicalUrl, ...result.details };
   // A member cannot fill gaps by hand, so an incomplete read is a failed lookup for them.
@@ -253,26 +288,12 @@ async function alertsApi(request: Request, eventId: string, action: string, env:
   return errorResponse(405, 'method_not_allowed');
 }
 
-/**
- * Starts a collection and answers at once. The collection runs in the queue consumer, because a request is cancelled when the
- * browser disconnects and that would stop a collection halfway. Callers follow `collecting` on the event to see it finish.
- */
+/** Starts a collection and answers at once. Callers follow `collecting` on the event to see it finish. */
 async function refreshEventApi(eventId: string, env: Env, viewer: Viewer) {
-  if (!env.KERNEL_API_KEY) return errorResponse(503, 'collection_unavailable');
-  if (viewer.role === 'member') {
-    const allowed = await consume(env.DB, 'refresh:user:' + viewer.id, LIMITS.refreshPerUser) && await consume(env.DB, 'refresh:global', LIMITS.refreshGlobal);
-    if (!allowed) return errorResponse(429, 'rate_limited');
-  }
-  const claim = await claimRefresh(env, eventId);
-  if (claim.outcome !== 'claimed') return json({ outcome: claim.outcome }, { status: REFRESH_STATUS[claim.outcome] });
-  try {
-    await env.COLLECTION_QUEUE.send(claim.job);
-  } catch (error) {
-    console.error(JSON.stringify({ eventId, outcome: 'unqueued', message: error instanceof Error ? error.message : String(error) }));
-    await releaseRefresh(env, claim.job, 'collection_unqueued');
-    return errorResponse(503, 'collection_unavailable');
-  }
-  return json({ outcome: 'started' }, { status: REFRESH_STATUS.claimed });
+  const outcome = await startCollection(env, viewer, eventId);
+  if (outcome === 'unavailable') return errorResponse(503, 'collection_unavailable');
+  if (outcome === 'rate_limited') return errorResponse(429, 'rate_limited');
+  return json({ outcome }, { status: REFRESH_STATUS[outcome === 'started' ? 'claimed' : outcome] });
 }
 
 type TicketPrice = { ticketType: string; bestAskCents: number | null; bestBidCents: number | null };
@@ -442,11 +463,9 @@ async function createTokenApi(request: Request, env: Env, viewer: Viewer) {
   return json(created, { status: 201, headers: { 'cache-control': 'no-store' } });
 }
 
+/** Only expired rate limit counters are cleared. Collected prices and their run records are kept: the history cannot be collected again. */
 async function cleanup(env: Env) {
   await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(Math.floor(Date.now() / 1000) - 2 * 86400).run();
-  await env.DB.exec(
-    "DELETE FROM quote_rows WHERE observation_id IN (SELECT observation_id FROM snapshots WHERE created_at < datetime('now', '-90 days')); DELETE FROM snapshots WHERE created_at < datetime('now', '-90 days'); DELETE FROM collection_runs WHERE created_at < datetime('now', '-90 days'); DELETE FROM coverage_gaps WHERE observed_at < datetime('now', '-90 days'); DELETE FROM quarantined_runs WHERE created_at < datetime('now', '-90 days'); DELETE FROM collection_attempts WHERE started_at < datetime('now', '-90 days');"
-  );
 }
 
 /** `agentId` is set when an API token or OAuth grant made the request, and is that caller's id. Cookie sessions pass null. */
@@ -459,6 +478,9 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   const admin = viewer.role === 'admin';
   // A token reaches only the routes the agent tools use, whatever its owner's role.
   if (agentId && !tokenMayCall(request.method, url.pathname)) return errorResponse(403, 'token_forbidden');
+  // The in-app chat. Its tools come back through this router as the same person acting through an agent called `chat`, which holds them to the token allowlist, so the chat can never reach its own confirm route.
+  const chatMatch = url.pathname.match(/^\/api\/chat\/(.+)$/);
+  if (chatMatch && !agentId) return handleChat(request, env, viewer, { dispatch: (inner) => route(inner, rawEnv, viewer, 'chat', defer), defer });
   const privateResponse = await handlePrivateRoute(request, env, { viewer, agentId, defer });
   if (privateResponse) return privateResponse;
   if (url.pathname === '/api/me' && request.method === 'GET') {
@@ -515,7 +537,7 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   if (url.pathname === '/api/admin/users' && request.method === 'GET') return admin ? adminUsersApi(env.DB, rawEnv) : adminOnly();
   const archiveMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/archive$/);
   if (archiveMatch && request.method === 'POST') {
-    if (!admin || agentId) return adminOnly();
+    if (!admin) return adminOnly();
     const userId = decodeURIComponent(archiveMatch[1]);
     if (userId === viewer.id) return errorResponse(409, 'cannot_archive_self');
     const result = await archiveUser(env.DB, rawEnv, userId);
@@ -525,7 +547,7 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   }
   const nameMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/name$/);
   if (nameMatch && request.method === 'POST') {
-    if (!admin || agentId) return adminOnly();
+    if (!admin) return adminOnly();
     let body: unknown;
     try { body = await parseBody(request); } catch { return errorResponse(400, 'invalid_json'); }
     const parsed = parseProfile(body);
@@ -534,7 +556,7 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   }
   const restoreMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/restore$/);
   if (restoreMatch && request.method === 'POST') {
-    if (!admin || agentId) return adminOnly();
+    if (!admin) return adminOnly();
     const result = await restoreUser(env.DB, decodeURIComponent(restoreMatch[1]));
     if (result === 'not_found') return errorResponse(404, 'user_unavailable');
     return json({ restored: true, alreadyActive: result === 'not_archived' }, { headers: { 'cache-control': 'no-store' } });
@@ -558,28 +580,10 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
       return errorResponse(503, 'impersonation_unavailable');
     }
   }
-  if (url.pathname === '/api/account/connection' && request.method === 'GET') {
-    if (!admin) return adminOnly();
-    const result = await accountConnection(env, 'status');
-    return json(result.body, { status: result.status, headers: { 'cache-control': 'no-store' } });
-  }
-  if (url.pathname === '/api/account/connection/check' && request.method === 'POST') {
-    if (!admin) return adminOnly();
-    const outcome = await checkAccountHealth(env, false, defer);
-    if (outcome === 'started') return json({ ...(await accountConnection(env, 'status')).body, checking: true }, { status: 202, headers: { 'cache-control': 'no-store' } });
-    if (outcome !== 'checked') return errorResponse(outcome === 'busy' ? 409 : 503, outcome);
-    const result = await accountConnection(env, 'status');
-    return json(result.body, { status: result.status, headers: { 'cache-control': 'no-store' } });
-  }
-  const accountAction = url.pathname.match(/^\/api\/account\/connection\/(start|finish|close|resume)$/);
-  if (accountAction && request.method === 'POST') {
-    if (!admin) return adminOnly();
-    const result = await accountConnection(env, accountAction[1] as 'start' | 'finish' | 'close' | 'resume');
-    return json(result.body, { status: result.status, headers: { 'cache-control': 'no-store' } });
-  }
   if (url.pathname === '/api/overview' && request.method === 'GET') return overviewApi(url, env, viewer);
   if (url.pathname === '/api/events' && request.method === 'GET') return eventsApi(url, env, viewer);
   if (url.pathname === '/api/events' && request.method === 'POST') return createEvent(request, env, viewer);
+  if (url.pathname === '/api/events/search' && request.method === 'GET') return searchEventsApi(url, env, viewer);
   if (url.pathname === '/api/events/lookup' && request.method === 'POST') return lookupEventApi(request, env, viewer);
   if (url.pathname === '/api/events/track' && request.method === 'POST') return trackEventUrlApi(request, env, viewer);
   // Token management is for a signed-in browser session only (tokenMayCall keeps tokens out), so a leaked token cannot mint another.
@@ -599,6 +603,7 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
     return json(await listAudit(env.DB, { table: url.searchParams.get('table') || undefined, rowId: url.searchParams.get('row') || undefined, actor: url.searchParams.get('actor') || undefined, before: number('before'), limit: number('limit') }), { headers: { 'cache-control': 'no-store' } });
   }
   if (url.pathname === '/api/coverage' && request.method === 'GET') return admin ? coverageApi(env) : adminOnly();
+  if (url.pathname === '/api/admin/chat-feedback' && request.method === 'GET') return admin ? json({ feedback: await listFeedback(env.DB, viewer.id) }, { headers: { 'cache-control': 'no-store' } }) : adminOnly();
   if (url.pathname === '/api/collector-status' && request.method === 'GET') return statusApi(env, viewer);
   if (url.pathname === '/api/me/collection' && request.method === 'POST') return updateMyCollection(request, env, viewer);
   if (url.pathname === '/api/collector-state' && request.method === 'POST') return admin ? updateCollectorState(request, env) : adminOnly();
@@ -705,6 +710,7 @@ export default {
   },
   /** Runs the collections that were queued: a refresh the API claimed, or a due event the cron tick found. One message is one collection, and the consumer is not tied to any browser. */
   async queue(batch: MessageBatch<CollectionJob>, env: Env) {
+    if (await handlePrivateQueue(batch, env)) return;
     const system = { ...env, DB: auditedDb(env.DB, 'system:collector') };
     for (const message of batch.messages) {
       const job = message.body;
@@ -732,7 +738,7 @@ export default {
     if (controller.cron === '0 */6 * * *') {
       const system = { ...env, DB: auditedDb(env.DB, 'system:maintenance') };
       await cleanup(system);
-      await checkAccountHealth(system, true);
+      await refreshCatalog(system);
     }
   }
 };

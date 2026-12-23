@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import worker from '../src/index.ts';
 import { createToken } from '../src/tokens.ts';
 import { sha256Hex } from '../src/limits.ts';
-import { TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { PUBLIC_TOOLS, TOOLS } from '../../../packages/contracts/src/agent.ts';
 import type { Env } from '../src/platform.ts';
 import { createDb, loadEntry, memoryKv } from './support.ts';
 
@@ -137,25 +137,29 @@ test('a blocked address, a removed user or closed sign-ups stop a token at once'
   sqlite.close();
 });
 
-test('a token never reaches admin routes, the CrowdVolt connection or token management, even for an admin owner', async () => {
+test('admin routes open to an admin owner\'s token and not a member\'s, and token management stays closed to both', async () => {
   const { sqlite, agent, mint } = setup();
   const member = (await mint('member:alice')).token, admin = (await mint('1')).token;
+  const call = (token: string, [method, path, body]: [string, string, unknown?]) => agent(token)(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const adminOnly: Array<[string, string, unknown?]> = [
+    ['GET', '/api/coverage'], ['GET', '/api/audit'], ['GET', '/api/admin/users'], ['POST', '/api/collector-state', { paused: true, reason: 'x' }], ['POST', '/api/events/alpha/schedule', { paused: true }]
+  ];
+  for (const request of adminOnly) {
+    const refused = await call(member, request);
+    assert.deepEqual([refused.status, ((await refused.json()) as { error: string }).error], [403, 'admin_required'], request.join(' '));
+    const allowed = await call(admin, request);
+    assert.equal(allowed.status, 200, request.join(' '));
+  }
   const closed: Array<[string, string, unknown?]> = [
-    ['POST', '/api/collector-state', { paused: true, reason: 'x' }], ['GET', '/api/coverage'], ['GET', '/api/collector-status'], ['POST', '/api/events/alpha/schedule', { paused: true }],
-    ['GET', '/api/account/connection'], ['POST', '/api/account/connection/start'], ['POST', '/api/account/connection/check'], ['POST', '/api/account/connection/finish'],
-    ['GET', '/api/tokens'], ['POST', '/api/tokens', { name: 'mint another' }], ['DELETE', '/api/tokens/anything'], ['POST', '/api/events', {}], ['POST', '/api/events/lookup', { url: 'https://www.crowdvolt.com/event/x' }], ['GET', '/api/overview']
+    ['GET', '/api/tokens'], ['POST', '/api/tokens', { name: 'mint another' }], ['DELETE', '/api/tokens/anything'], ['POST', '/api/admin/impersonation', { userId: 'x' }],
+    ['GET', '/api/oauth/grants'], ['GET', '/api/collector-status'], ['POST', '/api/events', {}], ['POST', '/api/events/lookup', { url: 'https://www.crowdvolt.com/event/x' }], ['GET', '/api/overview']
   ];
   for (const token of [member, admin]) {
-    for (const [method, path, body] of closed) {
-      const response = await agent(token)(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      assert.equal(response.status, 403, `${method} ${path}`);
-      assert.equal(((await response.json()) as { error: string }).error, 'token_forbidden');
+    for (const request of closed) {
+      const response = await call(token, request);
+      assert.deepEqual([response.status, ((await response.json()) as { error: string }).error], [403, 'token_forbidden'], request.join(' '));
     }
   }
-  // Browser sessions keep their admin access, and a member's session is still refused.
-  const { admin: adminSession, alice } = setup();
-  assert.equal((await adminSession('/api/coverage')).status, 200);
-  assert.equal((await alice('/api/coverage')).status, 403);
   sqlite.close();
 });
 
@@ -226,7 +230,8 @@ test('the SDK client connects to /mcp with an API token and lists the registry\'
   assert.equal(client.getServerVersion()?.name, 'tape');
   assert.match(client.getInstructions() ?? '', /list_events/);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), TOOLS.map((tool) => tool.name).sort());
+  // A build's own tools are listed only for people it lets in, and nobody is here.
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), PUBLIC_TOOLS.map((tool) => tool.name).sort());
   for (const tool of tools) {
     assert.ok((tool.description ?? '').length > 20, tool.name);
     assert.equal(tool.inputSchema.type, 'object');

@@ -5,17 +5,16 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
 import { AlertForm, useAlertMutations } from '@/components/alerts';
+import { Page } from '@/components/page';
 import { alertsLeft, alertSentence, alertStatus, MAX_ALERTS_PER_EVENT, money, pickableEvents, relativeTime, type AlertWithEvent } from '@/lib/alerts';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
-import pluralize from 'pluralize';
 
 type PickableEvent = { id: string; title: string; venue: string; startsAt: string; tracking: boolean; ended: boolean };
 type AllAlerts = { alerts: AlertWithEvent[]; truncated: boolean };
@@ -71,7 +70,7 @@ function AddAlertDialog({ open, onOpenChange, events, alerts }: { open: boolean;
   const close = (next: boolean) => { if (!next) { add.reset(); setPicked(null); } onOpenChange(next); };
   return <Dialog open={open} onOpenChange={close}>
     <DialogContent className="sm:max-w-xl">
-      <DialogHeader><DialogTitle>Add alert</DialogTitle><DialogDescription>Get an email and a notification when an event’s best ask or bid reaches a price.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Add alert</DialogTitle><DialogDescription>You get an email and a notification.</DialogDescription></DialogHeader>
       {events.length === 0
         ? <p className="text-sm text-muted-foreground">You aren’t tracking an upcoming event. <a className="underline underline-offset-4" href={TRACK_EVENT_HREF}>Add an event</a> to set an alert on it.</p>
         : <AlertForm ticketTypes={types.data ?? []} editing={null} disabled={!picked || left === 0 || types.isPending && !!picked} saving={add.isPending}
@@ -158,20 +157,19 @@ export function AlertsPage({ events }: { events: PickableEvent[] }) {
   const columns = useMemo(() => columnsFor(fetchedAt, setEditing, setDeleting), [fetchedAt]);
   const choices = useMemo(() => pickableEvents(events), [events]);
   const addButton = <Button size="sm" onClick={() => { setAdding(true); }}><Plus data-icon="inline-start" />Add alert</Button>;
-  return <div className="space-y-4">
-    <h1 className="text-2xl font-semibold tracking-tight">Alerts</h1>
+  return <Page title="Alerts">
     {query.isError && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">Couldn’t load your alerts. Reload to try again.</div>}
     {alerts && alerts.length === 0
       ? <Card><CardContent><Empty className="border-0">
         <EmptyHeader>
           <EmptyMedia variant="icon"><BellRing /></EmptyMedia>
           <EmptyTitle>No alerts yet</EmptyTitle>
-          <EmptyDescription>An alert emails you and adds a notification when an event’s best ask or best bid reaches a price you choose. Add one here for any event you track.</EmptyDescription>
+          <EmptyDescription>Get an email and a notification when a price reaches your target.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>{addButton}</EmptyContent>
       </Empty></CardContent></Card>
       : !query.isError && <Card>
-        <CardHeader><CardTitle>Your alerts</CardTitle><CardDescription>{alerts ? pluralize('alert', alerts.length, true) + ' across your events. You get one email and notification each time a price reaches its target.' : <Skeleton className="h-4 w-64 max-w-full" />}</CardDescription><CardAction>{addButton}</CardAction></CardHeader>
+        <CardHeader><CardTitle>Your alerts</CardTitle><CardAction>{addButton}</CardAction></CardHeader>
         <CardContent className="space-y-3">
           <DataTable columns={columns} data={alerts ?? []} loading={!alerts} filterColumn="event" placeholder="Filter alerts…" empty="No alerts match." filters={FILTERS} onRowClick={(alert) => { navigate(eventHref(alert.event.id)); }} initialSorting={[{ id: 'startsAt', desc: false }, { id: 'side', desc: false }, { id: 'price', desc: false }]} />
           {query.data?.truncated && <p className="text-sm text-muted-foreground">Showing your newest {alerts?.length} alerts.</p>}
@@ -180,5 +178,5 @@ export function AlertsPage({ events }: { events: PickableEvent[] }) {
     <AddAlertDialog open={adding} onOpenChange={setAdding} events={choices} alerts={alerts ?? []} />
     <EditAlertDialog alert={editing} onClose={() => { setEditing(null); }} />
     <DeleteAlertDialog alert={deleting} onClose={() => { setDeleting(null); }} />
-  </div>;
+  </Page>;
 }

@@ -58,14 +58,15 @@ export function useAlertMutations() {
  * `onSubmit` says whether it saved, so a refused one keeps what was typed. A ticket type that is not one of `ticketTypes` counts as any,
  * except on an alert being edited, which keeps its own.
  */
-export function AlertForm({ ticketTypes, editing, disabled, saving, leading, onSubmit, onCancel }: { ticketTypes: string[]; editing: AlertRule | null; disabled: boolean; saving: boolean; leading?: ReactNode; onSubmit: (rule: AlertRule) => Promise<boolean>; onCancel?: () => void }) {
+export function AlertForm({ ticketTypes, startType = null, editing, disabled, saving, leading, onSubmit, onCancel }: { ticketTypes: string[]; /** The type a new alert starts on. */ startType?: string | null; editing: AlertRule | null; disabled: boolean; saving: boolean; leading?: ReactNode; onSubmit: (rule: AlertRule) => Promise<boolean>; onCancel?: () => void }) {
   const [side, setSide] = useState<AlertSide>(editing?.side ?? 'ask');
   const [direction, setDirection] = useState<AlertDirection>(editing?.direction ?? 'below');
-  const [chosenType, setTicketType] = useState(editing?.ticketType ?? ANY);
+  const [chosenType, setTicketType] = useState(editing ? editing.ticketType ?? ANY : null);
   const [price, setPrice] = useState(editing ? (editing.priceCents / 100).toFixed(2) : '');
   const [invalid, setInvalid] = useState(false);
   const types = editing?.ticketType && !ticketTypes.includes(editing.ticketType) ? [editing.ticketType, ...ticketTypes] : ticketTypes;
-  const ticketType = types.includes(chosenType) ? chosenType : ANY;
+  const picked = chosenType ?? startType ?? ANY;
+  const ticketType = types.includes(picked) ? picked : ANY;
   const submit = async () => {
     const priceCents = parseDollars(price);
     setInvalid(priceCents === null);
@@ -88,13 +89,13 @@ export function AlertForm({ ticketTypes, editing, disabled, saving, leading, onS
         <FieldLabel htmlFor="alert-price">Amount</FieldLabel>
         <InputGroup className="w-32">
           <InputGroupAddon>$</InputGroupAddon>
-          <InputGroupInput id="alert-price" name="price" inputMode="decimal" autoComplete="off" placeholder="0.00" value={price} aria-invalid={invalid || undefined} aria-describedby={invalid ? 'alert-price-error' : undefined} onChange={(change) => { setPrice(change.target.value); setInvalid(false); }} />
+          <InputGroupInput id="alert-price" name="price" autoFocus={!!editing} inputMode="decimal" autoComplete="off" placeholder="0.00" value={price} aria-invalid={invalid || undefined} aria-describedby={invalid ? 'alert-price-error' : undefined} onChange={(change) => { setPrice(change.target.value); setInvalid(false); }} />
         </InputGroup>
       </Field>
       <Field className="w-auto">
         <FieldLabel htmlFor="alert-ticket-type">Ticket type</FieldLabel>
         <Select value={ticketType} onValueChange={(next) => { setTicketType(String(next)); }}>
-          <SelectTrigger id="alert-ticket-type" className="max-w-full min-w-44"><SelectValue>{ticketType === ANY ? 'Any ticket type' : ticketType}</SelectValue></SelectTrigger>
+          <SelectTrigger id="alert-ticket-type" className="max-w-full"><SelectValue>{ticketType === ANY ? 'Any ticket type' : ticketType}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>Any ticket type</SelectItem>
             {types.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
@@ -111,21 +112,26 @@ export function AlertForm({ ticketTypes, editing, disabled, saving, leading, onS
 }
 
 /** The whole row opens the alert for editing. The text is its keyboard target, and the remove button sits outside it. */
-function AlertRow({ alert, editing, removing, onEdit, onRemove }: { alert: Alert; editing: boolean; removing: boolean; onEdit: () => void; onRemove: () => void }) {
-  return <Item variant="outline" size="sm" className={cn('cursor-pointer hover:bg-muted/50', editing && 'border-ring bg-muted/50')} onClick={onEdit}>
-    <ItemContent role="button" tabIndex={0} aria-label={'Edit alert: ' + alertSentence(alert)} aria-pressed={editing} onKeyDown={(key) => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); onEdit(); } }}>
+const rowId = (id: string) => 'alert-row-' + id;
+
+function AlertRow({ alert, editing, removing, readOnly, onEdit, onRemove }: { alert: Alert; editing: boolean; removing: boolean; readOnly: boolean; onEdit: () => void; onRemove: () => void }) {
+  return <Item variant="outline" size="sm" className={cn(!readOnly && 'cursor-pointer hover:bg-muted/50', editing && 'border-ring bg-muted/50')} onClick={readOnly ? undefined : onEdit}>
+    <ItemContent {...(!readOnly && { id: rowId(alert.id), role: 'button', tabIndex: 0, 'aria-label': 'Edit alert: ' + alertSentence(alert), 'aria-pressed': editing, onKeyDown: (key: React.KeyboardEvent) => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); onEdit(); } } })}>
       <ItemTitle>{alertSentence(alert)}</ItemTitle>
       <ItemDescription>{alert.ticketType ?? 'Any ticket type'}</ItemDescription>
     </ItemContent>
     <ItemActions>
-      <Badge variant={alert.matched ? 'secondary' : 'outline'}>{alertStatus(alert)}</Badge>
+      <Badge variant={!readOnly && alert.matched ? 'secondary' : 'outline'}>{readOnly ? 'Ended' : alertStatus(alert)}</Badge>
       <Button variant="ghost" size="icon" aria-label={'Remove alert: ' + alertSentence(alert)} disabled={removing} onClick={(click) => { click.stopPropagation(); onRemove(); }}>{removing ? <LoaderCircle className="animate-spin" /> : <Trash2 />}</Button>
     </ItemActions>
   </Item>;
 }
 
-/** Email me when the best ask or bid reaches a price. Checked after every complete snapshot; one email each time the price gets there. */
-export function EventAlerts({ eventId, ticketTypes, tracking }: { eventId: string; ticketTypes: string[]; tracking: boolean }) {
+/**
+ * Email me when the best ask or bid reaches a price. Checked after every complete snapshot; one email each time the price gets there.
+ * The form and the list sit in different places on the event page, so this gives both and keeps which alert is being edited.
+ */
+export function useEventAlerts({ eventId, ticketTypes, startType, tracking, ended, onEdit }: { eventId: string; ticketTypes: string[]; startType: string | null; tracking: boolean; ended: boolean; onEdit: () => void }) {
   const query = useQuery(alertsQuery(eventId));
   const alerts = query.data ?? null;
   const { add, update, remove } = useAlertMutations();
@@ -133,26 +139,31 @@ export function EventAlerts({ eventId, ticketTypes, tracking }: { eventId: strin
   const editing = alerts?.find((alert) => alert.id === editingId) ?? null;
   const full = (alerts?.length ?? 0) >= MAX_ALERTS_PER_EVENT;
   const saving = editing ? update : add;
-  const error = add.isError ? add.error.message : update.isError ? update.error.message : remove.isError ? remove.error.message : null;
+  const saveError = add.isError ? add.error.message : update.isError ? update.error.message : null;
   const startEditing = (id: string | null) => { add.reset(); update.reset(); remove.reset(); setEditingId(id); };
   const submit = (rule: AlertRule) => (editing ? update.mutateAsync({ eventId, id: editing.id, rule }) : add.mutateAsync({ eventId, rule })).then(() => { if (editing) setEditingId(null); return true; }, () => false);
 
-  return <Card>
-    <CardHeader><CardTitle>Alerts</CardTitle><CardDescription>Get an email and notification when the best bid or ask reaches your price.</CardDescription></CardHeader>
-    <CardContent className="flex flex-col gap-4">
+  const form = <div className="flex flex-col gap-3">
+    {!tracking ? <p className="text-sm text-muted-foreground">Track this event to set alerts.</p> : <>
+      <AlertForm key={editing?.id ?? 'new'} ticketTypes={ticketTypes} startType={startType} editing={editing} disabled={(full && !editing) || !alerts} saving={saving.isPending} onSubmit={submit} onCancel={editing ? () => { startEditing(null); document.getElementById(rowId(editing.id))?.focus(); } : undefined} />
+      {saveError && <div role="alert" className="text-sm text-destructive">{saveError}</div>}
+      <p className="text-sm text-muted-foreground">
+        You get one email and notification when the price reaches your target. If it moves away and comes back, you get another.
+        {full && !editing && ` You have ${MAX_ALERTS_PER_EVENT} alerts, the most for one event.`}
+      </p>
+    </>}
+  </div>;
+
+  const list = query.isError || (alerts && alerts.length > 0) ? <Card>
+    <CardHeader><CardTitle>Your alerts</CardTitle>{ended && <CardDescription>This event has ended, so its alerts no longer run.</CardDescription>}</CardHeader>
+    <CardContent className="flex flex-col gap-3">
       {query.isError && <div role="alert" className="text-sm text-destructive">Couldn’t load your alerts.</div>}
-      {!tracking && <p className="text-sm text-muted-foreground">Track this event to set alerts.</p>}
-      {tracking && <>
-        <AlertForm key={editing?.id ?? 'new'} ticketTypes={ticketTypes} editing={editing} disabled={(full && !editing) || !alerts} saving={saving.isPending} onSubmit={submit} onCancel={editing ? () => { startEditing(null); } : undefined} />
-        {error && <div role="alert" className="text-sm text-destructive">{error}</div>}
-        <p className="text-sm text-muted-foreground">
-          You get one email and notification when the price reaches your target. If it moves away and comes back, you get another.
-          {full && !editing && ` You have ${MAX_ALERTS_PER_EVENT} alerts, the most for one event.`}
-        </p>
-      </>}
+      {remove.isError && <div role="alert" className="text-sm text-destructive">{remove.error.message}</div>}
       {alerts && alerts.length > 0 && <ItemGroup className="gap-2">
-        {alerts.map((alert) => <AlertRow key={alert.id} alert={alert} editing={alert.id === editing?.id} removing={remove.isPending && remove.variables?.id === alert.id} onEdit={() => { if (alert.id !== editingId) startEditing(alert.id); }} onRemove={() => { if (alert.id === editingId) setEditingId(null); remove.mutate({ eventId, id: alert.id }); }} />)}
+        {alerts.map((alert) => <AlertRow key={alert.id} alert={alert} editing={alert.id === editing?.id} readOnly={ended || !tracking} removing={remove.isPending && remove.variables?.id === alert.id} onEdit={() => { if (alert.id !== editingId) startEditing(alert.id); onEdit(); }} onRemove={() => { if (alert.id === editingId) setEditingId(null); remove.mutate({ eventId, id: alert.id }); }} />)}
       </ItemGroup>}
     </CardContent>
-  </Card>;
+  </Card> : null;
+
+  return { form, list, stopEditing: () => { if (editingId) startEditing(null); } };
 }

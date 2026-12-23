@@ -12,6 +12,11 @@ export const LIMITS = {
   signinGlobal: { limit: 40, windowSeconds: HOUR },
   lookupPerUser: { limit: 10, windowSeconds: DAY },
   lookupGlobal: { limit: 100, windowSeconds: DAY },
+  // Search as you type. A plain request is free; the browser it falls back to is not.
+  searchPerUser: { limit: 300, windowSeconds: HOUR },
+  searchGlobal: { limit: 3000, windowSeconds: HOUR },
+  searchBrowserPerUser: { limit: 100, windowSeconds: DAY },
+  searchBrowserGlobal: { limit: 300, windowSeconds: DAY },
   refreshPerUser: { limit: 20, windowSeconds: DAY },
   refreshGlobal: { limit: 200, windowSeconds: DAY },
   avatarPerUser: { limit: 20, windowSeconds: HOUR },
@@ -19,6 +24,9 @@ export const LIMITS = {
   // Price alert emails share the account's Email Sending quota with sign-in links. An alert only sends when a price reaches its target, so these are backstops.
   alertEmailPerUser: { limit: 100, windowSeconds: DAY },
   alertEmailGlobal: { limit: 200, windowSeconds: DAY },
+  // Chat messages each cost model tokens. This one has no admin exemption: it is a spending backstop.
+  chatPerUser: { limit: 100, windowSeconds: DAY },
+  chatSuggestionsPerUser: { limit: 3, windowSeconds: DAY },
   // Per API token. Costly actions (lookup, refresh) also spend the per-user daily quotas above.
   tokenRequests: { limit: 120, windowSeconds: 60 }
 } as const satisfies Record<string, Limit>;

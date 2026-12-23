@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { ArgError, describeError, ERROR_MESSAGES, parseToolArgs, TOKEN_PREFIX, TOOLS } from '../src/agent.ts';
+import { ArgError, describeError, ERROR_MESSAGES, parseToolArgs, PUBLIC_TOOLS, TOKEN_PREFIX, TOOLS } from '../src/agent.ts';
 
 test('every tool has a unique name, a description and a zod schema that rejects bad arguments', () => {
   assert.equal(new Set(TOOLS.map((tool) => tool.name)).size, TOOLS.length);
@@ -43,7 +43,7 @@ test('alert tools take dollars and send whole cents, and a rule is always comple
 });
 
 test('no tool writes price data: agents track events, read prices and manage their own alerts and notifications, nothing else', () => {
-  assert.deepEqual(TOOLS.map((item) => item.name).sort(), ['create_alert', 'delete_alert', 'get_history', 'get_order_book', 'get_schedule', 'join_event', 'list_alerts', 'list_events', 'list_notifications', 'mark_notifications_read', 'set_collection_paused', 'stop_tracking', 'take_snapshot', 'track_event', 'update_alert']);
+  assert.deepEqual(PUBLIC_TOOLS.map((item) => item.name).sort(), ['create_alert', 'delete_alert', 'get_history', 'get_order_book', 'get_schedule', 'join_event', 'list_alerts', 'list_events', 'list_notifications', 'mark_notifications_read', 'search_events', 'set_collection_paused', 'stop_tracking', 'take_snapshot', 'track_event', 'update_alert']);
 });
 
 test('error codes have a plain sentence, and unknown ones fall back to the status', () => {

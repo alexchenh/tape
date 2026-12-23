@@ -9,12 +9,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/mcp": "^2",
+    "@ai-sdk/provider": "^4",
     "@auth/core": "^0.41.3",
     "@auth/d1-adapter": "^1.11.3",
     "@cfworker/json-schema": "^4.1.8",
     "@cloudflare/workers-oauth-provider": "^1.4.2",
     "@crowdvolt/contracts": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "agents": "^0.37.1",
+    "ai": "^7",
     "pluralize": "^8.0.0",
     "zod": "^4.6.7"
   },

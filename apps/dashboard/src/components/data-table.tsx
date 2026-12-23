@@ -34,13 +34,15 @@ export function SortHeader<T extends RowData>({ column, label, className }: { co
 const ALL = '__all__';
 export type TableFilter = { column: string; label: string; options: { value: string; label: string }[] };
 
-export function DataTable<T extends RowData>({ columns, data, filterColumn, placeholder, empty, loading = false, onRowClick, filters = [], pageSize = 10, initialSorting = [] }: {
+export function DataTable<T extends RowData>({ columns, data, filterColumn, placeholder, empty, loading = false, onRowClick, filters = [], pageSize = 10, initialSorting = [], hidden = [] }: {
   columns: ColumnDef<TableFeatures, T>[]; data: T[]; filterColumn: string; placeholder: string; empty: string; loading?: boolean; onRowClick?: (row: T) => void;
   filters?: TableFilter[]; pageSize?: number; initialSorting?: SortingState;
+  /** Column ids left off screen, such as on a phone. They still filter and sort. */
+  hidden?: string[];
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const table = useTable({ features: tableFeaturesConfig, data, columns, onSortingChange: setSorting, onColumnFiltersChange: setColumnFilters, state: { sorting, columnFilters }, initialState: { pagination: { pageIndex: 0, pageSize } } });
+  const table = useTable({ features: tableFeaturesConfig, data, columns, onSortingChange: setSorting, onColumnFiltersChange: setColumnFilters, state: { sorting, columnFilters, columnVisibility: Object.fromEntries(hidden.map((id) => [id, false])) }, initialState: { pagination: { pageIndex: 0, pageSize } } });
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2.5">
       <div className="relative w-full sm:max-w-xs">
@@ -51,7 +53,7 @@ export function DataTable<T extends RowData>({ columns, data, filterColumn, plac
         const current = (table.getColumn(filter.column)?.getFilterValue() as string) ?? '';
         const label = filter.options.find((option) => option.value === current)?.label;
         return <Select key={filter.column} value={current || ALL} onValueChange={(next) => table.getColumn(filter.column)?.setFilterValue(next === ALL ? undefined : String(next))}>
-          <SelectTrigger aria-label={filter.label} className="min-w-36"><SelectValue>{filter.label}: {label ?? 'all'}</SelectValue></SelectTrigger>
+          <SelectTrigger aria-label={filter.label}><SelectValue>{filter.label}: {label ?? 'all'}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value={ALL}>{filter.label}: all</SelectItem>{filter.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>;
       })}
@@ -59,7 +61,7 @@ export function DataTable<T extends RowData>({ columns, data, filterColumn, plac
     <div className="overflow-hidden rounded-lg border border-border/80">
       <Table>
         <TableHeader className="bg-muted/40">{table.getHeaderGroups().map(group => <TableRow key={group.id}>{group.headers.map(header => <TableHead key={header.id} aria-sort={header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : undefined}>{header.isPlaceholder ? null : <table.FlexRender header={header} />}</TableHead>)}</TableRow>)}</TableHeader>
-        <TableBody>{loading ? Array.from({ length: 5 }, (_, row) => <TableRow key={row}>{columns.map((_, cell) => <TableCell key={cell}><Skeleton className={cell === 0 ? 'h-9 w-40' : 'h-4 w-16'} /></TableCell>)}</TableRow>) : table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <TableRow key={row.id} className={cn('[--avatar-ring:var(--card)] hover:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] has-aria-expanded:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] data-[state=selected]:[--avatar-ring:var(--muted)]', onRowClick && 'cursor-pointer')} onClick={onRowClick ? () => onRowClick(row.original) : undefined}>{row.getVisibleCells().map((cell, index) => <TableCell key={cell.id}>{onRowClick && index === 0 ? <button type="button" className="w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => { event.stopPropagation(); onRowClick(row.original); }}><table.FlexRender cell={cell} /></button> : <table.FlexRender cell={cell} />}</TableCell>)}</TableRow>) : null}</TableBody>
+        <TableBody>{loading ? Array.from({ length: 5 }, (_, row) => <TableRow key={row}>{table.getVisibleLeafColumns().map((_, cell) => <TableCell key={cell}><Skeleton className={cell === 0 ? 'h-9 w-40' : 'h-4 w-16'} /></TableCell>)}</TableRow>) : table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <TableRow key={row.id} className={cn('[--avatar-ring:var(--card)] hover:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] has-aria-expanded:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] data-[state=selected]:[--avatar-ring:var(--muted)]', onRowClick && 'cursor-pointer')} onClick={onRowClick ? () => onRowClick(row.original) : undefined}>{row.getVisibleCells().map((cell, index) => <TableCell key={cell.id}>{onRowClick && index === 0 ? <button type="button" className="w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => { event.stopPropagation(); onRowClick(row.original); }}><table.FlexRender cell={cell} /></button> : <table.FlexRender cell={cell} />}</TableCell>)}</TableRow>) : null}</TableBody>
       </Table>
       {!loading && !table.getRowModel().rows.length && <div role="status" className="flex min-h-32 items-center justify-center px-6 text-center text-sm text-muted-foreground">{empty}</div>}
     </div>

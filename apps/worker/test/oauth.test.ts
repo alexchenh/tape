@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { Env } from '../src/platform.ts';
-import { TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { ADMIN_TOOLS, PUBLIC_TOOLS } from '../../../packages/contracts/src/agent.ts';
 import { createDb, loadEntry, memoryKv } from './support.ts';
 
 const entry = await loadEntry();
@@ -149,7 +149,7 @@ test('the official SDK client connects with no manual token: discovery, registra
   app.saved = { ...app.saved, access_token: 'expired', expires_in: 0 };
   const refreshed = clientFor();
   await refreshed.connect(transportFor(s, app));
-  assert.equal((await refreshed.listTools()).tools.length, TOOLS.length);
+  assert.equal((await refreshed.listTools()).tools.length, PUBLIC_TOOLS.length);
   assert.notEqual(app.saved!.access_token, firstAccess);
   assert.notEqual(app.saved!.access_token, 'expired');
 
@@ -173,13 +173,13 @@ test('an OAuth grant gets the same access as an API token and no more', async ()
   const s = setup();
   const app = new TestApp();
   const { client } = await connectWithOAuth(s, app, '1');
-  assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).sort().length, TOOLS.length);
-  // The tool surface cannot reach admin routes or the account connection, even for an admin owner.
+  // An admin's grant is offered the admin tools too, and they work.
+  assert.equal((await client.listTools()).tools.length, PUBLIC_TOOLS.length + ADMIN_TOOLS.length);
+  assert.equal((await client.callTool({ name: 'list_users', arguments: {} }) as { isError?: boolean }).isError, undefined);
   assert.equal((await client.callTool({ name: 'list_events', arguments: {} }) as { isError?: boolean }).isError, undefined);
   // The access token is only good at /mcp. The REST API and dashboard routes refuse it.
   const bearer = { authorization: 'Bearer ' + app.saved!.access_token };
   assert.equal((await s.fetchEntry('http://localhost/api/events', { headers: bearer })).status, 401);
-  assert.equal((await s.fetchEntry('http://localhost/api/account/connection', { headers: bearer })).status, 401);
   assert.equal((await s.fetchEntry('http://localhost/api/collector-state', { method: 'POST', headers: bearer, body: '{}' })).status, 401);
   // And it cannot mint API tokens or approve other apps: those routes are cookie-only.
   assert.equal((await s.fetchEntry('http://localhost/api/tokens', { method: 'POST', headers: { ...bearer, 'content-type': 'application/json' }, body: '{"name":"x"}' })).status, 401);
@@ -191,12 +191,12 @@ test('an OAuth grant stops the moment its owner is no longer allowed, and shares
   const s = setup();
   const app = new TestApp();
   const { client } = await connectWithOAuth(s, app);
-  assert.equal((await client.listTools()).tools.length, TOOLS.length);
+  assert.equal((await client.listTools()).tools.length, PUBLIC_TOOLS.length);
   // Local dev identities only resolve on a local dev request; outside one the owner no longer resolves, as for a removed or blocked user.
   s.env.ENVIRONMENT = 'production'; s.env.PUBLIC_HOSTNAME = 'localhost';
   await assert.rejects(client.listTools(), /401|invalid_token|Unauthorized/);
   s.env.ENVIRONMENT = 'development';
-  assert.equal((await client.listTools()).tools.length, TOOLS.length);
+  assert.equal((await client.listTools()).tools.length, PUBLIC_TOOLS.length);
   s.sqlite.close();
 });
 
@@ -266,7 +266,7 @@ test('API tokens keep working at /mcp next to OAuth, and a user only lists and r
   const viaToken = new StreamableHTTPClientTransport(MCP_URL, { fetch: s.fetchEntry as typeof fetch, requestInit: { headers: { authorization: 'Bearer ' + minted.token } } });
   const client = clientFor();
   await client.connect(viaToken);
-  assert.equal((await client.listTools()).tools.length, TOOLS.length);
+  assert.equal((await client.listTools()).tools.length, PUBLIC_TOOLS.length);
   s.sqlite.close();
 });
 

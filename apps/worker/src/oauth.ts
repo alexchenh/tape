@@ -11,14 +11,15 @@ import type { Viewer } from './tenancy.ts';
  * there is no session, then calls the two cookie-only endpoints below, which wrap the library's consent helpers (they bind the
  * approval to this browser, work once, and forbid framing). A grant is for the signed-in user and nothing else: its tokens resolve
  * to that user's viewer on /mcp, with the same route allowlist, limits and agent-only data rules as an API token.
+ * The role is read on every request, so an admin's apps get the admin tools and lose them when the person stops being an admin.
  */
 
 /** What a grant stores and what /mcp receives as ctx.props. The user is the only identity; the client's name is never an authority. */
 export type OAuthProps = { userId: string };
 
 /**
- * Scopes are not implemented yet: every grant carries the same access as the user's API tokens (the agent routes, never admin and
- * never the CrowdVolt connection). To add them, advertise `scopesSupported` in entry.ts, let the consent page show and narrow them,
+ * Scopes are not implemented yet: every grant carries the same access as the user's API tokens (the agent routes, admin ones for an
+ * admin). To add them, advertise `scopesSupported` in entry.ts, let the consent page show and narrow them,
  * return the approved list here, and check `ctx.auth.scope` in the /mcp handler before running a tool.
  */
 export const grantedScopes = (_requested: string[]): string[] => [];
@@ -50,7 +51,7 @@ export async function consentDetailsApi(request: Request, env: Env, viewer: View
     headers.set('cache-control', 'no-store');
     return new Response(JSON.stringify({
       handle: consent.handle, clientName: details.clientName, clientDomain: details.clientDomain ?? null, redirectHost: details.redirectHost,
-      redirectIsLoopback: details.redirectIsLoopback, scope: details.scope, account: viewer.email
+      redirectIsLoopback: details.redirectIsLoopback, scope: details.scope, account: viewer.email, admin: viewer.role === 'admin'
     }), { headers });
   } catch (error) {
     // The client or its redirect URI is not trusted, so this is shown here and never redirected to the client.

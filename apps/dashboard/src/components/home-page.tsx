@@ -17,8 +17,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, chartableData, DEFAULT_FILTER_STATE, EXTRA_FILTERS, setFilterShown, type EventsShown, type ExtraFilter, type OverviewFilterState, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, myEventsSubtitle, chartableData, DEFAULT_FILTER_STATE, EXTRA_FILTERS, setFilterShown, type EventsShown, type ExtraFilter, type OverviewFilterState, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
+import { Page } from '@/components/page';
 import { cn } from '@/lib/utils';
 
 type Overview = { ticketTypes: string[]; events: OverviewEvent[] };
@@ -33,7 +34,7 @@ const EVENTS_SHOWN_LABELS: Record<EventsShown, string> = { upcoming: 'Upcoming e
 const ALL = '__all__';
 function Filter({ label, value, allLabel, options, onChange }: { label: string; value: string; allLabel: string; options: string[]; onChange: (value: string) => void }) {
   return <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : String(next))}>
-    <SelectTrigger aria-label={label} className="min-w-36"><SelectValue>{value || allLabel}</SelectValue></SelectTrigger>
+    <SelectTrigger aria-label={label}><SelectValue>{value || allLabel}</SelectValue></SelectTrigger>
     <SelectContent><SelectItem value={ALL}>{allLabel}</SelectItem>{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
   </Select>;
 }
@@ -42,7 +43,7 @@ function Filter({ label, value, allLabel, options, onChange }: { label: string; 
 function MultiFilter({ label, noun, picked, allLabel, options, onChange }: { label: string; noun: string; picked: string[] | null; allLabel: string; options: string[]; onChange: (picked: string[] | null) => void }) {
   const values = picked ?? options;
   return <Select multiple value={values} onValueChange={(next) => { const chosen = next as string[]; onChange(chosen.length === 0 || chosen.length === options.length ? null : chosen); }}>
-    <SelectTrigger aria-label={label} className="min-w-36"><SelectValue>{picked === null ? allLabel : picked.length === 1 ? picked[0] : picked.length + ' ' + noun}</SelectValue></SelectTrigger>
+    <SelectTrigger aria-label={label}><SelectValue>{picked === null ? allLabel : picked.length === 1 ? picked[0] : picked.length + ' ' + noun}</SelectValue></SelectTrigger>
     <SelectContent>{options.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
   </Select>;
 }
@@ -93,7 +94,7 @@ function OverviewControls({ filters, ticketType, metric, range, venues, cityOpti
     {shows('cities') && cityOptions.length > 0 && <MultiFilter label="Cities" noun="cities" picked={filters.cities} allLabel="All cities" options={cityOptions} onChange={(cities) => change({ cities })} />}
     {shows('venues') && <MultiFilter label="Venues" noun="venues" picked={filters.venue} allLabel="All venues" options={venues} onChange={(venue) => change({ venue })} />}
     {shows('events') && <Select value={filters.eventsShown} onValueChange={(next) => change({ eventsShown: next as EventsShown })}>
-      <SelectTrigger aria-label="Events shown" className="min-w-36"><SelectValue>{EVENTS_SHOWN_LABELS[filters.eventsShown]}</SelectValue></SelectTrigger>
+      <SelectTrigger aria-label="Events shown"><SelectValue>{EVENTS_SHOWN_LABELS[filters.eventsShown]}</SelectValue></SelectTrigger>
       <SelectContent><SelectItem value="upcoming">{EVENTS_SHOWN_LABELS.upcoming}</SelectItem><SelectItem value="all">{EVENTS_SHOWN_LABELS.all}</SelectItem></SelectContent>
     </Select>}
     <Segmented label="Metric" value={metric} options={METRICS} onChange={onMetricChange} />
@@ -268,6 +269,8 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const noEventsSelected = currentSelection.kind === 'empty';
   const selectedSet = new Set(selectedEventIds);
   const chartedIds = new Set(charted.filter((item) => selectedSet.has(item.id)).map((item) => item.id));
+  // Counted without the filters above, so the number says what is tracked rather than what is on screen.
+  const trackedUpcoming = everything.data && !eventsLoading ? everything.data.events.filter((event) => !endedIds.has(event.id)).length : null;
   const open = (item: Series) => navigate(eventHref(item.id, undefined, ticketType || undefined));
   const withData = charted.length;
   const controls: OverviewControlsProps = { filters, ticketType, metric, range, venues, cityOptions, ticketTypes: knownTypes, onFiltersChange: setFilters, onTicketTypeChange: setTicketType, onMetricChange: setMetric, onRangeChange: setRange };
@@ -283,41 +286,40 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   const eventSelector = chartData && <OverviewEventSelector events={charted} selectedIds={selectedEventIds} colorById={colorById} onToggle={toggleEvent} onDeselectAll={deselectAllEvents} onReset={resetEvents} />;
 
   // Nothing tracked yet: the overview is your own events, so point at the list of everyone's.
-  if (data && data.events.length === 0) return <div className="space-y-6">
-    <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+  if (data && data.events.length === 0) return <Page title="Overview">
     <Empty className="border">
       <EmptyHeader>
         <EmptyTitle>You aren’t tracking any events yet</EmptyTitle>
-        <EmptyDescription>Your overview charts the events you track. Pick from what others here already track, or add one from a CrowdVolt link.</EmptyDescription>
+        <EmptyDescription>Pick an event others track, or add one from a CrowdVolt link.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">
         <Button render={<a href="/events" />}>Browse events</Button>
         <Button variant="outline" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button>
       </EmptyContent>
     </Empty>
-  </div>;
+  </Page>;
 
-  return <div className="space-y-6">
-    <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+  return <Page title="Overview">
     <OverviewControls {...controls} />
     {error && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+    <Card>
+      <CardHeader>
+        <CardTitle>Price history</CardTitle>
+        <CardDescription>{chartData ? chartSubtitle(withData, eventTotal, eventsShown, !!bids) : <Skeleton className="h-5 w-56" />}</CardDescription>
+        <CardAction>
+          <Tooltip>
+            <TooltipTrigger render={<Button ref={expandButton} type="button" variant="ghost" size="icon-sm" aria-label="Full screen" onClick={() => setFullScreen(true)} />}><Maximize2 /></TooltipTrigger>
+            <TooltipContent>Full screen</TooltipContent>
+          </Tooltip>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
+        {eventSelector}
+      </CardContent>
+    </Card>
+    {/* Only the full screen view is the dialog. A drawer or dialog anywhere inside `Dialog` counts as nested in it. */}
     <Dialog open={fullScreen} onOpenChange={setFullScreen}>
-      <Card>
-        <CardHeader>
-          <CardTitle>Price history</CardTitle>
-          <CardDescription>{chartData ? chartSubtitle(withData, eventTotal, eventsShown, !!bids) : <Skeleton className="h-5 w-56" />}</CardDescription>
-          <CardAction>
-            <Tooltip>
-              <TooltipTrigger render={<Button ref={expandButton} type="button" variant="ghost" size="icon-sm" aria-label="Full screen" onClick={() => setFullScreen(true)} />}><Maximize2 /></TooltipTrigger>
-              <TooltipContent>Full screen</TooltipContent>
-            </Tooltip>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
-          {eventSelector}
-        </CardContent>
-      </Card>
       <DialogContent
         className="flex h-[calc(100dvh_-_1rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-[calc(100vw_-_1rem_-_env(safe-area-inset-left)_-_env(safe-area-inset-right))] max-w-none flex-col overflow-hidden rounded-xl border p-6 ring-1 sm:h-[min(92dvh,920px)] sm:w-[min(96vw,1440px)] sm:max-w-none"
         showCloseButton={false}
@@ -342,7 +344,7 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
       </DialogContent>
     </Dialog>
     <Card>
-      <CardHeader><CardTitle>My events</CardTitle><CardAction><Button size="sm" variant="outline" render={<a href="/events" />}>All events<ChevronRight data-icon="inline-end" /></Button></CardAction></CardHeader>
+      <CardHeader><CardTitle>My events</CardTitle><CardDescription>{trackedUpcoming === null || listLoading ? <Skeleton className="h-5 w-44" /> : myEventsSubtitle(upcoming.length, trackedUpcoming)}</CardDescription><CardAction><Button size="sm" variant="outline" render={<a href="/events" />}>All events<ChevronRight data-icon="inline-end" /></Button></CardAction></CardHeader>
       <CardContent className="px-0">
         <ul className="divide-y">
           {upcoming.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
@@ -357,5 +359,5 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
         {past.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
       </ul>
     </CollapsibleCard>}
-  </div>;
+  </Page>;
 }

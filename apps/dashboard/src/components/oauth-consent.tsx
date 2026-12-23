@@ -6,8 +6,9 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TapeLogo } from '@/components/tape-logo';
+import { AGENT_CANNOT_ADMIN, AGENT_CANNOT_MEMBER } from '@/private-slots';
 
-type Details = { handle: string; clientName: string; clientDomain: string | null; redirectHost: string; redirectIsLoopback: boolean; scope: string[]; account: string };
+type Details = { handle: string; clientName: string; clientDomain: string | null; redirectHost: string; redirectIsLoopback: boolean; scope: string[]; account: string; admin: boolean };
 type State = { kind: 'loading' } | { kind: 'ready'; details: Details } | { kind: 'sending'; clientName: string; decision: 'approve' | 'deny' } | { kind: 'error'; title: string; message: string; signIn?: boolean };
 
 /** What a grant lets the app do. It matches what API tokens do, because both resolve to the same routes. Scopes would narrow this list. */
@@ -15,11 +16,13 @@ const CAN = [
   'See every event on Tape, its prices, and who tracks it.',
   'Track events from a CrowdVolt URL, and take snapshots and pause collection for the events you track, inside your daily limits.'
 ];
-const CANNOT = [
-  'Write price data. Prices come only from Tape’s own collector.',
-  'Use admin tools or the CrowdVolt account connection.',
-  'See other people’s emails or change their events.'
+const ADMIN_CAN = [
+  'Use your admin tools: see everyone’s email, rename, archive and restore people, and read the audit log.',
+  'Pause or speed up collection for any event, or pause it for everyone.'
 ];
+const NO_PRICES = 'Write price data. Prices come only from Tape’s own collector.';
+const CANNOT = [NO_PRICES, AGENT_CANNOT_MEMBER, 'See other people’s emails or change their events.'];
+const ADMIN_CANNOT = [NO_PRICES, ...(AGENT_CANNOT_ADMIN ? [AGENT_CANNOT_ADMIN] : []), 'Create API tokens or connect other apps.'];
 
 const ERROR_COPY: Record<string, { title: string; message: string }> = {
   invalid_authorization_request: { title: 'This request isn’t valid', message: 'The app’s request was incomplete or came from an app Tape doesn’t know. Go back to the app and start again.' },
@@ -94,11 +97,11 @@ function Consent({ details, onDecide }: { details: Details; onDecide: (decision:
       </Alert>}
       <div className="space-y-2 text-sm">
         <h2 className="font-medium">It will be able to</h2>
-        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{CAN.map((line) => <li key={line}>{line}</li>)}</ul>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{(details.admin ? [...CAN, ...ADMIN_CAN] : CAN).map((line) => <li key={line}>{line}</li>)}</ul>
       </div>
       <div className="space-y-2 text-sm">
         <h2 className="font-medium">It won’t be able to</h2>
-        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{CANNOT.map((line) => <li key={line}>{line}</li>)}</ul>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{(details.admin ? ADMIN_CANNOT : CANNOT).map((line) => <li key={line}>{line}</li>)}</ul>
       </div>
     </CardContent>
     <CardFooter className="flex-col gap-3">

@@ -52,6 +52,10 @@ export default defineConfig({
 				name: "tape",
 				id: "11111111-1111-4111-8111-111111111111", // CHANGE ME
 			}),
+			// The in-app chat needs Workers AI, an AI Gateway named `tape` and a Flagship flag named `chat`. Without them it stays off.
+			// Workers AI has no local stand-in: with this binding, `cf dev` needs a signed-in Cloudflare account and is billed for calls.
+			// AI: bindings.ai({ dev: { remote: true } }),
+			// FLAGS: bindings.flagship({ id: "CHANGE ME" }),
 			// OAuth provider storage: registered apps, grants and tokens.
 			OAUTH_KV: bindings.kv({
 				id: "00000000000000000000000000000000", // CHANGE ME

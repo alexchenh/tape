@@ -20,7 +20,7 @@ const label = (person: Person) => person.you ? 'You' : person.name;
 /** Who started tracking an event. Blank when unknown or when they hid their profile. */
 export function AddedBy({ person }: { person: Person | null }) {
   if (!person) return <span className="text-muted-foreground">—</span>;
-  return <span className="flex items-center gap-2"><UserAvatar url={person.avatarUrl} name={person.name} email="" size="sm" /><span className="truncate">{label(person)}</span></span>;
+  return <span className="flex items-center gap-2"><UserAvatar url={person.avatarUrl} name={person.name} size="sm" /><span className="truncate">{label(person)}</span></span>;
 }
 
 /** Everyone tracking an event: a few faces and the count, and the full list on tap or hover. People who hid their profile count but are not named. */
@@ -30,7 +30,7 @@ export function Trackers({ trackers, count }: { trackers: Person[]; count: numbe
   const faces = trackers.slice(0, 3);
   const more = count - faces.length;
   const summary = <span className="flex items-center gap-2">
-    {faces.length > 0 ? <><AvatarGroup className="*:data-[slot=avatar]:ring-(--avatar-ring,var(--background))">{faces.map((person, index) => <UserAvatar key={index} url={person.avatarUrl} name={person.name} email="" size="sm" />)}</AvatarGroup>{more > 0 && <span className="text-xs tabular-nums text-muted-foreground">+{more}</span>}</> : <span className="tabular-nums">{pluralize('person', count, true)}</span>}
+    {faces.length > 0 ? <><AvatarGroup className="*:data-[slot=avatar]:ring-(--avatar-ring,var(--background))">{faces.map((person, index) => <UserAvatar key={index} url={person.avatarUrl} name={person.name} size="sm" />)}</AvatarGroup>{more > 0 && <span className="text-xs tabular-nums text-muted-foreground">+{more}</span>}</> : <span className="tabular-nums">{pluralize('person', count, true)}</span>}
   </span>;
   if (trackers.length === 0) return summary;
   return <Popover>
@@ -38,7 +38,7 @@ export function Trackers({ trackers, count }: { trackers: Person[]; count: numbe
     <PopoverContent className="w-auto max-w-72 gap-1 p-3">
       <p className="text-xs text-muted-foreground">Tracking this event</p>
       <ul className="flex flex-col gap-1.5 text-sm">
-        {trackers.map((person, index) => <li key={index} className="flex items-center gap-2"><UserAvatar url={person.avatarUrl} name={person.name} email="" size="sm" />{label(person)}</li>)}
+        {trackers.map((person, index) => <li key={index} className="flex items-center gap-2"><UserAvatar url={person.avatarUrl} name={person.name} size="sm" />{label(person)}</li>)}
         {hidden > 0 && <li className="text-muted-foreground">{pluralize('other', hidden, true)}</li>}
       </ul>
     </PopoverContent>

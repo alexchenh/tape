@@ -23,6 +23,7 @@ export function LoginForm({ csrf, unavailable, error, callbackUrl = "/", classNa
               <TapeLogo className="size-14" />
               <span className="sr-only">Tape</span>
             </a>
+            {/* oxlint-disable-next-line react/forbid-elements -- a sign-in card, not a page */}
             <h1 className="text-2xl font-semibold tracking-tight">Sign in to Tape</h1>
             <FieldDescription>
               We’ll email you a sign-in link.

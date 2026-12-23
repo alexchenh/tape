@@ -1,8 +1,8 @@
 import type { SVGProps } from 'react';
 
 /** The brand colors: the light-theme ask blue and the dark-theme bid orange. They are fixed on purpose and do not follow the theme tokens, so the logo looks the same in every place it appears (favicon, social image, emails). */
-const ASK_BLUE = '#1d5fe2';
-const BID_ORANGE = '#ff9044';
+export const ASK_BLUE = '#1d5fe2';
+export const BID_ORANGE = '#ff9044';
 
 export function TapeLogo(props: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>

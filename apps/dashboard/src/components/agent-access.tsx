@@ -4,6 +4,7 @@ import { ChevronDownIcon, CopyIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { TOKEN_SCOPE_SUFFIX } from '@/private-slots';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -51,7 +52,7 @@ async function fetchApps(): Promise<{ apps: App[]; available: boolean }> {
   return await response.json() as { apps: App[]; available: boolean };
 }
 
-export function AgentAccessPage() {
+export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
   const queryClient = useQueryClient();
   const tokensQuery = useQuery({ queryKey: ['tokens'], queryFn: fetchTokens });
   const appsQuery = useQuery({ queryKey: ['oauth-grants'], queryFn: fetchApps });
@@ -165,7 +166,7 @@ export function AgentAccessPage() {
     <Card>
       <CardHeader>
         <CardTitle>Connected apps</CardTitle>
-        <CardDescription>Apps you approved by signing in. Disconnecting stops them at once, and they have to ask you again.</CardDescription>
+        <CardDescription>Apps you approved. Disconnecting stops one at once.</CardDescription>
         <CardAction><Badge variant="outline">{apps?.length ?? 0} connected</Badge></CardAction>
       </CardHeader>
       <CardContent>
@@ -186,7 +187,7 @@ export function AgentAccessPage() {
     <Card>
       <CardHeader>
         <CardTitle>Your API tokens</CardTitle>
-        <CardDescription>For the tape CLI, scripts and clients that can’t sign in. A token acts as you, with your events and limits. It cannot reach admin tools or the CrowdVolt connection. Revoking stops it at once. Tape stores only a hash, so a lost token can’t be shown again.</CardDescription>
+        <CardDescription>For the CLI and scripts. A token acts as you{isAdmin ? ', including admin tools' : ''}{TOKEN_SCOPE_SUFFIX}</CardDescription>
         <CardAction><Badge variant="outline">{tokens?.length ?? 0} of {MAX_TOKENS}</Badge></CardAction>
       </CardHeader>
       <CardContent className="space-y-4">

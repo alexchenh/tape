@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, DEFAULT_FILTER_STATE, setFilterShown, type OverviewFilterState,  chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { activeFilterCount, allEndedHidden, chartSubtitle, myEventsSubtitle, clearFilters, DEFAULT_FILTER_STATE, setFilterShown, type OverviewFilterState,  chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -195,4 +195,11 @@ test('the chart subtitle says whether upcoming or all events are counted', () =>
   assert.equal(chartSubtitle(10, 13, 'all', false), '10 of 13 events with data in this range');
   assert.equal(chartSubtitle(1, 1, 'upcoming', true), '1 of 1 upcoming event with data in this range. Solid is ask, dashed is bid.');
   assert.equal(chartSubtitle(0, 0, 'all', false), '0 of 0 events with data in this range');
+});
+
+test('the My events subtitle counts tracked upcoming events, and says when filters hide some', () => {
+  assert.equal(myEventsSubtitle(12, 12), 'Tracking 12 upcoming events');
+  assert.equal(myEventsSubtitle(1, 1), 'Tracking 1 upcoming event');
+  assert.equal(myEventsSubtitle(0, 0), 'Tracking 0 upcoming events');
+  assert.equal(myEventsSubtitle(3, 12), '3 of 12 upcoming events match your filters');
 });

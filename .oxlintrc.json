@@ -37,6 +37,17 @@
         ]
       }
     ],
+    "react/forbid-elements": [
+      "error",
+      {
+        "forbid": [
+          {
+            "element": "h1",
+            "message": "Use Page from @/components/page. It gives every page the same heading and the same space under it."
+          }
+        ]
+      }
+    ],
     "react-hooks/exhaustive-deps": [
       "error",
       {
@@ -45,6 +56,14 @@
     ]
   },
   "overrides": [
+    {
+      "files": [
+        "apps/dashboard/src/components/page.tsx"
+      ],
+      "rules": {
+        "react/forbid-elements": "off"
+      }
+    },
     {
       "files": [
         "apps/dashboard/src/components/segmented.tsx"

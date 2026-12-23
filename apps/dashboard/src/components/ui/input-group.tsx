@@ -83,18 +83,20 @@ const inputGroupButtonVariants = cva(
   }
 )
 
-function InputGroupButton({
+// forwardRef for the same reason as Button: a menu trigger rendered as this needs the ref to anchor to.
+const InputGroupButton = React.forwardRef<HTMLElement, Omit<React.ComponentProps<typeof Button>, "size" | "type" | "ref"> &
+  VariantProps<typeof inputGroupButtonVariants> & {
+    type?: "button" | "submit" | "reset"
+  }>(function InputGroupButton({
   className,
   type = "button",
   variant = "ghost",
   size = "xs",
   ...props
-}: Omit<React.ComponentProps<typeof Button>, "size" | "type"> &
-  VariantProps<typeof inputGroupButtonVariants> & {
-    type?: "button" | "submit" | "reset"
-  }) {
+}, ref) {
   return (
     <Button
+      ref={ref}
       type={type}
       data-size={size}
       variant={variant}
@@ -102,7 +104,7 @@ function InputGroupButton({
       {...props}
     />
   )
-}
+})
 
 function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
   return (

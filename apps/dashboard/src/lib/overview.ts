@@ -153,6 +153,12 @@ export function activeFilterCount(state: OverviewFilterState): number {
   return EXTRA_FILTERS.filter(({ id }) => state.shown.includes(id) || nonDefault[id]).length;
 }
 
+/** Under My events: how many upcoming events are tracked, and how many of them are listed when filters narrow the list. */
+export function myEventsSubtitle(listed: number, total: number): string {
+  if (listed < total) return listed + ' of ' + pluralize('event', total, true).replace(' ', ' upcoming ') + ' match your filters';
+  return 'Tracking ' + pluralize('event', total, true).replace(' ', ' upcoming ');
+}
+
 /** Says which events the chart counts, because Upcoming events can be applied while its control is hidden. */
 export function chartSubtitle(withData: number, total: number, eventsShown: EventsShown, hasBids: boolean): string {
   const events = pluralize('event', total, true);

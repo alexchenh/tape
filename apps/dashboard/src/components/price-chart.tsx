@@ -28,8 +28,8 @@ export function PriceChart({ points, loading = false, onSelect }: { points: Pric
           <stop offset="5%" stopColor={'var(--color-' + key + ')'} stopOpacity={0.35} /><stop offset="95%" stopColor={'var(--color-' + key + ')'} stopOpacity={0.03} />
         </linearGradient>)}</defs>
         <CartesianGrid vertical={false} />
-        <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} minTickGap={48} tickFormatter={fmtX} />
-        <YAxis width={56} tickLine={false} axisLine={false} tickMargin={4} domain={['auto', 'auto']} tickFormatter={(value: number) => '$' + Math.round(value / 100).toLocaleString()} />
+        <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickMargin={8} minTickGap={48} tickFormatter={fmtX} />
+        <YAxis width={56} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickMargin={4} domain={['auto', 'auto']} tickFormatter={(value: number) => '$' + Math.round(value / 100).toLocaleString()} />
         <ChartTooltip cursor={false} content={<ChartTooltipContent
           indicator="dot"
           labelFormatter={(_, items) => {

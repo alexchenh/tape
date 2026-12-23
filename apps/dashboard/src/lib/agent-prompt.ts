@@ -54,7 +54,7 @@ Tape tracks CrowdVolt ticket prices. It reads the order book of events I add on 
 - Limits: 10 page lookups and 20 snapshots a day. Lookups and snapshots take up to two minutes.
 
 ${oauth ? signIn : ''}${tokenSetup}
-Tools: list_events, track_event, join_event, take_snapshot, get_order_book, get_history, get_schedule, set_collection_paused, stop_tracking, list_alerts, create_alert, update_alert, delete_alert, list_notifications, mark_notifications_read.
+Tools: list_events, search_events, track_event, join_event, take_snapshot, get_order_book, get_history, get_schedule, set_collection_paused, stop_tracking, list_alerts, create_alert, update_alert, delete_alert, list_notifications, mark_notifications_read.
 
 ## ${oauth ? 'Option 3' : 'Option 2'}: the tape CLI (uses an API token)
 From a checkout of the Tape repository, with Node 22.18 or newer:
@@ -63,7 +63,7 @@ From a checkout of the Tape repository, with Node 22.18 or newer:
 Then run \`pnpm tape --help\`. Add --json to any command for machine-readable output. Exit codes: 0 ok, 1 request failed, 2 bad usage or setup. Or set TAPE_URL=${origin} and TAPE_TOKEN instead of logging in.
 
 ## Example tasks
-1. "Track https://www.crowdvolt.com/event/<slug>": call track_event (CLI: tape track <url>), then list_events to confirm.
+1. "Track <artist> at <venue>": call search_events (CLI: tape search <words>), then track_event with the url of the match (CLI: tape track <url>).
 2. "Take a snapshot of <event>": call take_snapshot (CLI: tape snapshot <id>), then get_order_book.
 3. "What events are there that I don't track?": call list_events with scope "all" (CLI: tape events --all). To follow one, call join_event with its id (CLI: tape join <id>).
 4. "Tell me when <event> general admission asks drop to $120": call create_alert with side ask, direction below, price 120 and that ticket type (CLI: tape alert <id> ask below 120 --type "General Admission"), then list_alerts to confirm.

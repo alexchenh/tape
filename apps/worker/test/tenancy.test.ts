@@ -95,14 +95,11 @@ test('anyone signed in can read any event, but changing one needs tracking it', 
   sqlite.close();
 });
 
-test('only admins can change collection, schedules or the CrowdVolt connection', async () => {
+test('only admins can change collection or schedules', async () => {
   const { sqlite, alice, admin } = setup();
   const post = (body: unknown) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   assert.equal((await alice('/api/collector-state', post({ paused: true, reason: 'x' }))).status, 403);
   assert.equal((await alice('/api/events/alpha/schedule', post({ paused: true }))).status, 403);
-  assert.equal((await alice('/api/account/connection')).status, 403);
-  assert.equal((await alice('/api/account/connection/start', { method: 'POST' })).status, 403);
-  assert.equal((await alice('/api/account/connection/check', { method: 'POST' })).status, 403);
   assert.equal((await alice('/api/coverage')).status, 403);
   assert.equal((await admin('/api/collector-state', post({ paused: true, reason: 'x' }))).status, 200);
   assert.equal((await admin('/api/events/alpha/schedule', post({ paused: true }))).status, 200);

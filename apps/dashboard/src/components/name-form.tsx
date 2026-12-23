@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
+import { Email } from '@/components/email';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -23,8 +24,9 @@ export function NameForm({ email }: { email: string }) {
       <FieldGroup className="gap-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <TapeLogo className="size-14" />
+          {/* oxlint-disable-next-line react/forbid-elements -- a sign-up card, not a page */}
           <h1 className="text-2xl font-semibold tracking-tight">What should we call you?</h1>
-          <FieldDescription>Signed in as {email}. Other people see your first name and last initial on events you track. You can hide that on the Account page.</FieldDescription>
+          <FieldDescription>Signed in as <Email value={email} />. Other people see your first name and last initial on events you track. You can hide that in Settings, under Profile.</FieldDescription>
         </div>
         <Field>
           <FieldLabel htmlFor="first-name">First name</FieldLabel>

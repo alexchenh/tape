@@ -39,7 +39,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent showCloseButton={false}>
       <DialogHeader>
-        <DialogTitle>Give feedback</DialogTitle>
+        <DialogTitle>Send feedback</DialogTitle>
       </DialogHeader>
       {sent ? <p role="status" className="text-sm text-muted-foreground">Thanks. Your feedback was sent.</p> : <form id="feedback-form" onSubmit={sendFeedback} className="grid gap-4">
         <Field data-invalid={!!feedbackError}>

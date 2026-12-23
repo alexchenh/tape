@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { EmailsIn } from '@/components/email';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -45,18 +46,20 @@ function FieldDiff({ entry }: { entry: Entry }) {
   return <ul className="flex flex-col gap-3">
     {rows.map(({ key, before, after }) => <li key={key} className="flex flex-wrap items-center gap-1.5">
       <span className="font-mono text-xs text-muted-foreground">{key}</span>
-      {before !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', REMOVED)}>{before}</Badge>}
+      {before !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', REMOVED)}><EmailsIn text={before} /></Badge>}
       {before !== undefined && after !== undefined && <span aria-label="to" className="text-muted-foreground">→</span>}
-      {after !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', ADDED)}>{after}</Badge>}
+      {after !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', ADDED)}><EmailsIn text={after} /></Badge>}
     </li>)}
   </ul>;
 }
 
-export function AuditPage() {
+/** `ready` is false until you are known to be an admin. Until then this shows its own loading state and asks for nothing. */
+export function AuditPage({ ready }: { ready: boolean }) {
   const [table, setTable] = useState('');
   const [selected, setSelected] = useState<Entry | null>(null);
   const audit = useInfiniteQuery({
     queryKey: ['audit', table],
+    enabled: ready,
     queryFn: ({ pageParam }) => getJson<Page>('/api/audit?' + new URLSearchParams({ ...(table ? { table } : {}), ...(pageParam ? { before: String(pageParam) } : {}) })),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next ?? undefined
@@ -65,11 +68,10 @@ export function AuditPage() {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
-        <p className="text-sm text-muted-foreground">Every change to events, who tracks them, users, API tokens and the CrowdVolt connection. Collected prices are not listed.</p>
+        <p className="text-sm text-muted-foreground">Collected prices are not listed.</p>
       </div>
       <Select value={table || ALL} onValueChange={(next) => setTable(next === ALL ? '' : String(next))}>
-        <SelectTrigger aria-label="Table" className="min-w-36"><SelectValue>{table || 'All tables'}</SelectValue></SelectTrigger>
+        <SelectTrigger aria-label="Table"><SelectValue>{table || 'All tables'}</SelectValue></SelectTrigger>
         <SelectContent><SelectItem value={ALL}>All tables</SelectItem>{TABLES.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
       </Select>
     </div>
@@ -80,8 +82,8 @@ export function AuditPage() {
           {audit.isPending && Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={4}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
           {entries.map((entry) => <TableRow key={entry.id} className="cursor-pointer" onClick={() => setSelected(entry)}>
             <TableCell className="whitespace-nowrap text-muted-foreground"><button type="button" className="rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Show changes: ${OP_LABEL[entry.op]} ${entry.table} ${entry.rowId}`} onClick={(event) => { event.stopPropagation(); setSelected(entry); }}>{when(entry.at)}</button></TableCell>
-            <TableCell className="max-w-56 truncate text-xs" title={entry.actor}>{entry.actor}</TableCell>
-            <TableCell className="whitespace-nowrap"><Badge variant="outline">{OP_LABEL[entry.op]}</Badge> {entry.table} <span className="text-muted-foreground">{entry.rowId}</span></TableCell>
+            <TableCell className="max-w-56 truncate text-xs"><EmailsIn text={entry.actor} /></TableCell>
+            <TableCell className="whitespace-nowrap"><Badge variant="outline">{OP_LABEL[entry.op]}</Badge> {entry.table} <span className="text-muted-foreground"><EmailsIn text={entry.rowId} /></span></TableCell>
             <TableCell className="max-w-72"><Summary entry={entry} /></TableCell>
           </TableRow>)}
           {!audit.isPending && entries.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">No changes recorded yet.</TableCell></TableRow>}
@@ -92,7 +94,7 @@ export function AuditPage() {
           {selected && <>
             <SheetHeader>
               <SheetTitle>{OP_LABEL[selected.op]} {selected.table}</SheetTitle>
-              <SheetDescription>{selected.rowId} · {when(selected.at)} · {selected.actor}</SheetDescription>
+              <SheetDescription><EmailsIn text={selected.rowId} /> · {when(selected.at)} · <EmailsIn text={selected.actor} /></SheetDescription>
             </SheetHeader>
             <div className="overflow-y-auto px-4 pb-4"><FieldDiff entry={selected} /></div>
           </>}

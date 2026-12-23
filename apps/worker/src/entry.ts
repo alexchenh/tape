@@ -33,10 +33,11 @@ function providerFor(origin: string): OAuthProvider<Env> {
           ? { userId: props.userId, agentId: props.tokenId, kind: 'token' }
           // One budget per user and app, so one noisy client cannot starve the user's other apps.
           : { userId: props.userId, agentId: props.userId + ':' + ((ctx as { auth?: { clientId?: string } }).auth?.clientId ?? 'app'), kind: 'oauth' };
-        return handleMcp(request, env, principal, (apiRequest, viewer, agentId) => route(apiRequest, env, viewer, agentId));
+        return handleMcp(request, env, principal, (apiRequest, viewer, agentId) => route(apiRequest, env, viewer, agentId, (work) => ctx.waitUntil(work)));
       }
     },
-    defaultHandler: { fetch: (request, env) => app.fetch(request, env) },
+    // The context goes with it: without `waitUntil`, work meant to outlive the caller is dropped when the caller leaves.
+    defaultHandler: { fetch: (request, env, ctx) => app.fetch(request, env, ctx) },
     authorizeEndpoint: '/authorize',
     tokenEndpoint: '/oauth/token',
     clientRegistrationEndpoint: '/oauth/register',
@@ -59,7 +60,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!hostAllowed(request, env)) return errorResponse(403, 'host_not_allowed');
     // Without the KV binding there is no OAuth storage, so the dashboard and REST API run as before and /mcp is off.
-    if (!env.OAUTH_KV) return new URL(request.url).pathname === '/mcp' ? errorResponse(404, 'not_found') : app.fetch(request, env);
+    if (!env.OAUTH_KV) return new URL(request.url).pathname === '/mcp' ? errorResponse(404, 'not_found') : app.fetch(request, env, ctx);
     return providerFor(new URL(request.url).origin).fetch(request, env, ctx);
   },
   scheduled: app.scheduled,
