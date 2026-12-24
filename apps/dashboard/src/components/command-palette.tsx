@@ -30,7 +30,8 @@ export function CommandPalette({ pages, settings, events, isAdmin, open, onOpenC
   ];
 
   return <>
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search Tape" description="Search pages, events and actions.">
+    {/* A third of the spare height above the box and two below. 21rem is the box at its tallest, so the field stays put while the results change. */}
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search Tape" description="Search pages, events and actions." className="top-[max(calc(env(safe-area-inset-top)+0.75rem),calc((100dvh-21rem)/3))]">
       <Command>
         <CommandInput aria-label="Search pages, events and actions" autoComplete="off" placeholder="Search pages, events and actions…" />
         <CommandList>

@@ -3,20 +3,18 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Email } from '@/components/email';
 import { UserAvatar } from '@/components/user-avatar';
 
 export type AccountMenuUser = { email: string; name: string; avatarUrl: string | null };
 
 const PausedDot = ({ label, className }: { label: string; className?: string }) => <span className={'size-2 shrink-0 rounded-full bg-amber-500 ' + (className ?? '')} role="img" aria-label={label} />;
 
-/** `locked` in the sidebar button, which cannot hold another button: the address stays hidden there and opens in the menu. */
-function Identity({ user, locked = false }: { user: AccountMenuUser | null; locked?: boolean }) {
+function Identity({ user }: { user: AccountMenuUser | null }) {
   return <>
     {user ? <UserAvatar url={user.avatarUrl} name={user.name} /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent group-data-[collapsible=icon]:bg-transparent"><UserRound className="size-4" /></span>}
     <span className="grid min-w-0 flex-1 text-left leading-tight">
       <span className="truncate text-sm font-medium">{user?.name.trim() || 'Account'}</span>
-      <span className="truncate text-xs text-muted-foreground">{user ? <Email value={user.email} locked={locked} /> : 'Menu'}</span>
+      <span className="truncate text-xs text-muted-foreground">{user?.email ?? 'Menu'}</span>
     </span>
   </>;
 }
@@ -52,7 +50,7 @@ export function AccountMenu({ compact = false, user, active, collectionPaused, s
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger render={<DropdownMenuTrigger render={<SidebarMenuButton size="lg" aria-label="Account menu" isActive={active !== null} className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground" />} />}>
-            <Identity user={user} locked />
+            <Identity user={user} />
             {collectionPaused && <PausedDot label="Collection paused" className="group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1.5 group-data-[collapsible=icon]:right-1.5" />}
             <ChevronsUpDown className="ml-auto size-4 shrink-0 group-data-[collapsible=icon]:hidden" />
           </TooltipTrigger>

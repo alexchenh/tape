@@ -60,6 +60,8 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --animate-tape-feed: tape-feed 2.8s linear infinite;
+  @keyframes tape-feed { to { transform: translateX(-28px); } }
 }
 
 .recharts-tooltip-wrapper {
@@ -135,14 +137,17 @@
   --chart-5: oklch(0.84 0.005 300);
 }
 
+/* No scrollbar shows anywhere (DESIGN.md, Scrolling). It is out of any layer and `!important`, so a component's own
+   `scrollbar-thin` cannot bring one back. `apps/dashboard/test/scrollbars.test.ts` keeps it that way. */
+*, ::before, ::after { scrollbar-width: none !important; }
+::-webkit-scrollbar { display: none !important; }
+
 @layer base {
   * { @apply border-border outline-ring/50; }
   /* Tailwind v4's reset leaves buttons on the default arrow cursor, and Base UI draws its menu items, options, tabs and switches as divs and spans with a role,
      so the cursor follows the role, not the tag. Base UI marks a disabled item with a bare data-disabled and cmdk writes data-disabled="false" on an enabled one. A component never sets `cursor-default` on something clickable (a test enforces it). */
   :where(button, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], select, summary):not(:disabled, [aria-disabled='true'], [data-disabled]:not([data-disabled='false'])) { cursor: pointer; }
   :where(button, select, [role='switch'], [role='checkbox'], [role='radio']):is(:disabled, [aria-disabled='true'], [data-disabled]:not([data-disabled='false'])) { cursor: not-allowed; }
-  /* Reserve the scrollbar's width on every page. Without it the content, centered in the window, jumps sideways when a page is long enough to scroll and the previous one was not. */
-  html { scrollbar-gutter: stable; }
   /* A phone's header stays at the top, so scrolling to something stops short of it. */
   @media (width < 48rem) { html { scroll-padding-top: 4rem; } }
   /* A bar along the bottom of a phone would cover what focus scrolls to, so scrolling stops short of it. */

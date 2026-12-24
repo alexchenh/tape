@@ -17,7 +17,11 @@
     "apps/dashboard/src/components/ui/**",
     "docs/**"
   ],
+  "jsPlugins": [
+    "./lint/toast-copy.mjs"
+  ],
   "rules": {
+    "tape/toast-copy": "error",
     "no-restricted-imports": [
       "error",
       {

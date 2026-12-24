@@ -1,8 +1,10 @@
 import { EXTRA_EVENT_TABS, EXTRA_PATHS, EXTRA_SETTINGS, MOVED_PATHS } from '../private-paths.ts';
 
 export { EXTRA_EVENT_TABS, EXTRA_PATHS };
+/** Read by the table audit. */
+export { EXTRA_FLAGS, EXTRA_TABLES } from '../private-paths.ts';
 
-export const SETTINGS_SECTIONS = ['profile', ...EXTRA_SETTINGS, 'collection', 'agent-access', 'appearance', 'users', 'audit-log'] as const;
+export const SETTINGS_SECTIONS = ['profile', ...EXTRA_SETTINGS, 'collection', 'agent-access', 'appearance', 'users', 'audit-log', 'data'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** The URL of a settings page. */
@@ -24,7 +26,12 @@ export const movedPath = (pathname: string) => {
   return path === '/settings/crowdvolt' ? settingsHref(connectionSection()) : null;
 };
 
-export type Route = { page: 'home' } | { page: 'events'; adding?: boolean } | { page: 'alerts' } | { page: 'chat'; conversationId?: string } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'extra'; path: string } | { page: 'settings'; section: SettingsSection } | { page: 'notfound' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
+export type WelcomeScreen = 'name' | 'events' | 'setup';
+
+/** A welcome screen's URL. A preview walks the same screens without saving the name or the picks. */
+export const welcomeHref = (step: WelcomeScreen, preview?: boolean) => (step === 'events' ? '/welcome' : '/welcome/' + step) + (preview ? '?preview=1' : '');
+
+export type Route = { page: 'home' } | { page: 'welcome'; step: WelcomeScreen; preview?: true } | { page: 'events'; adding?: boolean } | { page: 'alerts' } | { page: 'chat'; conversationId?: string } | { page: 'event'; eventId: string; observationId?: string; ticketType?: string; join?: true } | { page: 'extra'; path: string } | { page: 'settings'; section: SettingsSection; table?: string } | { page: 'notfound' } | { page: 'authorize' } | { page: 'shared'; eventId: string; shareRef?: string };
 
 /** Parses a path like /events/:id/:snapshot?ticketType=… into a route. Unknown paths show the home page. */
 export function parseLocation(pathname: string, search = ''): Route {
@@ -35,7 +42,17 @@ export function parseLocation(pathname: string, search = ''): Route {
   if (parts[0] === 'settings') {
     if (parts.length === 1) return { page: 'settings', section: 'profile' };
     const section = SETTINGS_SECTIONS.find((item) => item === parts[1]);
-    return section && parts.length === 2 ? { page: 'settings', section } : { page: 'notfound' };
+    if (!section || parts.length !== 2) return { page: 'notfound' };
+    const table = section === 'data' && new URLSearchParams(search).get('table');
+    return { page: 'settings', section, ...(table && { table }) };
+  }
+  // What a new person sees after their name. It has its own screens, outside the dashboard shell.
+  if (parts[0] === 'welcome') {
+    const preview = new URLSearchParams(search).get('preview') === '1' ? { preview: true as const } : {};
+    if (parts.length === 1) return { page: 'welcome', step: 'events', ...preview };
+    // The name screen is shown by itself to a new sign-up, so only a preview has an address for it.
+    const step = parts[1] === 'setup' ? 'setup' : parts[1] === 'name' && preview.preview ? 'name' : null;
+    return parts.length === 2 && step ? { page: 'welcome', step, ...preview } : { page: 'notfound' };
   }
   if (parts.length === 1 && EXTRA_PATHS.includes(parts[0])) return { page: 'extra', path: parts[0] };
   if (parts[0] === 'alerts' && parts.length === 1) return { page: 'alerts' };

@@ -47,7 +47,8 @@ export function seedDemo({ hostile = false } = {}) {
     const starts = new Date(now + event.inDays * 86_400_000).toISOString();
     const stamp = new Date(now).toISOString();
     statements.push(`INSERT INTO events(id, canonical_url, title, venue, city, starts_at, time_zone, collection_cutoff_at, active, created_at, updated_at) VALUES (${[event.id, 'https://www.crowdvolt.com/event/' + event.id, event.title, event.venue, event.city, starts].map(quote).join(', ')}, 'America/New_York', ${quote(starts)}, 1, ${quote(stamp)}, ${quote(stamp)})`);
-    statements.push(`INSERT INTO user_events(user_id, event_id, created_at) VALUES ('dev-agent', ${quote(event.id)}, ${quote(stamp)})`);
+    // The member follows them too, or their overview has nothing to show and sends them to the events list.
+    for (const user of ['dev-agent', 'dev-member']) statements.push(`INSERT INTO user_events(user_id, event_id, created_at) VALUES ('${user}', ${quote(event.id)}, ${quote(stamp)})`);
     for (let index = 0; index < SNAPSHOTS; index += 1) {
       const at = quote(new Date(now - (SNAPSHOTS - 1 - index) * STEP_HOURS * 3_600_000 - 60_000).toISOString());
       const observation = `${event.id}-${index}`, part = index / (SNAPSHOTS - 1);
@@ -64,6 +65,14 @@ export function seedDemo({ hostile = false } = {}) {
     }
   }
   statements.push("INSERT INTO event_alerts(id, user_id, event_id, side, ticket_type, direction, price_cents, matched, created_at) VALUES ('demo-alert', 'dev-agent', 'demo-orchard', 'ask', 'GA', 'below', 7000, 0, '2026-01-01T00:00:00Z')");
+
+  // One saved conversation, so the pages that list and show one have something in them.
+  const said = quote(new Date(now).toISOString());
+  statements.push("DELETE FROM chat_messages WHERE conversation_id = 'demo-chat'", "DELETE FROM chat_conversations WHERE id = 'demo-chat'");
+  statements.push(`INSERT INTO chat_conversations(id, user_id, title, created_at, updated_at) VALUES ('demo-chat', 'dev-agent', 'Demo conversation', ${said}, ${said})`);
+  [['user', 'What is Neon Orchard Live priced at?'], ['assistant', 'Neon Orchard Live has a best ask of **$95** for GA and a best bid of **$80**.']].forEach(([role, text], index) => {
+    statements.push(`INSERT INTO chat_messages(id, conversation_id, user_id, seq, role, parts_json, created_at) VALUES ('demo-chat-${index}', 'demo-chat', 'dev-agent', ${index + 1}, '${role}', ${quote(JSON.stringify([{ type: 'text', text }]))}, ${said})`);
+  });
 
   const db = localDatabase();
   db.exec('PRAGMA foreign_keys = OFF; BEGIN;\n' + statements.join(';\n') + ';\nCOMMIT;');

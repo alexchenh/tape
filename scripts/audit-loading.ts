@@ -12,9 +12,9 @@
 // Banners (alerts) come and go with the data, so they are hidden while measuring.
 // Exits 1 with a list of what is wrong.
 import { mkdirSync } from 'node:fs';
-import { chromium, type Page, type Route } from 'playwright-core';
+import { type Page, type Route } from 'playwright-core';
 import { EXTRA_PATHS, SETTINGS_SECTIONS } from '../apps/dashboard/src/lib/router.ts';
-import { DESKTOP, PHONE } from './audit-walk.ts';
+import { DESKTOP, openBrowser, PHONE } from './audit-walk.ts';
 
 const base = process.argv[2] || 'http://localhost:8787';
 const shots = process.argv[3];
@@ -22,7 +22,7 @@ const shots = process.argv[3];
 const SETTLE_MS = 700;
 const CLOSE = 8;
 /** Pages a member is told do not exist. */
-const ADMIN_ONLY = ['users', 'audit-log'];
+const ADMIN_ONLY = ['users', 'audit-log', 'data'];
 
 type Box = { x: number; y: number; w: number; h: number; field?: boolean };
 type View = { title: Box | null; frames: Box[]; skeletons: Box[]; height: number; empty: boolean };
@@ -91,7 +91,7 @@ async function stages(page: Page, path: string, later: (url: URL) => boolean, na
 }
 
 if (shots) mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await openBrowser();
 // The scripts the first page names are the app itself. Any other is a part fetched when it is needed.
 let entry = '';
 const later = (url: URL) => url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/dev/') || url.pathname.startsWith('/assets/') && url.pathname.endsWith('.js') && !entry.includes(url.pathname);

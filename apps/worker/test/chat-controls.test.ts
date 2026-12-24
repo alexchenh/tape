@@ -45,7 +45,7 @@ test('asking again from an earlier message removes what followed and turns down 
   h.script({ text: 'First.' });
   await h.say('alice', CHAT, { text: 'one', messageId: 'message-one' });
   h.script(ALERT, { text: 'Waiting.' });
-  const second = (await h.say('alice', CHAT, { text: 'two', messageId: 'message-two' })).detail as Detail;
+  const second = (await h.say('alice', CHAT, { text: 'two', messageId: 'message-two', mode: 'ask' })).detail as Detail;
   const [waiting] = second.actions;
   h.script({ text: 'Better.' });
   const after = (await h.say('alice', CHAT, { text: 'two, rephrased', messageId: 'message-three', replaceFrom: 'message-two' })).detail as Detail;

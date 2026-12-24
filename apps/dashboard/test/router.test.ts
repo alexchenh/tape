@@ -1,10 +1,20 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { joinHref, movedPath, parseLocation, SETTINGS_SECTIONS, settingsHref, shareHref } from '../src/lib/router.ts';
+import { joinHref, movedPath, parseLocation, SETTINGS_SECTIONS, settingsHref, shareHref, welcomeHref } from '../src/lib/router.ts';
 import { EXTRA_SETTINGS } from '../src/private-paths.ts';
 
-test('Events and Overview are their own routes, and the old welcome path is just Overview', () => {
-  assert.deepEqual(parseLocation('/welcome'), { page: 'home' });
+test('the welcome has a screen for events and one for a build’s own step', () => {
+  assert.deepEqual(parseLocation('/welcome'), { page: 'welcome', step: 'events' });
+  assert.deepEqual(parseLocation('/welcome/setup'), { page: 'welcome', step: 'setup' });
+  assert.deepEqual(parseLocation('/welcome/other'), { page: 'notfound' });
+  assert.deepEqual(parseLocation('/welcome', '?preview=1'), { page: 'welcome', step: 'events', preview: true });
+  assert.deepEqual(parseLocation('/welcome/name', '?preview=1'), { page: 'welcome', step: 'name', preview: true });
+  assert.deepEqual(parseLocation('/welcome/name'), { page: 'notfound' });
+  assert.equal(welcomeHref('events'), '/welcome');
+  assert.equal(welcomeHref('setup', true), '/welcome/setup?preview=1');
+});
+
+test('Events and Overview are their own routes', () => {
   // The admin pages moved into Settings, and their old addresses still work.
   assert.deepEqual(parseLocation('/audit'), { page: 'settings', section: 'audit-log' });
   assert.deepEqual(parseLocation('/admin/users'), { page: 'settings', section: 'users' });

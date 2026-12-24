@@ -7,7 +7,7 @@ export type NavPage = {
   label: string;
   href: string;
   icon: ComponentType;
-  /** The sidebar heading it sits under. Without one it sits by Search, and the phone header holds it rather than the bar. */
+  /** The sidebar heading it sits under. Without one it sits by Search in the sidebar. */
   group?: string;
   /** One of several views of its group: the phone bar has one button for them all, and they are tabs on the page. */
   view?: boolean;
@@ -34,9 +34,14 @@ export const navPages = (extra: ReadonlyArray<{ path: string; label: string; ico
 /** The pages under each sidebar heading, in order. */
 export const navGroups = (pages: readonly NavPage[]) => [...new Set(pages.flatMap((page) => page.group ?? []))].map((group) => ({ group, pages: pages.filter((page) => page.group === group) }));
 
-export type BarItem = { key: string; label: string; href: string; icon: ComponentType; /** The pages it stands for. */ keys: string[] };
+export type BarItem = { key: string; label: string; href: string; icon: ComponentType; /** The pages it stands for. */ keys: string[]; /** The one the bar puts in the middle and fills in. */ main?: true };
 
-/** The buttons of the phone bar: one for each page, and one for a whole group of views, which opens the first. */
-export const barItems = (pages: readonly NavPage[]): BarItem[] => navGroups(pages).flatMap(({ group, pages: inGroup }) => inGroup[0].view
-  ? [{ key: group, label: group, href: inGroup[0].href, icon: inGroup[0].icon, keys: inGroup.map((page) => page.key) }]
-  : inGroup.map(({ key, label, href, icon }) => ({ key, label, href, icon, keys: [key] })));
+/** The buttons of the phone bar: one for each page, and one for a whole group of views, which opens the first. Chat goes in the middle. */
+export function barItems(pages: readonly NavPage[]): BarItem[] {
+  const items: BarItem[] = navGroups(pages).flatMap(({ group, pages: inGroup }) => inGroup[0].view
+    ? [{ key: group, label: group, href: inGroup[0].href, icon: inGroup[0].icon, keys: inGroup.map((page) => page.key) }]
+    : inGroup.map(({ key, label, href, icon }) => ({ key, label, href, icon, keys: [key] })));
+  const chat = pages.find((page) => page.key === CHAT.key);
+  if (chat) items.splice(Math.ceil(items.length / 2), 0, { key: chat.key, label: chat.label, href: chat.href, icon: chat.icon, keys: [chat.key], main: true });
+  return items;
+}

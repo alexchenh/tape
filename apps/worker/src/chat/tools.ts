@@ -78,6 +78,8 @@ export async function runTool(context: ToolContext, name: string, args: Record<s
   }
   const { status, body } = await caller(context)(name, args);
   if (status < 400) {
+    // Raw rows hold text that other people, web pages and models wrote, so from here on every change waits for a click.
+    if (name === 'read_table') await taint(context);
     const result = shapeResult(name, body ?? { ok: true });
     const card = privateChatPolicy.card?.(name, args, body);
     return { ok: true, result: card ? { ...result as object, card } : result };

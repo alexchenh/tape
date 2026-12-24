@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from './api';
 import { CHAT_COPY } from '@/private-slots';
 
-/** The centred column the chat is set in: 48rem of content inside the page's gutters. Each block takes it itself, so the conversation can scroll the full width and keep its scrollbar at the edge. */
+/** The centred column the chat is set in: 48rem of content inside the page's gutters. Each block takes it itself, so the conversation can scroll from anywhere across the page. */
 export const CHAT_COLUMN = 'mx-auto w-full max-w-[52rem] px-4 md:px-8';
 
 export type ChatMode = 'ask' | 'auto' | 'dangerously';
 export type Effort = 'none' | 'low' | 'medium' | 'high' | 'max';
 export type ChatModel = { id: string; label: string; efforts: Effort[]; defaultEffort: Effort; thinkingSwitch?: boolean; vision: boolean };
 export type ChatSettings = { instructions: string; model: string | null; effort: Effort | null; mode: ChatMode | null };
-export type ChatOptions = { models: ChatModel[]; defaultModel: string; modes: ChatMode[]; researchConfigured: boolean; settings: ChatSettings };
+export type ChatOptions = { models: ChatModel[]; defaultModel: string; modes: ChatMode[]; defaultMode: ChatMode; researchConfigured: boolean; settings: ChatSettings };
 export type ProposalPreview = {
   title: string; money: boolean; rows: Array<{ label: string; value: string; date?: boolean }>;
   confirm?: string; warning?: string; acknowledge?: string;

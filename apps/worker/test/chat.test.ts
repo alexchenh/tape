@@ -14,7 +14,7 @@ const NONE = { read: [], auto: [], dangerous: [] };
 
 test('which registry tools run without a click is a written list, and anything new waits', () => {
   const free = (mode: ChatMode) => [...PUBLIC_TOOLS, ...ADMIN_TOOLS].filter((tool) => runsWithoutClick(tool.name, mode, false, NONE)).map((tool) => tool.name).sort();
-  assert.deepEqual(free('ask'), ['get_coverage', 'get_history', 'get_order_book', 'get_schedule', 'list_alerts', 'list_audit_log', 'list_events', 'list_notifications', 'list_users', 'search_events']);
+  assert.deepEqual(free('ask'), ['get_coverage', 'get_history', 'get_order_book', 'get_schedule', 'list_alerts', 'list_audit_log', 'list_events', 'list_notifications', 'list_tables', 'list_users', 'read_table', 'search_events']);
   for (const mode of ['ask', 'auto', 'dangerously'] as const) assert.equal(runsWithoutClick('a_tool_added_tomorrow', mode, false, NONE), false, mode);
   assert.equal(runsWithoutClick('create_alert', 'auto', false, NONE), true);
   assert.equal(runsWithoutClick('delete_alert', 'auto', false, NONE), false);
@@ -54,7 +54,7 @@ test('a read runs at once and its numbers are in the saved answer', async () => 
 test('a change waits, then runs the stored arguments once', async () => {
   const h = chatHarness();
   h.script(ALERT, { text: 'Waiting for you.' });
-  const { detail } = await h.say('alice', CHAT);
+  const { detail } = await h.say('alice', CHAT, { mode: 'ask' });
   assert.equal(h.count('event_alerts'), 0);
   const [action] = detail.actions;
   assert.equal(action.state, 'pending');
@@ -79,14 +79,26 @@ test('a change waits, then runs the stored arguments once', async () => {
 test('a rejected or expired proposal never runs', async () => {
   const h = chatHarness();
   h.script(ALERT, { text: 'Waiting.' });
-  const first = (await h.say('alice', CHAT)).detail.actions[0];
+  const first = (await h.say('alice', CHAT, { mode: 'ask' })).detail.actions[0];
   assert.equal((await h.call('alice', 'POST', '/api/chat/actions/' + first.id, { decision: 'reject' })).data.action.state, 'rejected');
   assert.equal((await h.call('alice', 'POST', '/api/chat/actions/' + first.id, { decision: 'confirm' })).status, 409);
   h.script({ ...ALERT, input: { ...ALERT.input, price: 70 } }, { text: 'Waiting.' });
-  const second = (await h.say('alice', CHAT)).detail.actions.find((action: { state: string }) => action.state === 'pending');
+  const second = (await h.say('alice', CHAT, { mode: 'ask' })).detail.actions.find((action: { state: string }) => action.state === 'pending');
   h.sqlite.prepare("UPDATE chat_actions SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?").run(second.id);
   assert.equal((await h.call('alice', 'POST', '/api/chat/actions/' + second.id, { decision: 'confirm' })).data.error, 'action_expired');
   assert.equal(h.count('event_alerts'), 0);
+});
+
+test('someone who has not chosen a mode gets auto, and a saved choice wins', async () => {
+  const h = chatHarness();
+  assert.equal((await h.call('alice', 'GET', '/api/chat/options')).data.defaultMode, 'auto');
+  h.script(ALERT, { text: 'Set.' });
+  await h.say('alice', CHAT);
+  assert.equal(h.count('event_alerts'), 1);
+  assert.equal((await h.call('alice', 'PUT', '/api/chat/settings', { instructions: '', model: null, effort: null, mode: 'ask' })).status, 200);
+  h.script({ ...ALERT, input: { ...ALERT.input, price: 70 } }, { text: 'Waiting.' });
+  await h.say('alice', CHAT);
+  assert.equal(h.count('event_alerts'), 1);
 });
 
 test('auto mode runs an easy change and still asks about a delete', async () => {
@@ -118,6 +130,15 @@ test('once web research is in a conversation, every later change waits', async (
   assert.equal(detail.conversation.tainted, true);
   h.script(ALERT, { text: 'Waiting.' });
   await h.say('alice', CHAT, { mode: 'dangerously' });
+  assert.equal(h.count('event_alerts'), 0);
+});
+
+test('once a database table has been read into a conversation, every later change waits', async () => {
+  const h = chatHarness({ FLAGS: { getBooleanValue: async () => true } });
+  h.script({ tool: 'read_table', input: { table: 'events' } }, ALERT, { text: 'Waiting.' });
+  const send = await h.fetcher('http://localhost/api/chat/messages', { method: 'POST', headers: { 'x-crowdvolt-dev-auth': '1', origin: 'http://localhost', 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: CHAT, text: 'Show me the events table.', mode: 'dangerously' }) });
+  assert.equal(send.status, 200, await send.text());
+  assert.equal((h.sqlite.prepare('SELECT tainted FROM chat_conversations WHERE id = ?').get(CHAT) as { tainted: number }).tainted, 1);
   assert.equal(h.count('event_alerts'), 0);
 });
 

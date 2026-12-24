@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ListFilter } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,8 +54,8 @@ export function OverviewEventSelector({ events, selectedIds, colorById, onToggle
     </Badge>)}
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger render={<Button type="button" variant="outline" size="sm" aria-label={'Choose events, ' + countText} className="shrink-0" />}>
-        <ListFilter data-icon="inline-start" aria-hidden="true" />
         Events
+        <ChevronDown data-icon="inline-end" aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent className="h-[min(88dvh,44rem)] max-h-[calc(100dvh-env(safe-area-inset-top))] rounded-t-xl pb-[max(env(safe-area-inset-bottom),1rem)]">
         <div className="flex min-h-0 flex-1 flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)]">

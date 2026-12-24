@@ -6,6 +6,9 @@
 import { chromium, type BrowserContextOptions, type Page } from 'playwright-core';
 import { EXTRA_EVENT_TABS, EXTRA_PATHS, SETTINGS_SECTIONS } from '../apps/dashboard/src/lib/router.ts';
 
+/** Google Chrome, unless AUDIT_BROWSER says otherwise: CI uses `chromium`, as Chrome has no build for its ARM runners. */
+export const openBrowser = () => chromium.launch({ channel: process.env.AUDIT_BROWSER || 'chrome' });
+
 export const DESKTOP: BrowserContextOptions = { viewport: { width: 1280, height: 900 } };
 /** A phone: a narrow touch screen, so `pointer-coarse` and the small-screen breakpoints apply. */
 export const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
@@ -24,7 +27,7 @@ async function anchored(page: Page, where: string) {
 }
 
 export async function walk({ base, device = DESKTOP, trackEvent = false }: { base: string; device?: BrowserContextOptions; trackEvent?: boolean }, audit: Audit) {
-  const browser = await chromium.launch({ channel: 'chrome' });
+  const browser = await openBrowser();
   for (const role of ['admin', 'member']) {
     const page = await (await browser.newContext(device)).newPage();
     const go = async (path: string) => { await page.goto(`${base}/api/dev/signin?as=${role}&next=${path}`); await page.waitForTimeout(1000); };
@@ -59,6 +62,9 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
     const rowMenu = page.locator('[aria-label^="More actions for"]').first();
     if (await rowMenu.count()) { await rowMenu.click(); await audit(page, at('events row menu open')); await page.getByRole('menuitem', { name: 'Stop tracking' }).click(); await audit(page, at('events row stop dialog')); await dismiss(page); }
     await go('/events?track=1'); await audit(page, at('add event'));
+    await go('/welcome'); await audit(page, at('welcome events'));
+    await go('/welcome/setup'); await audit(page, at('welcome setup'));
+    await go('/welcome/name?preview=1'); await audit(page, at('welcome name preview'));
     await go('/alerts'); await audit(page, at('alerts'));
     // Chat is behind a flag, so it is audited only where the flag is on for these accounts.
     await go('/chat');
@@ -104,11 +110,14 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
     }
     const feedback = page.getByRole('button', { name: /feedback/i }).first();
     if (await feedback.count()) { await feedback.click(); await audit(page, at('feedback dialog')); await dismiss(page); }
-    for (const section of SETTINGS_SECTIONS.filter((item) => item !== 'users' && item !== 'audit-log')) { await go('/settings/' + section); await audit(page, at('settings ' + section)); }
+    for (const section of SETTINGS_SECTIONS.filter((item) => item !== 'users' && item !== 'audit-log' && item !== 'data')) { await go('/settings/' + section); await audit(page, at('settings ' + section)); }
     await go('/settings/audit-log'); await audit(page, at('audit'));
     const entry = page.locator('tbody tr').first();
     if (await entry.count()) { await entry.click(); await audit(page, at('audit entry')); await dismiss(page); }
     await go('/settings/users'); await audit(page, at('users'));
+    await go('/settings/data'); await audit(page, at('data'));
+    const record = page.locator('tbody tr').first();
+    if (await record.count()) { await record.click({ position: { x: 4, y: 4 } }); await audit(page, at('data row sheet')); await dismiss(page); }
     await page.close();
   }
   await browser.close();

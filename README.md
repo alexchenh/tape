@@ -30,7 +30,7 @@ Tape records event ticket prices as snapshots in Cloudflare D1. Browse ask and b
   - Per-answer traces (model calls, tools, timing, tokens, estimated cost), thumbs up/down feedback with optional notes, seeded demo data (`pnpm chat:seed`), and evals (`pnpm chat:eval`).
   - See [docs/chat.md](docs/chat.md) for details.
 - **Price collection and history.** Schedules collections in six cadence tiers that speed up as an event approaches. Validates snapshots and keeps full price history in D1.
-- **Dashboard for desktop and phone.** Grouped sidebar navigation (Market, Automations) with Chat beside Search; phone layout with a bottom bar, solid header, and safe-area handling. System, Light, and Dark themes. Email addresses start blurred on screen and are masked in chat answers and traces.
+- **Dashboard for desktop and phone.** Grouped sidebar navigation (Market, Automations) with Chat beside Search; phone layout with a bottom bar, solid header, and safe-area handling. System, Light, and Dark themes. Email addresses in the admin Users table start hidden.
 - **Event search and sharing.** Search a cached event catalog or plug in live search via the collector seam. Share read-only event preview links (`/e/:id`) with signed-out visitors showing current prices and a blurred 30-day shape.
 - **Price alerts and notifications.** Create ask or bid threshold alerts per event and ticket type with in-app notifications and optional email delivery.
 - **Settings and admin.** Unified Settings tabs (Profile, Price collection, Agent access, Appearance, and Admin with Users and Audit log). Includes an append-only audit log and a Send feedback dialog.
@@ -300,6 +300,10 @@ The public Worker configuration (`apps/worker/cloudflare.config.ts`) is a templa
 | `pnpm lint` | Run Oxlint on apps and packages. |
 | `pnpm check` | Run lint, tests, typechecks, and dashboard build. |
 | `pnpm worker:deploy` | Deploy the Worker using its Cloudflare configuration. |
+
+## Releases
+
+Releases follow [semantic versioning](https://semver.org) and are listed on the [releases page](https://github.com/alexchenh/tape/releases). While the version starts with `0`, a new middle number (`0.2.0`) can include breaking changes, and a new last number (`0.2.1`) only fixes things. Read the upgrade notes before you update your copy: they name new database migrations and configuration changes.
 
 ## Contributing and security
 

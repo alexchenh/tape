@@ -7,11 +7,13 @@
 
 export const CHAT_MODES = ['ask', 'auto', 'dangerously'] as const;
 export type ChatMode = (typeof CHAT_MODES)[number];
+/** For someone who has not chosen one. */
+export const DEFAULT_CHAT_MODE: ChatMode = 'auto';
 
 /** Only reads. Runs in every mode. */
 const READ = [
   'list_events', 'search_events', 'get_order_book', 'get_history', 'get_schedule', 'list_alerts', 'list_notifications',
-  'list_users', 'list_audit_log', 'get_coverage',
+  'list_users', 'list_audit_log', 'get_coverage', 'list_tables', 'read_table',
   'show_price_chart', 'show_order_book', 'show_chart', 'research', 'load_skill'
 ];
 

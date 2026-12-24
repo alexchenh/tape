@@ -21,7 +21,9 @@
     "audit:cursors": "node scripts/audit-cursors.ts",
     "audit:forms": "node scripts/audit-forms.ts",
     "audit:phone": "node scripts/audit-phone.ts",
-    "audit:loading": "node scripts/audit-loading.ts"
+    "audit:loading": "node scripts/audit-loading.ts",
+    "audit:tables": "node scripts/audit-tables.ts",
+    "audit:all": "node scripts/audit-all.ts"
   },
   "engines": {
     "node": "^22.23.0 || ^24.22.0 || ^26.12.0"

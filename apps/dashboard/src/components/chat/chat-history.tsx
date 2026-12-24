@@ -8,7 +8,6 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { EmailsIn } from '@/components/email';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,7 +26,7 @@ export function ChatHistory({ currentId, onDeletedCurrent }: { currentId: string
   const remove = useMutation({
     mutationFn: (id: string) => sendJson('DELETE', '/api/chat/conversations/' + id),
     onSuccess: (_, id) => {
-      toast.success('Conversation deleted');
+      toast.success('Conversation deleted.');
       setDeleting(null);
       client.removeQueries({ queryKey: ['chat', 'conversation', id] });
       forgetDrafts(id);
@@ -57,7 +56,8 @@ export function ChatHistory({ currentId, onDeletedCurrent }: { currentId: string
             : conversations.length === 0 ? <Empty><EmptyHeader><EmptyTitle>{all?.length ? 'No matches' : 'No conversations yet'}</EmptyTitle><EmptyDescription>{all?.length ? 'No title has those words.' : 'They are saved here once you send a message.'}</EmptyDescription></EmptyHeader></Empty>
               : <ItemGroup className="gap-2">{conversations.map((conversation) => <Item key={conversation.id} variant="outline" size="sm" className={cn('cursor-pointer hover:bg-muted', conversation.id === currentId && 'bg-muted')} onClick={() => { setOpen(false); navigate('/chat/' + conversation.id); }}>
                 <ItemContent className="min-w-0">
-                  <ItemTitle className="line-clamp-1"><a href={'/chat/' + conversation.id} aria-current={conversation.id === currentId ? 'page' : undefined} onClick={(event) => { event.stopPropagation(); setOpen(false); }}><EmailsIn text={conversation.title} locked /></a></ItemTitle>
+                  {/* link-ok: the whole row opens the chat, and this is its keyboard way in */}
+                  <ItemTitle className="line-clamp-1"><a href={'/chat/' + conversation.id} aria-current={conversation.id === currentId ? 'page' : undefined} onClick={(event) => { event.stopPropagation(); setOpen(false); }}>{conversation.title}</a></ItemTitle>
                   <ItemDescription>{new Date(conversation.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</ItemDescription>
                 </ItemContent>
                 <ItemActions className="gap-0"><Button variant="ghost" size="icon-sm" aria-label={'Rename ' + conversation.title} title="Rename" onClick={(event) => { event.stopPropagation(); rename.reset(); setRenaming({ id: conversation.id, title: conversation.title }); }}><Pencil /></Button><Button variant="ghost" size="icon-sm" aria-label={'Delete ' + conversation.title} title="Delete" onClick={(event) => { event.stopPropagation(); remove.reset(); setDeleting(conversation); }}><Trash2 /></Button></ItemActions>
@@ -82,7 +82,7 @@ export function ChatHistory({ currentId, onDeletedCurrent }: { currentId: string
     </Dialog>
     <AlertDialog open={!!deleting} onOpenChange={(next) => { if (!next) setDeleting(null); }}>
       <AlertDialogContent>
-        <AlertDialogHeader><AlertDialogTitle>Delete this conversation?</AlertDialogTitle><AlertDialogDescription>“<EmailsIn text={deleting?.title ?? ''} />” and its traces are removed. Changes it already made stay.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>Delete this conversation?</AlertDialogTitle><AlertDialogDescription>“{deleting?.title}” and its traces are removed. Changes it already made stay.</AlertDialogDescription></AlertDialogHeader>
         {remove.error && <p role="alert" className="text-sm text-destructive">{remove.error.message}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

@@ -1,5 +1,15 @@
 export const SCHEMA_VERSION = 1 as const;
 
+/** The admin's read-only view of the database (GET /api/admin/data). */
+export const DATA_PAGE_SIZE = 50;
+export const DATA_PAGE_MAX = 200;
+/** What a credential reads as. */
+export const HIDDEN_VALUE = '[hidden]';
+export type DataTable = { name: string; rows: number };
+export type DataColumn = { name: string; type: string; primaryKey: boolean; hidden: boolean; searchable: boolean };
+export type DataRow = Record<string, string | number | null>;
+export type DataPage = { table: string; columns: DataColumn[]; rows: DataRow[]; total: number; offset: number; limit: number; sort: string | null; direction: 'asc' | 'desc' };
+
 export type Side = 'ask' | 'bid';
 export type SideState = 'complete' | 'empty' | 'incomplete' | 'blocked';
 export type RowStatus = 'available' | 'in_cart' | 'unknown';

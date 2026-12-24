@@ -16,6 +16,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
+import { EventPicker, type PickableEvent } from '@/components/event-picker';
+import { pickableEvents } from '@/lib/pick-events';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, myEventsSubtitle, chartableData, DEFAULT_FILTER_STATE, EXTRA_FILTERS, setFilterShown, type EventsShown, type ExtraFilter, type OverviewFilterState, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
@@ -213,6 +215,7 @@ type OverviewEventStatus = { id: string; ended: boolean };
 
 function OverviewEventRow({ item, ticketType, focus, onFocusChange }: { item: Series; ticketType: string; focus: string | null; onFocusChange: (id: string | null) => void }) {
   return <li>
+    {/* link-ok: the whole row is the link */}
     <a href={eventHref(item.id, undefined, ticketType || undefined)} onMouseEnter={() => onFocusChange(item.id)} onMouseLeave={() => onFocusChange(null)} onFocus={() => onFocusChange(item.id)} onBlur={() => onFocusChange(null)}
       className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-(--card-spacing) py-2 sm:grid-cols-[minmax(0,1fr)_11rem_6rem] outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50', focus === item.id && 'bg-muted')}>
       <span className="min-w-0"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{item.venue} · {new Date(item.startsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></span>
@@ -225,7 +228,7 @@ function OverviewEventRow({ item, ticketType, focus, onFocusChange }: { item: Se
   </li>;
 }
 
-export function HomePage({ events, eventsLoading }: { events: OverviewEventStatus[]; eventsLoading: boolean }) {
+export function HomePage({ events, allEvents, eventsLoading }: { events: OverviewEventStatus[]; allEvents: PickableEvent[]; eventsLoading: boolean }) {
   const [ticketType, setTicketType] = useState('');
   // The optional filters and which of them are shown. Page and full screen dialog share it. Not persisted: every visit starts with none shown.
   const [filters, setFilters] = useState<OverviewFilterState>(DEFAULT_FILTER_STATE);
@@ -285,18 +288,20 @@ export function HomePage({ events, eventsLoading }: { events: OverviewEventStatu
   };
   const eventSelector = chartData && <OverviewEventSelector events={charted} selectedIds={selectedEventIds} colorById={colorById} onToggle={toggleEvent} onDeselectAll={deselectAllEvents} onReset={resetEvents} />;
 
-  // Nothing tracked yet: the overview is your own events, so point at the list of everyone's.
+  // Nothing tracked yet: the overview is your own events, so offer the ones others already track.
   if (data && data.events.length === 0) return <Page title="Overview">
-    <Empty className="border">
+    {eventsLoading ? <Skeleton className="h-64 w-full" aria-hidden />
+      : events.length === 0 && pickableEvents(allEvents).length > 0 ? <div className="mx-auto w-full max-w-md"><EventPicker events={allEvents} onDone={() => {}} /></div>
+      : <Empty className="border">
       <EmptyHeader>
         <EmptyTitle>You aren’t tracking any events yet</EmptyTitle>
-        <EmptyDescription>Pick an event others track, or add one from a CrowdVolt link.</EmptyDescription>
+        <EmptyDescription>Pick an event others track, or search for one by artist, event or venue.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">
         <Button render={<a href="/events" />}>Browse events</Button>
         <Button variant="outline" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button>
       </EmptyContent>
-    </Empty>
+    </Empty>}
   </Page>;
 
   return <Page title="Overview">

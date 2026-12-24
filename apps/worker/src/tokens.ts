@@ -77,6 +77,7 @@ const TOKEN_ROUTES: Array<[string, RegExp]> = [
   // Admin only.
   ['GET', /^\/api\/admin\/users$/],
   ['GET', /^\/api\/admin\/chat-feedback$/],
+  ['GET', /^\/api\/admin\/data(\/[^/]+)?$/],
   ['POST', /^\/api\/admin\/users\/[^/]+\/(archive|restore|name)$/],
   ['GET', /^\/api\/(audit|coverage)$/],
   ['POST', /^\/api\/collector-state$/],

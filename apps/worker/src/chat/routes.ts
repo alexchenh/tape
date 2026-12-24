@@ -7,7 +7,7 @@ import type { ChatEnv } from './env.ts';
 import { chatEnabled } from './flag.ts';
 import { chatModel, CHAT_MODELS, DEFAULT_CHAT_MODEL, EFFORTS, modelEffort } from './models.ts';
 import { allowedServerUrl, connectServer, sealToken } from './mcp-servers.ts';
-import { CHAT_MODES, type ChatMode } from './policy.ts';
+import { CHAT_MODES, DEFAULT_CHAT_MODE, type ChatMode } from './policy.ts';
 import { streamTurn } from './run.ts';
 import * as store from './store.ts';
 import { refreshSuggestions, starterPrompts } from './suggestions.ts';
@@ -77,7 +77,7 @@ async function sendMessage(request: Request, env: ChatEnv, viewer: Viewer, deps:
   if (input.replaceFrom && !await store.removeFrom(env.DB, viewer.id, conversation.id, input.replaceFrom, now)) return notFound();
   // A picture is outside content, like a web page: it can carry words meant for the model.
   if (images.length) { await store.markTainted(env.DB, viewer.id, conversation.id); conversation.tainted = true; }
-  const context = await toolContext(request, env, viewer, deps, conversation, input.mode ?? settings.mode ?? 'ask');
+  const context = await toolContext(request, env, viewer, deps, conversation, input.mode ?? settings.mode ?? DEFAULT_CHAT_MODE);
   context.repeat = !!input.replaceFrom;
   return streamTurn({
     context, conversation, settings, text: input.text, modelId: model.id, fresh: input.fresh ?? false,
@@ -124,7 +124,7 @@ export async function handleChat(request: Request, env: ChatEnv, viewer: Viewer,
 
   if (resource === 'options' && !key && method === 'GET') {
     return ok({
-      models: CHAT_MODELS.map(({ price: _price, ...model }) => model), defaultModel: DEFAULT_CHAT_MODEL, modes: CHAT_MODES,
+      models: CHAT_MODELS.map(({ price: _price, ...model }) => model), defaultModel: DEFAULT_CHAT_MODEL, modes: CHAT_MODES, defaultMode: DEFAULT_CHAT_MODE,
       researchConfigured: !!env.EXA_API_KEY, settings: await store.getSettings(db, userId)
     });
   }

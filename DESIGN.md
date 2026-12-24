@@ -6,6 +6,16 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 
 A row that opens a page is clickable as a whole (`onRowClick` on `DataTable`; a check in `pnpm test` fails a `DataTable` with neither that nor a `// row-click-ok: <reason>` comment). Its first cell contains a real button or link so keyboard users can reach and open the row with Enter. Action buttons and other controls inside the row stop click and keyboard activation from opening the row destination.
 
+## Links
+
+One look for text that opens or does something, from `components/text-link.tsx`. It is `TextLink` when there is an address and `TextButton` when there is only an action ("Try again").
+
+- In a sentence (the default): underlined, in the text's own color.
+- A name that heads a card or a row (`variant="title"`): underlined on hover.
+- Both turn the primary color on hover and show a focus ring.
+- A whole row or card that opens something is not a text link: it changes background on hover and is never underlined (see Table rows). A logo and anything that looks like a button or a nav item take their component's own states.
+- `apps/dashboard/test/link-style.test.ts` fails on a bare `<a>`, an `underline` class or a Button `variant="link"`. A row or logo link says why in a `link-ok:` comment.
+
 ## Copy
 
 - Sentence case everywhere: headings, buttons, labels, badges, table headers, errors. Only brand and product names keep their capitals (Tape, CrowdVolt).
@@ -29,25 +39,50 @@ A row that opens a page is clickable as a whole (`onRowClick` on `DataTable`; a 
 - Numbers that stack or change use `tabular-nums` so columns line up. Space Grotesk has a `tnum` feature. Do not switch a number to a mono font for alignment.
 - No downloaded mono font. `--font-mono` is the system stack and is only for real code: a URL, a token, a field name or a raw value in the audit diff. A price, count, name or label is never `font-mono`.
 
+## Welcome
+
+A new sign-up gets their name, then `/welcome` (pick events others track), then `/welcome/setup` when the build has a last step for them. Each screen is `WelcomeFrame`: a pinned header with the mark, one column from the top, and no app navigation. The event step and any after it are the shadcn `Questionnaire`, one question each, with its progress line reading "Step 2 of 3" and its own Skip and submit buttons. Every step after the name can be skipped. Someone who arrived for one thing (a shared event, an agent to connect) goes to it instead. An admin can walk through it on their own account with Preview welcome under Settings, Users: an Alert says it is a preview, Exit preview sits in the header, and the name and picks aren’t saved.
+
+The same `EventPicker` stands in the Overview when someone tracks nothing. It offers live events other people track, most followed first. In the welcome, "Search for it" opens the Add event card in place, so ticked events stay ticked and the welcome goes on.
+
 ## Adding events
 
 The main job is tracking events, so the Events page's card carries an "Add event" button in its header, next to the list it adds to. The Overview's My events card has an "All events" button with a trailing chevron instead, which only navigates to Events. The page header has no Add event button. It opens `/events?track=1`, where the Add event card sits above the table: one box that searches CrowdVolt by artist, event or venue, and also takes a pasted link. A link to CrowdVolt itself appears only when search finds nothing. Do not add a second entry point that opens a different form. The button says Add, not Track, because Track is the verb on each row for an event someone else already added.
 
 The Price collection switch under Settings is personal for everyone, admins included: it pauses only the events you alone track. Pausing for everyone is a separate admin action (the banner's Resume, or `POST /api/collector-state`), never the default switch.
 
+## Scrolling
+
+No scrollbar shows anywhere, on the page or inside it. One unlayered rule in `styles.css` hides them all, and `apps/dashboard/test/scrollbars.test.ts` fails on a class or style that brings one back. Content still scrolls with a wheel, a trackpad, a finger or the keyboard.
+
+So nothing may rely on a scrollbar to say there is more. A table never scrolls sideways: its cells wrap, a start time goes under its date, and when the table is narrow the less important columns fold away (`fold` on `DataTable`), with what they said moved under the row's name. `pnpm audit:tables` checks this at five widths. The data explorer is the exception: a raw database table can have any number of columns, and it scrolls sideways (Shift and the wheel with a mouse).
+
 ## Buttons and icons
 
-Buttons are text-only by default. Add an icon only to:
+A button with words is text-only by default. "Add alert", "Add event", "Add tickets", Save, Cancel, Pause and Connect have no icon. The words already say it, and an icon on one button and not on its neighbour reads as a difference that isn't there.
 
-1. Direction: Previous and Next chevrons, trailing for forward, leading for back.
-2. A link that leaves the app: trailing external-link icon (Open CrowdVolt, Open private browser).
-3. An action that shows progress in place: a leading icon that becomes a spinner while it runs (Refresh snapshot).
+An icon goes on a button with words only when it says something the words do not:
+
+| Case | Icon | Example |
+| --- | --- | --- |
+| Direction | Previous and Next chevrons, trailing for forward, leading for back | Next |
+| It opens a menu or picker | Trailing chevron | Events, the model picker |
+| It leaves the app | Trailing `ExternalLink`, always, on every such button | Open CrowdVolt |
+| Refresh | Leading `RefreshCw` that becomes a spinner while it runs | Refresh snapshot |
+| Any other action while it runs | Leading spinner, only while it runs; nothing at rest | Request access |
+| Its neighbours drop their words on a phone | Every button in that row has a leading icon | New chat, History, Customize |
+
+Anything else needs a comment on the line above the button that says why, such as `{/* icon-ok: the arrow shows which way the column is sorted. */}`. There are two today: the sort arrow in a table header, and Steer, which takes the send arrow's place.
+
+An icon-only button is for a familiar action where space is tight (close, copy, more actions, send). It needs an `aria-label` and a tooltip. Menu items, navigation, badges, inputs and empty states are not buttons with words, and this rule does not cover them.
+
+Place icons with `data-icon="inline-start"` or `"inline-end"`, not a literal space, and give them no size class. `apps/dashboard/test/button-icons.test.ts` checks this rule in `pnpm check`.
 
 A dropdown trigger names its action and places a trailing chevron after it. A menu of destinations puts each target mark before its name, its destination kind at the right, and a copy action after a separator.
 
-Progress and success feedback for an action stay out of the page body. The button shows the progress (spinner, label like "Refreshing…"), and a `toast` from `sonner` (the shadcn Sonner `Toaster`, mounted once in `App`) reports success: `toast.success` for a saved result, `toast.warning` for a partial one. Failures that need a decision or a retry stay inline as an `ErrorNotice` or `Alert`, because a toast disappears. Call `toast` from the code that finishes the work (the refresh store does), not from a render.
+Toast copy is written as sentences: sentence case, a capital first letter and a period at the end, even for two words ("Link copied."). A question ends with a question mark and something still going on with an ellipsis. No exclamation marks. The `tape/toast-copy` lint rule (`lint/toast-copy.mjs`) checks the words written in the dashboard; a message that comes from the server has to be written the same way there.
 
-Do not add decorative icons to actions such as Pause, Save, Cancel or Connect. Icon-only buttons need an `aria-label` and a tooltip. Place icons with `data-icon="inline-start"` or `"inline-end"`, not a literal space.
+Progress and success feedback for an action stay out of the page body. The button shows the progress (spinner, label like "Refreshing…"), and a `toast` from `sonner` (the shadcn Sonner `Toaster`, mounted once in `App`) reports success: `toast.success` for a saved result, `toast.warning` for a partial one. Failures that need a decision or a retry stay inline as an `ErrorNotice` or `Alert`, because a toast disappears. Call `toast` from the code that finishes the work (the refresh store does), not from a render. On a desktop, toasts sit at the bottom right on every page, the chat included.
 
 Charts that open full screen use a ghost icon button labeled "Full screen" with a matching tooltip. Open them in a large, centered shadcn Dialog with a visible backdrop and room around the panel. Keep the chart controls shared with the page, return focus to the opener, and account for safe areas on phones.
 
@@ -102,34 +137,41 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 - The order book is two lists side by side, asks on the left and bids on the right (stacked on a phone, asks first), for the event page's ticket type. Each list shows 10 rows and "Show N more". A row has its place, price and quantity. A status shows only when a row is not simply available.
 - Every dialog, sheet and bottom drawer has a lightly tinted, blurred backdrop, including one opened from inside another.
 - A phone's safe areas: the page covers the whole screen (`viewport-fit=cover`), so anything pinned to the bottom pads itself with `env(safe-area-inset-bottom)`, and the body, drawers, sheets and the sidebar keep clear of the sides. The phone header stays at the top with a solid background: iOS 26 blurs the top of an installed app that has no such bar. `pnpm audit:phone` checks both ends.
-- No layout shift. A skeleton or empty state takes the final content's height (a chart skeleton is `h-80` like the chart, a text skeleton is the line height, `h-5` for `text-sm`), and a control that appears after load (the event page's Ticket type select) gets a skeleton of its own height while loading. `html` keeps `scrollbar-gutter: stable`, so a page that grows past the viewport does not move sideways. A loading state is drawn with the page's own containers, not a block of its own, so the heading, each card and each column are already where they will be. `pnpm audit:loading` checks that before merging a page change; it does not compare heights, so look at those.
+- No layout shift. A skeleton or empty state takes the final content's height (a chart skeleton is `h-80` like the chart, a text skeleton is the line height, `h-5` for `text-sm`), and a control that appears after load (the event page's Ticket type select) gets a skeleton of its own height while loading. A loading state is drawn with the page's own containers, not a block of its own, so the heading, each card and each column are already where they will be. `pnpm audit:loading` checks that before merging a page change; it does not compare heights, so look at those.
 
 ## Chat
 
-- Thinking is marked by `TapeCassette`, a cassette drawn like the other icons (same size, stroke and text color, no brand color). Its reels turn while the model thinks, and it holds still on a finished thought. It is the one branded animation; everything else that loads keeps the plain spinner.
+- Thinking is marked by `TapeCassette`, a cassette drawn like the other icons (same size, stroke and text color, no brand color). Its reels turn while the model thinks, and it holds still on a finished thought. Loading keeps the plain spinner.
+- An empty chat has a larger cassette above its title (`ChatTape`): thin lines in the muted text color, no brand color, reels turning slowly and a price line running between them. A pointer over it, or a finger held on it, winds it forward: it gathers speed over about a second and a half and coasts back down more slowly, never in a step. It is hidden where there isn't room, such as above an open keyboard, and holds still for reduced motion. These two cassettes are the only branded animations.
+- Full access says what it does in a destructive `Alert` above the conversation, with a button to dismiss it. It comes back after switching to another mode and back, and after a reload. The red mode button stays either way.
 - An empty chat offers three prompts written for the person. Each asks to see something, never to change it. They don't change while on screen.
+- Someone who has not chosen a mode starts in Auto. A choice they made stays.
 - The chat is one centred column, `max-w-3xl`, with its title and buttons, the conversation and the message box all on the same edges.
-- While an answer is being written the box stays usable: Stop sits where Send is, and Send returns beside it once something is typed, to queue it. Queued messages sit directly above the box. ⌘ or Ctrl with Enter does not queue: it ends the answer and sends, waiting only for a tool that is running. With something already queued, it sends that first.
+- While an answer is being written the box stays usable: Stop sits where Send is, and Send returns beside it once something is typed, to queue it. Queued messages sit directly above the box. ⌘ or Ctrl with Enter does not queue: it ends the answer and sends, waiting only for a tool that is running. With something already queued, it sends that first. Holding ⌘ or Ctrl while an answer is being written turns Send into a Steer button that does the same on a click, so the shortcut can be seen. It shows only when there is something to send.
 - Actions on an answer (copy, try again, rate) are always visible. Copy on your own message appears on hover or focus with a mouse, and is always visible on touch. A sent message has no edit button; only queued ones can be edited.
 
 ## Account menu and settings
 
 - The sidebar nav is grouped by what a page holds: Market (Overview, Events) and Automations (Alerts). Chat, for people who have it, sits by Search above the groups. It has no admin entries. Those live in Settings.
-- A phone has no sidebar. A bar along the bottom holds Overview, Events and Alerts. The header holds the logo (a back button on an event), Search, Chat for people who have it, the bell and the avatar, which opens the account menu. The chat shows no bar, so its message box is at the bottom: it shrinks to stay above the on-screen keyboard, and its toasts appear under the header.
-- The sidebar footer (on a phone, the avatar in the header) is shadcn's `nav-user` menu: avatar, name (the word Account when there is no name), email and an up/down chevron. The email is hidden in the sidebar button, which cannot hold another button, and opens in the menu. It opens to the side (below on a phone). The menu has a header with the same identity, Settings, Send feedback and Log out. Nothing else goes in it. Notifications stay in the top bar.
+- A phone has no sidebar. A bar along the bottom holds Overview, Events and Alerts. Chat, for people who have it, is in the middle of the bar with its icon in a filled pill, the one button there that stands out. The header holds the logo (a back button on an event), Search, the bell and the avatar, which opens the account menu. Where a page has no bar, Chat is in the header. The chat keeps the bar under its message box until the on-screen keyboard opens. Then the bar goes, the chat shrinks to stay above the keys, and its toasts appear under the header.
+- The sidebar footer (on a phone, the avatar in the header) is shadcn's `nav-user` menu: avatar, name (the word Account when there is no name), email and an up/down chevron. It opens to the side (below on a phone). The menu has a header with the same identity, Settings, Send feedback and Log out. Nothing else goes in it. Notifications stay in the top bar.
 - There is no Account page. `/account` redirects to the Profile tab. Log out is an action, not a page.
-- Settings (`/settings`) has tabs for its pages: Profile (the default: name, picture and signed-in email), Price collection, Agent access and Appearance (`/settings/<page>`). A build may add tabs after Profile through `useExtraSettings`. Admins also get an Admin tab, which holds Users and Audit log behind a `Segmented` switch (`/settings/users`, `/settings/audit-log`). The old `/admin/users` and `/audit` addresses redirect there. The URL is the selected tab, and each tab navigates to its own address. On narrow screens, the tab list scrolls horizontally. An unknown page shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
+- Settings (`/settings`) has tabs for its pages: Profile (the default: name, picture and signed-in email), Price collection, Agent access and Appearance (`/settings/<page>`). A build may add tabs after Profile through `useExtraSettings`. Admins also get an Admin tab, which holds Users, Audit log and Data behind a `Segmented` switch (`/settings/users`, `/settings/audit-log`, `/settings/data`). The old `/admin/users` and `/audit` addresses redirect there. The URL is the selected tab, and each tab navigates to its own address. On narrow screens, the tab list scrolls horizontally. An unknown page shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
 - An amber dot on the menu button (and on the Settings item and the Price collection tab) means collection is paused.
+
+## Data
+
+The Data page (`/settings/data?table=<name>`) is a read-only view of the database for admins. A searchable list of tables with their row counts sits beside the rows on a wide screen, and is a `Select` above them below `lg`. Rows are a `DataTable` in server mode, newest first, with column names in mono because they are field names. A row opens a sheet with every field and pretty-printed JSON. Credentials are masked by the server (`apps/worker/src/data-explorer.ts`), never by the page, and read as a Hidden badge. There is no editing.
 
 ## Email addresses
 
-- Never print an email address plainly. A screen share must not show it. Use `Email` from `components/email.tsx` for one address and `EmailsIn` for text that may hold some (an error message, an audit value, chat text). Both start hidden on every load: blurred dots, no real letters on the page.
-- Click, Enter or Space shows the address, and again hides it. Nothing is remembered. Hover and selecting do not show it. The click stays on the address, so a table row's own action does not run. A row that opens a page keeps its first-cell button, and the address is a second button inside the row.
+- Only the admin Users table hides addresses, along with the dialogs it opens and the `users` table under Data, so a screen share does not show the list. Everywhere else, your own address and chat and audit log text included, it is plain text.
+- On the Users page use `Email` from `components/email.tsx`. It starts hidden on every load: twelve muted dots whatever the length, no real letters on the page.
+- Click, Enter or Space shows the address, and again hides it. Nothing is remembered. Hover and selecting do not show it. The click stays on the address, so a table row's own action does not run.
 - A hidden address has the accessible name "Email address, hidden. Press to show." A shown one reads as the address, then "Press to hide."
-- Inside a button or link, which cannot hold another button, pass `locked`: it stays hidden and shows nowhere. Put the clickable one in the menu or page it opens.
-- No avatar, title attribute, tooltip, toast, dialog title or fallback name uses an address, or part of one (no first letter, no text before the @). With no name, the avatar shows a person icon and the menu says Account. `aria-label` may name an address, as it is not drawn.
-- Chat answers go through `remarkEmails`, and code and tool traces through `maskEmails`, so an address a model writes is hidden or dotted.
-- `apps/dashboard/test/email-guard.test.ts` fails on a name like `email` or `user.email` printed in an element, a template string or an attribute outside `Email`. It cannot see an address that arrives under another name or inside data shown whole, so check new screens by eye.
+- No avatar, title attribute, tooltip, toast or fallback name uses an address, or part of one (no first letter, no text before the @). With no name, the avatar shows a person icon and the menu says Account.
+- A `mailto:` link in a chat answer is drawn as its label, not as a link.
+- `apps/dashboard/test/email-guard.test.ts` fails on a name like `email` or `user.email` printed on the Users page outside `Email`.
 
 ## People and shared events
 
@@ -155,7 +197,7 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 
 ## Notifications
 
-- Send feedback lives in the account menu and in the command palette, which opens with the Search row or the keyboard shortcut. The page header holds only the notifications bell, a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
+- Send feedback lives in the account menu and in the command palette, which opens with the Search row or the keyboard shortcut. The palette sits with a third of the spare height above it and two thirds below, on every screen. Putting its top edge a third of the way down leaves its middle past halfway, which reads as low. The page header holds only the notifications bell, a ghost icon button with an `aria-label` that says how many are unread. An unread notification shows as a small dot on the bell, never a number. The popover lists the latest 50 as `Item`s (a dot, the title, the body, the time), unread first by recency, with Mark all read in its header. A read one loses its dot and its title turns muted.
 - Clicking a notification opens its event and marks it read. The link in an alert email does the same through `/api/notifications/:id/open`. Emails carry no tracking image, so opening an email alone does not mark anything read.
 - The header description shows the unread count only when notifications are unread. The empty state has no header description and says what fills the feed: "No notifications yet. You’ll see one here when a price alert you set is reached."
 

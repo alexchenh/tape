@@ -31,7 +31,7 @@ function FeedbackNote({ runId, value, busy, onSent }: { runId: string; value: 1 
   const me = useQuery({ queryKey: ['me'], queryFn: () => getJson<{ role?: 'admin' | 'member' }>('/api/me') });
   const send = useMutation({
     mutationFn: () => sendJson('POST', feedbackPath(runId), { value, note: note.trim() }),
-    onSuccess: () => { toast.success('Feedback sent'); onSent(); }
+    onSuccess: () => { toast.success('Feedback sent.'); onSent(); }
   });
   const errorId = `feedback-error-${runId}`;
   const submit = (event: FormEvent) => { event.preventDefault(); if (note.trim()) send.mutate(); };

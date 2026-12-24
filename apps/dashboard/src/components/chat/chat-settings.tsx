@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Settings2 } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DeleteButton } from '@/components/chat/delete-button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -51,7 +51,7 @@ function Instructions({ options }: { options: ChatOptions }) {
   const [text, setText] = useState(options.settings.instructions);
   const save = useMutation({
     mutationFn: () => sendJson('PUT', '/api/chat/settings', { ...options.settings, instructions: text }),
-    onSuccess: () => { toast.success('Instructions saved'); void client.invalidateQueries({ queryKey: ['chat', 'options'] }); }
+    onSuccess: () => { toast.success('Instructions saved.'); void client.invalidateQueries({ queryKey: ['chat', 'options'] }); }
   });
   return <form onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
     <FieldGroup>
@@ -82,15 +82,15 @@ function useChatMutation<V>(key: string, mutationFn: (value: V) => Promise<unkno
 function Memories() {
   const query = useQuery({ queryKey: ['chat', 'memories'], queryFn: () => getJson<{ memories: Memory[] }>('/api/chat/memories') });
   const [content, setContent] = useState('');
-  const add = useChatMutation('memories', () => sendJson('POST', '/api/chat/memories', { content: content.trim() }), 'Memory saved', () => setContent(''));
-  const remove = useChatMutation('memories', (id: string) => sendJson('DELETE', '/api/chat/memories/' + id), 'Memory deleted');
+  const add = useChatMutation('memories', () => sendJson('POST', '/api/chat/memories', { content: content.trim() }), 'Memory saved.', () => setContent(''));
+  const remove = useChatMutation('memories', (id: string) => sendJson('DELETE', '/api/chat/memories/' + id), 'Memory deleted.');
   return <div className="space-y-4">
     <form onSubmit={(event) => { event.preventDefault(); if (content.trim()) add.mutate(undefined); }}>
       <Field data-invalid={!!add.error}>
         <FieldLabel htmlFor="chat-memory">Something to remember</FieldLabel>
         <div className="flex gap-2">
           <Input id="chat-memory" name="memory" autoComplete="off" maxLength={500} value={content} onChange={(event) => { setContent(event.target.value); add.reset(); }} aria-invalid={!!add.error} aria-describedby={add.error ? 'chat-memory-error' : undefined} />
-          <Button type="submit" disabled={add.isPending || !content.trim()}><Plus />Add</Button>
+          <Button type="submit" disabled={add.isPending || !content.trim()}>Add</Button>
         </div>
         {add.error && <FieldError id="chat-memory-error">{add.error.message}</FieldError>}
       </Field>
@@ -113,10 +113,10 @@ function Skills() {
   const [opened, setOpened] = useState<string>();
   const close = () => { setForm(NO_SKILL); setOpened(undefined); };
   const put = (skill: Omit<Skill, 'id'>) => sendJson('PUT', '/api/chat/skills', skill);
-  const save = useChatMutation('skills', put, 'Skill saved', close);
+  const save = useChatMutation('skills', put, 'Skill saved.', close);
   // Its own mutation, so switching a skill on or off leaves the form as it is.
-  const toggle = useChatMutation('skills', put, 'Skill saved');
-  const remove = useChatMutation('skills', (id: string) => sendJson('DELETE', '/api/chat/skills/' + id), 'Skill deleted');
+  const toggle = useChatMutation('skills', put, 'Skill saved.');
+  const remove = useChatMutation('skills', (id: string) => sendJson('DELETE', '/api/chat/skills/' + id), 'Skill deleted.');
   const set = (key: keyof typeof NO_SKILL) => (event: { target: { value: string } }) => { setForm({ ...form, [key]: event.target.value }); save.reset(); };
   const complete = !!(form.name && form.description.trim() && form.body.trim());
   const editing = query.data?.skills.find((skill) => skill.id === opened);
@@ -179,9 +179,9 @@ function Servers() {
   const query = useQuery({ queryKey: ['chat', 'servers'], queryFn: () => getJson<{ servers: Server[] }>('/api/chat/servers') });
   const [form, setForm] = useState(NO_SERVER);
   const [open, setOpen] = useState<string | null>(null);
-  const add = useChatMutation('servers', () => sendJson('POST', '/api/chat/servers', { name: form.name, url: form.url.trim(), ...(form.token && { token: form.token }) }), 'Server added', () => setForm(NO_SERVER));
-  const update = useChatMutation('servers', (server: Server) => sendJson('PATCH', '/api/chat/servers/' + server.id, { readTools: server.readTools, enabled: server.enabled }), 'Server updated');
-  const remove = useChatMutation('servers', (id: string) => sendJson('DELETE', '/api/chat/servers/' + id), 'Server removed');
+  const add = useChatMutation('servers', () => sendJson('POST', '/api/chat/servers', { name: form.name, url: form.url.trim(), ...(form.token && { token: form.token }) }), 'Server added.', () => setForm(NO_SERVER));
+  const update = useChatMutation('servers', (server: Server) => sendJson('PATCH', '/api/chat/servers/' + server.id, { readTools: server.readTools, enabled: server.enabled }), 'Server updated.');
+  const remove = useChatMutation('servers', (id: string) => sendJson('DELETE', '/api/chat/servers/' + id), 'Server removed.');
   const set = (key: keyof typeof NO_SERVER) => (event: { target: { value: string } }) => { setForm({ ...form, [key]: event.target.value }); add.reset(); };
   const submit = (event: FormEvent) => { event.preventDefault(); if (form.name && form.url.trim()) add.mutate(undefined); };
   return <div className="space-y-4">

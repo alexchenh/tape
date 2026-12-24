@@ -16,6 +16,7 @@ import { errorResponse, json, parseBody } from './http.ts';
 import { consentDetailsApi, decideConsentApi, listGrantsApi, revokeGrantApi } from './oauth.ts';
 import { actorOf, auditedDb, listAudit } from './audit.ts';
 import { adminUsersApi, archiveUser, restoreUser, impersonationTarget, recordImpersonation } from './admin-users.ts';
+import { listDataTables, readDataTable } from './data-explorer.ts';
 import { clearImpersonationCookie, issueImpersonationCookie } from './impersonation.ts';
 import { authenticateToken, bearerSecret, createToken, listTokens, revokeToken, tokenMayCall } from './tokens.ts';
 import { describeError } from '../../../packages/contracts/src/agent.ts';
@@ -30,7 +31,7 @@ import { listFeedback } from './chat/store.ts';
 import { createAlert, deleteAlert, listAllAlerts, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
-import { handlePrivateQueue, handlePrivateRoute } from './private-routes.ts';
+import { handlePrivateQueue, handlePrivateRoute, handlePrivatePage, handlePrivateTick } from './private-routes.ts';
 import { handleChat } from './chat/routes.ts';
 
 export function hostAllowed(request: Request, env: Env) {
@@ -602,6 +603,16 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
     const number = (name: string) => { const value = Number(url.searchParams.get(name)); return Number.isInteger(value) && value > 0 ? value : undefined; };
     return json(await listAudit(env.DB, { table: url.searchParams.get('table') || undefined, rowId: url.searchParams.get('row') || undefined, actor: url.searchParams.get('actor') || undefined, before: number('before'), limit: number('limit') }), { headers: { 'cache-control': 'no-store' } });
   }
+  if (url.pathname === '/api/admin/data' && request.method === 'GET') {
+    return admin ? json({ tables: await listDataTables(env.DB) }, { headers: { 'cache-control': 'no-store' } }) : adminOnly();
+  }
+  const dataMatch = url.pathname.match(/^\/api\/admin\/data\/([^/]+)$/);
+  if (dataMatch && request.method === 'GET') {
+    if (!admin) return adminOnly();
+    const number = (name: string) => Number(url.searchParams.get(name)) || undefined;
+    const page = await readDataTable(env.DB, decodeURIComponent(dataMatch[1]), { search: url.searchParams.get('q') ?? undefined, sort: url.searchParams.get('sort') ?? undefined, direction: url.searchParams.get('direction') ?? undefined, offset: number('offset'), limit: number('limit') });
+    return page ? json(page, { headers: { 'cache-control': 'no-store' } }) : notFound();
+  }
   if (url.pathname === '/api/coverage' && request.method === 'GET') return admin ? coverageApi(env) : adminOnly();
   if (url.pathname === '/api/admin/chat-feedback' && request.method === 'GET') return admin ? json({ feedback: await listFeedback(env.DB, viewer.id) }, { headers: { 'cache-control': 'no-store' } }) : adminOnly();
   if (url.pathname === '/api/collector-status' && request.method === 'GET') return statusApi(env, viewer);
@@ -641,6 +652,13 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   }
   return errorResponse(404, 'not_found');
 }
+
+/** Reads an event's page, and passes on what else the adapter found on it. */
+const collect = (env: Env): typeof collectBrowserObservation => async (input) => {
+  const result = await collectBrowserObservation(input);
+  if (result.kind === 'observation' && result.page) await handlePrivatePage(env, input.event.id, result.page, result.observation.observedAt);
+  return result;
+};
 
 export default {
   async fetch(request: Request, env: Env, ctx?: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
@@ -714,9 +732,9 @@ export default {
     const system = { ...env, DB: auditedDb(env.DB, 'system:collector') };
     for (const message of batch.messages) {
       const job = message.body;
-      if (job.kind === 'refresh') await runRefreshJob(system, job, collectBrowserObservation);
+      if (job.kind === 'refresh') await runRefreshJob(system, job, collect(system));
       else if (job.kind === 'due') {
-        const outcome = await runDueJob(system, job, collectBrowserObservation);
+        const outcome = await runDueJob(system, job, collect(system));
         console.log(JSON.stringify({ eventId: job.eventId, outcome }));
         // Every browser slot is busy. Try again shortly. If the retries run out, the next cron tick queues it again.
         if (outcome === 'capacity') { message.retry({ delaySeconds: DUE_RETRY_SECONDS }); continue; }
@@ -733,6 +751,8 @@ export default {
         await env.COLLECTION_QUEUE.sendBatch(due.slice(start, start + QUEUE_BATCH_LIMIT).map((eventId) => ({ body: { kind: 'due' as const, eventId, scheduledAt } })));
       }
       console.log(JSON.stringify({ tick: scheduledAt, queued: due.length }));
+      // Last, so a failure here cannot hold back a collection.
+      await handlePrivateTick(env, new Date(controller.scheduledTime));
       return;
     }
     if (controller.cron === '0 */6 * * *') {

@@ -15,8 +15,6 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/comp
 import { Marker, MarkerContent } from '@/components/ui/marker';
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
 import type { ChatAction, ProposalPreview } from '@/lib/chat';
-import { EmailsIn } from '@/components/email';
-import { maskEmails } from '@/lib/email';
 import { splitQuote } from '@/lib/chat-quote';
 import { cn } from '@/lib/utils';
 
@@ -33,7 +31,7 @@ type Output = {
 export const textOf = (message: UIMessage) => message.parts.map((part) => part.type === 'text' ? part.text : '').join('');
 /** Only pictures held in the message itself: an address elsewhere is never fetched. */
 export const picturesOf = (message: UIMessage) => message.parts.flatMap((part) => part.type === 'file' && part.url.startsWith('data:image/') ? [part.url] : []);
-export const copyText = (text: string) => { void navigator.clipboard.writeText(text).then(() => toast.success('Copied'), () => toast.error('Couldn’t copy')); };
+export const copyText = (text: string) => { void navigator.clipboard.writeText(text).then(() => toast.success('Copied.'), () => toast.error('Couldn’t copy.')); };
 
 const isTool = (part: { type: string }) => part.type.startsWith('tool-') || part.type === 'dynamic-tool';
 const nameOf = (part: ToolPart) => part.toolName ?? part.type.slice(5);
@@ -53,7 +51,7 @@ const day = (value: string) => new Date(value).toLocaleDateString([], { month: '
 const toolIcon = (name: string) => name.startsWith('mcp__') ? <Server /> : name === 'research' ? <Globe /> : name.includes('chart') ? <ChartLine /> : name === 'show_order_book' ? <Rows3 /> : name === 'load_skill' ? <BookOpen /> : name.startsWith('list') || name.startsWith('get') ? <Search /> : <Wrench />;
 
 const pretty = (value: unknown) => {
-  const text = maskEmails(JSON.stringify(value, null, 2) ?? '');
+  const text = JSON.stringify(value, null, 2) ?? '';
   return text.length > 4000 ? text.slice(0, 4000) + '\n…' : text;
 };
 
@@ -70,7 +68,7 @@ function ThoughtLine({ part, live }: { part: Thought; live: boolean }) {
         <TraceTitle>{running ? 'Thinking' : 'Thought'}</TraceTitle>
       </TraceLine>
     </TraceCollapsibleTrigger>
-    <TraceCollapsibleContent><p className="max-h-64 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground"><EmailsIn text={part.text.trim()} /></p></TraceCollapsibleContent>
+    <TraceCollapsibleContent><p className="max-h-64 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground">{part.text.trim()}</p></TraceCollapsibleContent>
   </TraceCollapsible>;
 }
 
@@ -159,8 +157,8 @@ export function MessageParts({ message, actions, live, events }: { message: UIMe
     return <>
       {pictures.length > 0 && <Pictures urls={pictures} className="justify-end" />}
       {(quote || text) && <Bubble variant="muted" align="end"><BubbleContent className="whitespace-pre-wrap" data-quotable="">
-        {quote && <blockquote className={cn('line-clamp-3 border-l-2 border-foreground/20 pl-2 text-muted-foreground', text && 'mb-1')}><EmailsIn text={quote.replace(/\n{2,}/g, '\n')} /></blockquote>}
-        <EmailsIn text={text} />
+        {quote && <blockquote className={cn('line-clamp-3 border-l-2 border-foreground/20 pl-2 text-muted-foreground', text && 'mb-1')}>{quote.replace(/\n{2,}/g, '\n')}</blockquote>}
+        {text}
       </BubbleContent></Bubble>}
     </>;
   }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Email, EmailsIn } from '@/components/email';
+import { Email } from '@/components/email';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { UserAvatar } from '@/components/user-avatar';
 import { getJson } from '@/lib/api';
+import { welcomeHref } from '@/lib/router';
 
 type User = { id: string; email: string; name: string | null; firstName: string | null; lastName: string | null; avatarUrl: string | null; emailVerified: string | null; createdAt: string | null; createdAtEstimated: boolean; archivedAt: string | null; role: 'admin' | 'member'; canImpersonate: boolean };
 type UsersResponse = { users: User[] };
@@ -64,24 +65,25 @@ export function AdminUsersPage({ ready }: { ready: boolean }) {
   const users = usersQuery.data?.users ?? [];
 
   return <div className="space-y-6">
-    <div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-muted-foreground">Viewing as a user lasts up to 15 minutes and is logged. Signing in again reactivates an archived user.</p>
+      <Button variant="outline" size="sm" render={<a href={welcomeHref('name', true)} />}>Preview welcome</Button>
     </div>
     {usersQuery.isError && <p role="alert" className="text-sm text-destructive">Couldn’t load users. Try again.</p>}
-    {archive.isError && <p role="alert" className="text-sm text-destructive"><EmailsIn text={archive.error.message} /></p>}
-    {restore.isError && <p role="alert" className="text-sm text-destructive"><EmailsIn text={restore.error.message} /></p>}
-    {impersonation.isError && <p role="alert" className="text-sm text-destructive"><EmailsIn text={impersonation.error.message} /></p>}
+    {archive.isError && <p role="alert" className="text-sm text-destructive">{archive.error.message}</p>}
+    {restore.isError && <p role="alert" className="text-sm text-destructive">{restore.error.message}</p>}
+    {impersonation.isError && <p role="alert" className="text-sm text-destructive">{impersonation.error.message}</p>}
     <Table>
-      <TableHeader><TableRow><TableHead className="hidden sm:table-cell">Name</TableHead><TableHead>Account</TableHead><TableHead className="hidden sm:table-cell">Role</TableHead><TableHead className="hidden 2xl:table-cell">Verified</TableHead><TableHead className="hidden md:table-cell">Signed up</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead className="hidden sm:table-cell">Name</TableHead><TableHead className="sm:w-80">Account</TableHead><TableHead className="hidden lg:table-cell">Role</TableHead><TableHead className="hidden 2xl:table-cell">Verified</TableHead><TableHead className="hidden lg:table-cell">Signed up</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
       <TableBody>
         {usersQuery.isPending && Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={6}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
         {users.map((user) => <TableRow key={user.id} className={user.archivedAt ? 'text-muted-foreground' : undefined}>
           <TableCell className="hidden sm:table-cell"><span className="flex items-center gap-2"><UserAvatar url={user.avatarUrl} name={user.name} size="sm" />{user.name || <span className="text-muted-foreground">No name</span>}</span></TableCell>
-          <TableCell className="max-w-72 truncate"><Email value={user.email} />{user.archivedAt && <Badge variant="outline" className="ml-2 align-middle">Archived</Badge>}</TableCell>
-          <TableCell className="hidden sm:table-cell"><Badge variant="outline">{user.role === 'admin' ? 'Admin' : 'Member'}</Badge></TableCell>
+          <TableCell className="max-w-72 whitespace-normal wrap-anywhere"><Email value={user.email} />{user.archivedAt && <Badge variant="outline" className="ml-2 align-middle">Archived</Badge>}</TableCell>
+          <TableCell className="hidden lg:table-cell"><Badge variant="outline">{user.role === 'admin' ? 'Admin' : 'Member'}</Badge></TableCell>
           <TableCell className="hidden 2xl:table-cell">{user.emailVerified ? 'Yes' : 'No'}</TableCell>
-          <TableCell className="hidden whitespace-nowrap md:table-cell">{user.createdAt ? (user.createdAtEstimated ? <span title="Not recorded when they signed up. This is the first time they were put on an event.">By {new Date(user.createdAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}</span> : new Date(user.createdAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : <span className="text-muted-foreground">Unknown</span>}</TableCell>
-          <TableCell className="text-right"><div className="flex justify-end gap-2">
+          <TableCell className="hidden whitespace-nowrap lg:table-cell">{user.createdAt ? (user.createdAtEstimated ? <span title="Not recorded when they signed up. This is the first time they were put on an event.">By {new Date(user.createdAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}</span> : new Date(user.createdAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : <span className="text-muted-foreground">Unknown</span>}</TableCell>
+          <TableCell className="text-right"><div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" aria-label={`Edit name for ${user.email}`} onClick={() => edit(user)}>Edit name</Button>
             {!user.archivedAt && <Button variant="outline" size="sm" disabled={!user.canImpersonate || impersonation.isPending} aria-label={`View as ${user.email}`} onClick={() => impersonation.mutate(user.id)}>
               {impersonation.isPending && impersonation.variables === user.id ? 'Starting…' : user.canImpersonate ? 'View as' : 'Unavailable'}
@@ -121,7 +123,7 @@ export function AdminUsersPage({ ready }: { ready: boolean }) {
               <FieldLabel htmlFor="admin-last">Last name <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
               <Input id="admin-last" maxLength={60} value={last} onChange={(event) => setLast(event.target.value)} />
             </Field>
-            {saveName.isError && <p role="alert" className="text-sm text-destructive"><EmailsIn text={saveName.error.message} /></p>}
+            {saveName.isError && <p role="alert" className="text-sm text-destructive">{saveName.error.message}</p>}
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>

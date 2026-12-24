@@ -50,6 +50,9 @@ Admin only:
   restore-user <user-id>                Lift an archive
   rename-user <user-id> <first> [<last>]
   audit [--table <t>] [--row <id>] [--actor <a>] [--before <entry-id>]
+  tables                                List the database tables
+  table <name> [--search <text>] [--sort <column>] [--asc] [--offset <n>] [--limit <n>]
+                                        Read a table's rows, credentials hidden
   coverage                              When each event was last collected
   chat-feedback                         Ratings and notes on chat answers (--json for the full text)
   pause-all | resume-all                Pause or resume collection for everyone
@@ -61,7 +64,7 @@ Config: TAPE_URL and TAPE_TOKEN, or the file saved by tape login (~/.config/tape
 Exit codes: 0 success, 1 the request failed, 2 bad usage or missing configuration.`;
 
 type Parsed = { positional: string[]; flags: Record<string, string | true> };
-const VALUE_FLAGS = new Set(['token', 'url', 'observation', 'type', 'table', 'row', 'actor', 'before', ...PRIVATE_VALUE_FLAGS]);
+const VALUE_FLAGS = new Set(['token', 'url', 'observation', 'type', 'table', 'row', 'actor', 'before', 'search', 'sort', 'offset', 'limit', ...PRIVATE_VALUE_FLAGS]);
 
 function parse(argv: string[]): Parsed {
   const positional: string[] = [], flags: Record<string, string | true> = {};
@@ -73,7 +76,7 @@ function parse(argv: string[]): Parsed {
       const value = inline ?? argv[++i];
       if (value === undefined) throw new ArgError(`--${name} needs a value.`);
       flags[name] = value;
-    } else if (name === 'json' || name === 'help' || name === 'all' || name === 'confirm' || name === 'live' || PRIVATE_BOOL_FLAGS.includes(name)) flags[name] = true;
+    } else if (name === 'json' || name === 'help' || name === 'all' || name === 'asc' || name === 'confirm' || name === 'live' || PRIVATE_BOOL_FLAGS.includes(name)) flags[name] = true;
     else throw new ArgError(`Unknown option --${name}.`);
   }
   return { positional, flags };
@@ -151,6 +154,8 @@ const FORMATTERS: Record<string, (data: any) => string> = {
   rename_user: () => 'Name saved.',
   list_audit_log: (data) => data.entries.length === 0 ? 'No entries.' : pad([['ID', 'WHEN', 'WHO', 'CHANGE', 'ROW'], ...data.entries.map((e: any) => [e.id, e.at, e.actor, `${e.op} ${e.table}`, e.rowId])]) + (data.next ? `\nOlder: tape audit --before ${data.next}` : ''),
   list_chat_feedback: (data) => data.feedback.length === 0 ? 'No feedback yet.' : data.feedback.map((f: any) => [`${f.at}  ${f.rating}  ${f.model}${f.mine ? '' : '  from ' + f.userId}`, f.note ? `  Note: ${f.note}` : '', f.question ? `  Asked: ${f.question.replace(/\s+/g, ' ').slice(0, 200)}` : '', f.answer ? `  Answer: ${f.answer.replace(/\s+/g, ' ').slice(0, 200)}` : ''].filter(Boolean).join('\n')).join('\n\n'),
+  list_tables: (data) => pad([['TABLE', 'ROWS'], ...data.tables.map((t: any) => [t.name, String(t.rows)])]),
+  read_table: (data) => data.rows.length === 0 ? 'No rows.' : data.rows.map((row: any) => data.columns.map((column: any) => `${column.name}: ${String(row[column.name] ?? 'null').replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')).join('\n\n') + `\n\n${data.offset + 1}-${data.offset + data.rows.length} of ${data.total}`,
   get_coverage: (data) => pad([['ID', 'EVENT', 'LAST COLLECTED', 'PARTIAL'], ...data.events.map((e: any) => [e.eventId, e.title, e.latestObservedAt ?? '—', e.partialSnapshots ?? 0])]),
   set_global_collection: (data) => data.paused ? 'Collection paused for everyone.' : 'Collection resumed for everyone.',
   set_event_schedule: () => 'Schedule saved.',
@@ -208,6 +213,8 @@ const COMMANDS: Record<string, Command> = {
   'rename-user': { tool: 'rename_user', positional: 3, optional: true, args: ([userId, firstName, lastName]) => ({ userId, firstName, ...(lastName ? { lastName } : {}) }) },
   audit: { tool: 'list_audit_log', positional: 0, args: (_, flags) => ({ ...(flags.table ? { table: flags.table } : {}), ...(flags.row ? { rowId: flags.row } : {}), ...(flags.actor ? { actor: flags.actor } : {}), ...(flags.before ? { before: Number(flags.before) } : {}) }) },
   coverage: { tool: 'get_coverage', positional: 0, args: () => ({}) },
+  tables: { tool: 'list_tables', positional: 0, args: () => ({}) },
+  table: { tool: 'read_table', positional: 1, args: ([table], flags) => ({ table, ...(flags.search ? { search: flags.search } : {}), ...(flags.sort ? { sort: flags.sort } : {}), ...(flags.asc ? { direction: 'asc' } : {}), ...(flags.offset ? { offset: Number(flags.offset) } : {}), ...(flags.limit ? { limit: Number(flags.limit) } : {}) }) },
   'chat-feedback': { tool: 'list_chat_feedback', positional: 0, args: () => ({}) },
   'pause-all': { tool: 'set_global_collection', positional: 0, args: () => ({ paused: true }) },
   'resume-all': { tool: 'set_global_collection', positional: 0, args: () => ({ paused: false }) },

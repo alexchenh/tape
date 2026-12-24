@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Email } from '@/components/email';
 import { getJson } from '@/lib/api';
 import { useExternalEffect } from '@/lib/effects';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -20,13 +19,15 @@ import { CollapsibleCard } from '@/components/collapsible-card';
 import { useEventAlerts } from '@/components/alerts';
 import { EventActionBar, EventActions } from '@/components/event-actions';
 import { AlertsPage } from '@/components/alerts-page';
-import { EventActivity, useEventActions, useExtraPages, useExtraSettings } from '@/private-slots';
+import { EventActivity, useEventActions, useExtraPages, useExtraSettings, useWelcomeStep } from '@/private-slots';
+import { Welcome } from '@/components/welcome';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
 import { CollectionSchedule, PausedBadge, useSchedule } from '@/components/collection-schedule';
 import { AuditPage } from '@/components/audit-page';
 import { AdminUsersPage } from '@/components/admin-users-page';
+import { DataExplorerPage } from '@/components/data-explorer-page';
 import { onRefreshBusy, onRefreshSaved, useRefresh } from '@/lib/refresh-store';
-import { eventHref, interceptLinks, TRACK_EVENT_HREF, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection } from '@/lib/router';
+import { eventHref, interceptLinks, TRACK_EVENT_HREF, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection, welcomeHref } from '@/lib/router';
 import { HomePage } from '@/components/home-page';
 import { AddedBy, copyShareLink, ShareButton, StopTrackingDialog, stopTrackingEvent, TrackButton, trackEvent, TrackedRowActions, Trackers, type Person } from '@/components/people';
 import { toast } from 'sonner';
@@ -54,6 +55,7 @@ import { ConsentPage } from '@/components/oauth-consent';
 import { SharedEventPage } from '@/components/shared-event';
 import { Page } from '@/components/page';
 import { ChatLoading } from '@/components/chat/chat-frame';
+import { StartTime } from '@/components/start-time';
 import { toPricePoints } from '@/lib/chart-math';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -126,9 +128,10 @@ function ErrorNotice({ message }: { message: string }) {
   return <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{message}</div>;
 }
 
+const EVENT_FOLD = { addedBy: '@max-2xl/table:hidden', startsAt: '@max-xl/table:hidden', trackerCount: '@max-xl/table:hidden' };
 const EVENT_COLUMNS = (onTracked: () => void): ColumnDef<TableFeatures, EventSummary>[] => [
-  { accessorKey: 'title', header: ({ column }) => <SortHeader column={column} label="Event" />, cell: ({ row }) => <div><div className="font-medium">{row.original.title}</div><div className="text-xs text-muted-foreground">{row.original.venue}</div></div>, filterFn: 'includesString' },
-  { accessorKey: 'startsAt', header: ({ column }) => <SortHeader column={column} label="Starts" />, cell: ({ row }) => dateTime(row.original.startsAt) },
+  { accessorKey: 'title', header: ({ column }) => <SortHeader column={column} label="Event" />, cell: ({ row }) => <div><div className="font-medium">{row.original.title}</div><div className="text-xs text-muted-foreground">{row.original.venue}</div><div className="text-xs text-muted-foreground @xl/table:hidden">{dateTime(row.original.startsAt)}</div></div>, filterFn: 'includesString' },
+  { accessorKey: 'startsAt', header: ({ column }) => <SortHeader column={column} label="Starts" />, cell: ({ row }) => <StartTime value={row.original.startsAt} /> },
   { accessorKey: 'sellPriceCents', header: ({ column }) => <SortHeader column={column} label="Best ask" />, cell: ({ row }) => <span className="tabular-nums">{money(row.original.sellPriceCents)}{row.original.ticketType && <span className="block text-xs text-muted-foreground">{row.original.ticketType}</span>}</span> },
   { id: 'addedBy', header: 'Added by', accessorFn: (event) => event.addedBy?.name ?? '', cell: ({ row }) => <AddedBy person={row.original.addedBy} /> },
   { accessorKey: 'trackerCount', header: ({ column }) => <SortHeader column={column} label="Tracking" />, cell: ({ row }) => <Trackers trackers={row.original.trackers} count={row.original.trackerCount} /> },
@@ -145,11 +148,11 @@ function EventsPage({ events, loading, adding, onTracked }: { events: EventSumma
     {adding && <TrackEventForm onOpenEvent={(id) => { navigate(eventHref(id)); }} onCancel={() => { navigate('/events'); }} onTracked={(id) => { navigate('/events', true); onTracked(id); }} />}
   <Card>
     <CardHeader><CardTitle>Upcoming events</CardTitle>{!adding && <CardAction><Button size="sm" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button></CardAction>}</CardHeader>
-    <CardContent><DataTable columns={columns} data={upcoming} filterColumn="title" placeholder="Filter events…" loading={loading} empty={'No upcoming events. Select Add event to add one.'} onRowClick={(event) => { navigate(eventHref(event.id)); }}
+    <CardContent><DataTable columns={columns} fold={EVENT_FOLD} data={upcoming} filterColumn="title" placeholder="Filter events…" loading={loading} empty={'No upcoming events. Select Add event to add one.'} onRowClick={(event) => { navigate(eventHref(event.id)); }}
       filters={filters} initialSorting={[{ id: 'startsAt', desc: false }]} /></CardContent>
   </Card>
   {past.length > 0 && <CollapsibleCard title="Past events" summary={'Price history for the ' + pluralize('event', past.length, true) + ' that ' + pluralize('have', past.length) + ' ended.'}>
-    <DataTable columns={pastColumns} data={past} filterColumn="title" placeholder="Filter past events…" empty={'No past events.'} onRowClick={(event) => { navigate(eventHref(event.id)); }} initialSorting={[{ id: 'startsAt', desc: true }]} />
+    <DataTable columns={pastColumns} fold={EVENT_FOLD} data={past} filterColumn="title" placeholder="Filter past events…" empty={'No past events.'} onRowClick={(event) => { navigate(eventHref(event.id)); }} initialSorting={[{ id: 'startsAt', desc: true }]} />
   </CollapsibleCard>}
   </div>;
 }
@@ -234,7 +237,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
     </>}
     actions={!event ? <Skeleton className="h-8 w-40" aria-hidden /> : <div className="flex flex-wrap items-center gap-2 [&_button]:touch-manipulation">
         {joinable && <TrackButton eventId={eventId} size="default" onTracked={onRefreshed} />}
-        {!joinable && canRefresh && <Button variant="outline" disabled={snapshotAction.running} onClick={() => void snapshotAction.refresh()}>{snapshotAction.running ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}{snapshotAction.running ? 'Refreshing…' : 'Refresh snapshot'}</Button>}
+        {!joinable && canRefresh && <Button variant="outline" disabled={snapshotAction.running} onClick={() => void snapshotAction.refresh()}>{snapshotAction.running ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <RefreshCw data-icon="inline-start" />}{snapshotAction.running ? 'Refreshing…' : 'Refresh snapshot'}</Button>}
         {!joinable && <ShareButton eventId={eventId} />}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}><Ellipsis /></DropdownMenuTrigger>
@@ -284,7 +287,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
         </CardContent>
       </Card>
       <CollapsibleCard title="Snapshot history" summary={loading ? <Skeleton className="h-5 w-24" /> : history.length === 0 ? 'No snapshots yet.' : history.length >= HISTORY_LIMIT ? HISTORY_LIMIT + '+ ' + pluralize('snapshot', HISTORY_LIMIT) : pluralize('snapshot', history.length, true)}>
-        <DataTable columns={historyColumns} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
+        <DataTable columns={historyColumns} fold={{ rows: '@max-xl/table:hidden' }} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
           filters={[{ column: 'status', label: 'Status', options: [{ value: 'complete', label: 'Full' }, { value: 'partial', label: 'Partial' }] }]} initialSorting={[{ id: 'observedAt', desc: true }]} />
       </CollapsibleCard>
     </div>
@@ -300,7 +303,7 @@ function ProfileSettings({ viewer }: { viewer: ViewerSession }) {
       <CardHeader><CardTitle>Session</CardTitle></CardHeader>
       <CardContent>
         <Item variant="outline">
-          <ItemContent><ItemDescription>Signed in as</ItemDescription><ItemTitle className="break-all">{viewer.state === 'loading' ? <Skeleton className="h-5 w-48" /> : viewer.state === 'ready' ? <Email value={viewer.email} /> : 'Unavailable'}</ItemTitle></ItemContent>
+          <ItemContent><ItemDescription>Signed in as</ItemDescription><ItemTitle className="break-all">{viewer.state === 'loading' ? <Skeleton className="h-5 w-48" /> : viewer.state === 'ready' ? viewer.email : 'Unavailable'}</ItemTitle></ItemContent>
         </Item>
       </CardContent>
     </Card>
@@ -318,7 +321,7 @@ const settingsTabs = (extra: readonly SettingsTab[]): SettingsTab[] => [
   { section: 'appearance', label: 'Appearance', listed: true }
 ];
 /** The pages inside the Admin tab, which only admins have. */
-const ADMIN_VIEWS = [{ value: 'users', label: 'Users' }, { value: 'audit-log', label: 'Audit log' }] as const;
+const ADMIN_VIEWS = [{ value: 'users', label: 'Users' }, { value: 'audit-log', label: 'Audit log' }, { value: 'data', label: 'Data' }] as const;
 const isAdminSection = (section: SettingsSection) => ADMIN_VIEWS.some((view) => view.value === section);
 const settingsLabel = (section: SettingsSection, tabs: readonly SettingsTab[]) => isAdminSection(section) ? 'Admin' : tabs.find((tab) => tab.section === section)?.label ?? 'Settings';
 
@@ -394,13 +397,6 @@ function Dashboard() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackSession, setFeedbackSession] = useState(0);
   const openFeedback = () => { setPaletteOpen(false); setFeedbackOpen(true); setFeedbackSession((session) => session + 1); };
-  const landedOnHome = useRef(route.page === 'home');
-  const firstVisitChecked = useRef(false);
-  useExternalEffect(() => {
-    if (eventsLoading || firstVisitChecked.current) return;
-    firstVisitChecked.current = true;
-    if (landedOnHome.current && route.page === 'home' && !myEvents.some((item) => item.latestObservedAt)) navigate('/events', true);
-  }, [eventsLoading, myEvents, route.page], 'send a first-time user to the Events page once, when the first events load');
   const [actionError, setError] = useState<string | null>(null);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const loadError = eventsQuery.error ?? statusQuery.error;
@@ -489,6 +485,7 @@ function Dashboard() {
   }
   const extraPages = useExtraPages();
   const extraSettings = useExtraSettings();
+  const welcomeStep = useWelcomeStep();
   const tabs = settingsTabs(extraSettings);
   const chat = useChatEnabled();
   const pages = navPages(extraPages, chat.enabled);
@@ -496,31 +493,37 @@ function Dashboard() {
   const keyboard = useKeyboardViewport();
   const extraPage = route.page === 'extra' ? extraPages.find((item) => item.path === route.path) : undefined;
   const activePage = route.page === 'extra' ? route.path : route.page === 'settings' ? 'settings' : route.page === 'home' ? 'home' : route.page === 'alerts' ? 'alerts' : route.page === 'chat' ? 'chat' : 'events';
-  const pageTitle = route.page === 'extra' ? extraPage?.label ?? 'Not found' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : route.page === 'alerts' ? 'Alerts' : route.page === 'chat' ? 'Chat' : 'Events';
+  const pageTitle = route.page === 'extra' ? extraPage?.label ?? 'Not found' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : route.page === 'alerts' ? 'Alerts' : route.page === 'chat' ? 'Chat' : route.page === 'welcome' ? 'Welcome' : 'Events';
   useExternalEffect(() => { document.title = pageTitle + ' · Tape'; }, [pageTitle], 'set the browser tab title');
 
   const eventName = route.page === 'event' ? pageTitle : null;
-  // A live event has its own bar of actions on a phone, which takes the place of the page bar. It waits for the list, so neither flashes.
-  // The chat has no bar at all, which puts its message box at the bottom.
-  const shownEvent = route.page === 'event' ? events.find((item) => item.id === route.eventId) : undefined;
-  const bottomBar = isMobile && (route.page !== 'chat' || (!chat.loading && !chat.enabled)) && (route.page !== 'event' || (!eventsLoading && !(shownEvent?.tracking && !shownEvent.ended)));
   const chatKeyboard = isMobile && route.page === 'chat' ? keyboard : null;
+  // A live event has its own bar of actions on a phone, which takes the place of the page bar. It waits for the list, so neither flashes.
+  // The chat drops the bar while the on-screen keyboard is open, which leaves its message box right above the keys.
+  const shownEvent = route.page === 'event' ? events.find((item) => item.id === route.eventId) : undefined;
+  const bottomBar = isMobile && !chatKeyboard && (route.page !== 'event' || (!eventsLoading && !(shownEvent?.tracking && !shownEvent.ended)));
+  // Chat holds the middle of the bar while we find out whether this person has it, so the other buttons don't move. A page without the bar has it in the header, except the chat itself.
+  const barPages = navPages(extraPages, chat.enabled || chat.loading);
+  const chatInHeader = isMobile && !bottomBar && route.page !== 'chat' && !(route.page === 'event' && eventsLoading);
   // iOS can leave the window scrolled once the keyboard closes, with the top of the chat above the screen. The chat never scrolls the window itself.
   const chatAtRest = isMobile && route.page === 'chat' && !keyboard;
   useExternalEffect(() => { if (chatAtRest) window.scrollTo(0, 0); }, [chatAtRest], 'Puts the window’s scroll position back after the on-screen keyboard leaves.');
-  // Pages under no heading sit by Search in the sidebar, and in the header on a phone.
+  // Pages under no heading sit by Search in the sidebar. On a phone they are in the bar, or in the header when a page has no bar.
   const ungrouped = pages.filter((page) => !page.group);
   const sidebarItem = ({ key, label, href, icon: Icon }: NavPage) => <SidebarMenuItem key={key}><SidebarMenuButton tooltip={label} isActive={activePage === key} render={<a href={href} aria-current={activePage === key ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton></SidebarMenuItem>;
   const views = pages.filter((page) => page.view);
   const account = viewer.state === 'ready' ? { email: viewer.email, name: viewer.profile ? [viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ') : '', avatarUrl: viewer.profile?.avatarUrl ?? null } : null;
   const accountMenu = (compact: boolean) => <AccountMenu compact={compact} user={account} active={activePage === 'settings' ? activePage : null} collectionPaused={collectionPaused} signingOut={signingOut} onFeedback={openFeedback} onSignOut={() => void signOut()} />;
-  if (me?.needsName && me.email) return <NameForm email={me.email} />;
+  // Someone who came for one thing, such as a shared event or an agent to connect, goes on to it instead of the welcome.
+  if (me?.needsName && me.email) return <NameForm email={me.email} steps={welcomeStep.pending ? null : welcomeStep.step ? 3 : 2} onSaved={() => { if (route.page === 'home') navigate('/welcome', true); }} />;
+  if (route.page === 'welcome' && route.step === 'name') return me?.email ? <NameForm email={me.email} preview steps={welcomeStep.pending ? null : welcomeStep.step ? 3 : 2} onSaved={() => { navigate(welcomeHref('events', true)); }} /> : null;
+  if (route.page === 'welcome') return <Welcome step={route.step === 'setup' ? 'setup' : 'events'} preview={route.preview} events={events} loading={eventsLoading} failed={eventsQuery.isError && !eventsQuery.data} onRetry={() => { void eventsQuery.refetch(); }} extra={welcomeStep} />;
   const notices = <>
     {error && <ErrorNotice message={error} />}
     {signOutError && <ErrorNotice message="Couldn’t sign out. Check your connection and try again." />}
     {viewer.state === 'ready' && viewer.impersonatedBy && <Alert>
       <Eye />
-      <AlertTitle>Viewing as <Email value={viewer.email} /></AlertTitle>
+      <AlertTitle>Viewing as {viewer.email}</AlertTitle>
       <AlertDescription>Actions are recorded against your admin account. This session ends after 15 minutes.</AlertDescription>
       <AlertAction><Button size="sm" variant="outline" disabled={stoppingImpersonation} onClick={() => void stopImpersonating()}>{stoppingImpersonation ? 'Stopping…' : 'Stop viewing'}</Button></AlertAction>
     </Alert>}
@@ -564,6 +567,7 @@ function Dashboard() {
         {isMobile
           ? route.page === 'event'
             ? <a href="/events" aria-label="Back to events" className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), '-ml-1')}><ChevronLeft /></a>
+            // link-ok: the logo
             : <a href="/" aria-label="Tape home" className="mr-1 flex shrink-0"><TapeLogo className="size-7" /></a>
           : <><SidebarTrigger className="-ml-1" /><Separator orientation="vertical" className="mr-1 data-vertical:h-4" /></>}
         <Breadcrumb className="min-w-0"><BreadcrumbList className="flex-nowrap">
@@ -572,14 +576,14 @@ function Dashboard() {
         </BreadcrumbList></Breadcrumb>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {isMobile && <Button variant="ghost" size="icon-sm" aria-label="Search" onClick={() => { setPaletteOpen(true); }}><Search /></Button>}
-          {isMobile && ungrouped.map(({ key, label, href, icon: Icon }) => <a key={key} href={href} aria-label={label} aria-current={activePage === key ? 'page' : undefined} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), activePage === key && 'text-primary hover:text-primary')}><Icon /></a>)}
+          {chatInHeader && ungrouped.map(({ key, label, href, icon: Icon }) => <a key={key} href={href} aria-label={label} aria-current={activePage === key ? 'page' : undefined} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), activePage === key && 'text-primary hover:text-primary')}><Icon /></a>)}
           <Notifications />
           {isMobile && accountMenu(true)}
         </div>
       </header>
-      <div className={cn('mx-auto w-full min-w-0 flex-1 py-6 md:py-8', route.page === 'chat' ? cn('flex min-h-0 flex-col gap-3 max-md:pt-3', chatKeyboard ? 'max-md:pb-3' : 'max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]') : 'max-w-6xl space-y-6 px-4 md:px-8', bottomBar && 'pb-24')}>
+      <div className={cn('mx-auto w-full min-w-0 flex-1 py-6 md:py-8', route.page === 'chat' ? cn('flex min-h-0 flex-col gap-3 max-md:pt-3', chatKeyboard ? 'max-md:pb-3' : 'max-md:pb-[calc(4rem+max(0.25rem,env(safe-area-inset-bottom)))]') : cn('max-w-6xl space-y-6 px-4 md:px-8', bottomBar && 'pb-24'))}>
         {route.page === 'chat' ? <div className={cn(CHAT_COLUMN, 'flex flex-col gap-3 empty:hidden')}>{notices}</div> : notices}
-        {route.page === 'home' && <HomePage events={myEvents} eventsLoading={eventsLoading} />}
+        {route.page === 'home' && <HomePage events={myEvents} allEvents={events} eventsLoading={eventsLoading} />}
         {route.page === 'settings' && isAdminSection(route.section) && !isAdmin && viewer.state !== 'loading' && <EventNotFound />}
         {route.page === 'alerts' && <AlertsPage events={events} />}
         {route.page === 'chat' && (chat.enabled ? <Suspense fallback={<ChatLoading saved={!!route.conversationId} />}><ChatPage conversationId={route.conversationId} /></Suspense> : chat.loading ? <ChatLoading saved={!!route.conversationId} /> : <EventNotFound />)}
@@ -596,13 +600,14 @@ function Dashboard() {
           {route.section === 'agent-access' && <AgentAccessPage isAdmin={isAdmin} />}
           {route.section === 'users' && <AdminUsersPage ready={isAdmin} />}
           {route.section === 'audit-log' && <AuditPage ready={isAdmin} />}
+          {route.section === 'data' && <DataExplorerPage ready={isAdmin} table={route.table} />}
         </SettingsPage>}
         {route.page === 'notfound' && <EventNotFound />}
       </div>
     </SidebarInset>
-    {bottomBar && <BottomBar items={barItems(pages)} active={activePage} />}
-    {/* Toasts stay clear of the bar along the bottom of a phone. On the chat they go under the header, so none covers the message box. */}
-    {route.page === 'chat'
+    {bottomBar && <BottomBar items={barItems(barPages)} active={activePage} />}
+    {/* Toasts stay clear of the bar along the bottom of a phone. On a phone's chat they go under the header, so none covers the message box. */}
+    {isMobile && route.page === 'chat'
       ? <Toaster theme={theme} position="top-center" offset={{ top: chatToastTop }} mobileOffset={{ top: chatToastTop }} />
       : <Toaster theme={theme} offset={isMobile ? { bottom: toastBottom } : undefined} mobileOffset={{ bottom: toastBottom }} />}
   </SidebarProvider>;

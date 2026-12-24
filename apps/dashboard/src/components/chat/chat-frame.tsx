@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { ArrowUp, History, Settings2, SquarePen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { ChatTape } from '@/components/chat/chat-tape';
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CHAT_COLUMN } from '@/lib/chat';
@@ -21,6 +22,18 @@ export function ChatFrame({ actions, children }: { actions: ReactNode; children:
   </div>;
 }
 
+/** A chat with nothing in it yet. The cassette steps aside where there isn't room for it, as above an open keyboard. */
+export function ChatEmpty({ children }: { children: ReactNode }) {
+  return <Empty className="min-h-0 flex-1 overflow-y-auto [container-type:size] [justify-content:safe_center] max-md:py-0">
+    <EmptyHeader>
+      {/* The media slot turns pointers off for its icon, and this one answers them. */}
+      <EmptyMedia className="hidden [@container(min-height:18rem)]:flex [&_svg]:pointer-events-auto"><ChatTape /></EmptyMedia>
+      <EmptyTitle>Ask Tape</EmptyTitle>
+    </EmptyHeader>
+    {children}
+  </Empty>;
+}
+
 /** The Customize button before there is anything to customize. */
 export const CustomizeLoading = () => <Button variant="outline" disabled><Settings2 /><span className="max-sm:sr-only">Customize</span></Button>;
 
@@ -29,10 +42,9 @@ export function ChatBodyLoading({ saved }: { saved: boolean }) {
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
     {saved ? <div className="min-h-0 flex-1 overflow-hidden" aria-hidden>
       <div className={cn(CHAT_COLUMN, 'flex flex-col gap-6 py-2')}><Skeleton className="h-10 w-1/2 self-end" /><Skeleton className="h-24 w-full" /></div>
-    </div> : <Empty className="min-h-0 flex-1 overflow-y-auto [justify-content:safe_center] max-md:py-0">
-      <EmptyHeader><EmptyTitle>Ask Tape</EmptyTitle></EmptyHeader>
+    </div> : <ChatEmpty>
       <EmptyContent className="max-w-md" aria-hidden><Skeleton className="h-8 w-72 max-w-full" /><Skeleton className="h-8 w-56" /><Skeleton className="h-8 w-64 max-w-full" /></EmptyContent>
-    </Empty>}
+    </ChatEmpty>}
     {/* The composer's own parts, so the box is the size it will be. */}
     <div className={CHAT_COLUMN}>
       <InputGroup>
@@ -50,7 +62,8 @@ export function ChatBodyLoading({ saved }: { saved: boolean }) {
 /** The whole chat before its code has arrived. */
 export function ChatLoading({ saved }: { saved: boolean }) {
   return <ChatFrame actions={<>
-    <Button variant="outline" disabled><SquarePen />New chat</Button>
+    {/* icon-ok: History and Customize beside it are icons alone on a phone, so the row is all icons. */}
+    <Button variant="outline" disabled><SquarePen data-icon="inline-start" />New chat</Button>
     <Button variant="outline" disabled><History /><span className="max-sm:sr-only">History</span></Button>
     <CustomizeLoading />
   </>}>

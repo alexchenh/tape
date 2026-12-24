@@ -29,6 +29,21 @@ export function actionOutcome(_result: unknown): { badge: ReactNode; note: strin
   return null;
 }
 
+export type WelcomeStep = {
+  title: string;
+  description: string;
+  /** Shown between the description and the choices. */
+  details: ReactNode;
+  /** Where each answer goes, and what the button says once it is picked. */
+  choices: Array<{ value: string; label: string; description: string; submit: string; href: string }>;
+  defaultValue: string;
+};
+
+/** A step a build adds to the end of the welcome, after picking events. This copy adds none. */
+export function useWelcomeStep(): { pending: boolean; step: WelcomeStep | null } {
+  return { pending: false, step: null };
+}
+
 export type ExtraSetting = {
   /** Also listed in private-paths.ts. */
   section: (typeof EXTRA_SETTINGS)[number];

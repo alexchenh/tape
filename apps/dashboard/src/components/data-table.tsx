@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { columnFilteringFeature, columnVisibilityFeature, createFilteredRowModel, createPaginatedRowModel, createSortedRowModel, filterFn_includesString, rowPaginationFeature, rowSortingFeature, sortFn_alphanumeric, sortFn_basic, sortFn_text, tableFeatures, useTable, type Column, type ColumnDef, type ColumnFiltersState, type RowData, type SortingState } from '@tanstack/react-table';
+import { columnFilteringFeature, columnVisibilityFeature, createFilteredRowModel, createPaginatedRowModel, createSortedRowModel, filterFn_includesString, rowPaginationFeature, rowSortingFeature, sortFn_alphanumeric, sortFn_basic, sortFn_text, tableFeatures, useTable, type Column, type ColumnDef, type ColumnFiltersState, type PaginationState, type RowData, type SortingState } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -28,26 +28,48 @@ const go = (action: () => void) => (event: { preventDefault(): void }) => { even
 export function SortHeader<T extends RowData>({ column, label, className }: { column: Column<TableFeatures, T, unknown>; label: string; className?: string }) {
   const sorted = column.getIsSorted();
   const Icon = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown;
-  return <Button variant="ghost" size="sm" className={cn('-ml-2.5', className)} onClick={column.getToggleSortingHandler()}>{label}<Icon /></Button>;
+  // icon-ok: the arrow shows which way the column is sorted.
+  return <Button variant="ghost" size="sm" className={cn('-ml-2.5', className)} onClick={column.getToggleSortingHandler()}>{label}<Icon data-icon="inline-end" /></Button>;
 }
 
 const ALL = '__all__';
 export type TableFilter = { column: string; label: string; options: { value: string; label: string }[] };
 
-export function DataTable<T extends RowData>({ columns, data, filterColumn, placeholder, empty, loading = false, onRowClick, filters = [], pageSize = 10, initialSorting = [], hidden = [] }: {
-  columns: ColumnDef<TableFeatures, T>[]; data: T[]; filterColumn: string; placeholder: string; empty: string; loading?: boolean; onRowClick?: (row: T) => void;
+/** The server holds the rows: `data` is one page of them, and searching, sorting and paging ask for another. */
+export type ServerTable = {
+  rowCount: number; search: string; onSearch: (text: string) => void; sorting: SortingState; onSorting: (sorting: SortingState) => void; pageIndex: number; onPage: (index: number) => void;
+};
+
+export function DataTable<T extends RowData>({ columns, data, filterColumn = '', placeholder, empty, loading = false, onRowClick, filters = [], pageSize = 10, initialSorting = [], hidden = [], fold = {}, server }: {
+  columns: ColumnDef<TableFeatures, T>[]; data: T[];
+  /** The column the search box filters. Not used with `server`. */
+  filterColumn?: string;
+  server?: ServerTable; placeholder: string; empty: string; loading?: boolean; onRowClick?: (row: T) => void;
   filters?: TableFilter[]; pageSize?: number; initialSorting?: SortingState;
   /** Column ids left off screen, such as on a phone. They still filter and sort. */
   hidden?: string[];
+  /** A class by column id that folds the column away when the table is narrow, as in `@max-2xl/table:hidden`. Say what it said somewhere else. */
+  fold?: Record<string, string>;
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const table = useTable({ features: tableFeaturesConfig, data, columns, onSortingChange: setSorting, onColumnFiltersChange: setColumnFilters, state: { sorting, columnFilters, columnVisibility: Object.fromEntries(hidden.map((id) => [id, false])) }, initialState: { pagination: { pageIndex: 0, pageSize } } });
+  const columnVisibility = Object.fromEntries(hidden.map((id) => [id, false]));
+  const table = useTable({
+    features: tableFeaturesConfig, data, columns, onColumnFiltersChange: setColumnFilters,
+    initialState: { pagination: { pageIndex: 0, pageSize } },
+    ...(server ? {
+      manualFiltering: true, manualPagination: true, manualSorting: true, rowCount: server.rowCount,
+      onSortingChange: (next: SortingState | ((old: SortingState) => SortingState)) => server.onSorting(typeof next === 'function' ? next(server.sorting) : next),
+      onPaginationChange: (next: PaginationState | ((old: PaginationState) => PaginationState)) => { const current = { pageIndex: server.pageIndex, pageSize }; server.onPage((typeof next === 'function' ? next(current) : next).pageIndex); },
+      state: { sorting: server.sorting, columnFilters, columnVisibility, pagination: { pageIndex: server.pageIndex, pageSize } }
+    } : { onSortingChange: setSorting, state: { sorting, columnFilters, columnVisibility } })
+  });
+  const count = server ? server.rowCount : table.getFilteredRowModel().rows.length;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2.5">
       <div className="relative w-full sm:max-w-xs">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input className="pl-8" autoComplete="off" aria-label={placeholder} placeholder={placeholder} value={(table.getColumn(filterColumn)?.getFilterValue() as string) ?? ''} onChange={(event) => table.getColumn(filterColumn)?.setFilterValue(event.target.value)} />
+        <Input className="pl-8" autoComplete="off" aria-label={placeholder} placeholder={placeholder} value={server ? server.search : (table.getColumn(filterColumn)?.getFilterValue() as string) ?? ''} onChange={(event) => server ? server.onSearch(event.target.value) : table.getColumn(filterColumn)?.setFilterValue(event.target.value)} />
       </div>
       {filters.map((filter) => {
         const current = (table.getColumn(filter.column)?.getFilterValue() as string) ?? '';
@@ -58,15 +80,15 @@ export function DataTable<T extends RowData>({ columns, data, filterColumn, plac
         </Select>;
       })}
     </div>
-    <div className="overflow-hidden rounded-lg border border-border/80">
+    <div className="@container/table overflow-hidden rounded-lg border border-border/80">
       <Table>
-        <TableHeader className="bg-muted/40">{table.getHeaderGroups().map(group => <TableRow key={group.id}>{group.headers.map(header => <TableHead key={header.id} aria-sort={header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : undefined}>{header.isPlaceholder ? null : <table.FlexRender header={header} />}</TableHead>)}</TableRow>)}</TableHeader>
-        <TableBody>{loading ? Array.from({ length: 5 }, (_, row) => <TableRow key={row}>{table.getVisibleLeafColumns().map((_, cell) => <TableCell key={cell}><Skeleton className={cell === 0 ? 'h-9 w-40' : 'h-4 w-16'} /></TableCell>)}</TableRow>) : table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <TableRow key={row.id} className={cn('[--avatar-ring:var(--card)] hover:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] has-aria-expanded:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] data-[state=selected]:[--avatar-ring:var(--muted)]', onRowClick && 'cursor-pointer')} onClick={onRowClick ? () => onRowClick(row.original) : undefined}>{row.getVisibleCells().map((cell, index) => <TableCell key={cell.id}>{onRowClick && index === 0 ? <button type="button" className="w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => { event.stopPropagation(); onRowClick(row.original); }}><table.FlexRender cell={cell} /></button> : <table.FlexRender cell={cell} />}</TableCell>)}</TableRow>) : null}</TableBody>
+        <TableHeader className="bg-muted/40">{table.getHeaderGroups().map(group => <TableRow key={group.id}>{group.headers.map(header => <TableHead key={header.id} className={fold[header.column.id]} aria-sort={header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : undefined}>{header.isPlaceholder ? null : <table.FlexRender header={header} />}</TableHead>)}</TableRow>)}</TableHeader>
+        <TableBody>{loading ? Array.from({ length: 5 }, (_, row) => <TableRow key={row}>{table.getVisibleLeafColumns().map((_, cell) => <TableCell key={cell} className={fold[table.getVisibleLeafColumns()[cell]!.id]}><Skeleton className={cell === 0 ? 'h-9 w-40' : 'h-4 w-16'} /></TableCell>)}</TableRow>) : table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <TableRow key={row.id} className={cn('[--avatar-ring:var(--card)] hover:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] has-aria-expanded:[--avatar-ring:color-mix(in_oklab,var(--muted)_50%,var(--card))] data-[state=selected]:[--avatar-ring:var(--muted)]', onRowClick && 'cursor-pointer')} onClick={onRowClick ? () => onRowClick(row.original) : undefined}>{row.getVisibleCells().map((cell, index) => <TableCell key={cell.id} className={cn('whitespace-normal', fold[cell.column.id])}>{onRowClick && index === 0 ? <button type="button" className="w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => { event.stopPropagation(); onRowClick(row.original); }}><table.FlexRender cell={cell} /></button> : <table.FlexRender cell={cell} />}</TableCell>)}</TableRow>) : null}</TableBody>
       </Table>
       {!loading && !table.getRowModel().rows.length && <div role="status" className="flex min-h-32 items-center justify-center px-6 text-center text-sm text-muted-foreground">{empty}</div>}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <span className="text-xs tabular-nums text-muted-foreground">{pluralize('result', table.getFilteredRowModel().rows.length, true)}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">{!loading && pluralize('result', count, true)}</span>
       {table.getPageCount() > 1 && <Pagination className="mx-0 w-auto">
       <PaginationContent>
         <PaginationItem><PaginationPrevious href="#" aria-disabled={!table.getCanPreviousPage()} className={disabled(!table.getCanPreviousPage())} onClick={go(() => table.previousPage())} /></PaginationItem>

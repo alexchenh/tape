@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react';
-import { ArrowUp, ChevronDown, Paperclip, Quote, Square, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, CornerDownRight, Paperclip, Quote, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Pictures } from '@/components/chat/pictures';
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentMedia } from '@/components/ui/attachment';
@@ -10,19 +10,36 @@ import { effortLabel, MODE_LABELS, type ChatMode, type ChatOptions, type Effort 
 import type { Outgoing } from '@/lib/chat-drafts';
 import { MAX_PICTURES, shrinkPicture } from '@/lib/chat-images';
 import { withQuote } from '@/lib/chat-quote';
-import { CHAT_COPY } from '@/private-slots';
+import { useExternalEffect } from '@/lib/effects';
 
 export type Choices = { mode: ChatMode; model: string; effort: Effort };
 
+/** Whether ⌘ or Ctrl is down, wherever the focus is. */
+function useModifierHeld() {
+  const [held, setHeld] = useState(false);
+  useExternalEffect(() => {
+    const read = (event: KeyboardEvent) => setHeld(event.metaKey || event.ctrlKey);
+    // A key let go in another window sends no keyup here.
+    const clear = () => setHeld(false);
+    window.addEventListener('keydown', read);
+    window.addEventListener('keyup', read);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', read);
+      window.removeEventListener('keyup', read);
+      window.removeEventListener('blur', clear);
+    };
+  }, [], 'listens to keys on the window');
+  return held;
+}
+
 /** The message box, with the permission mode and the model beside it. While an answer is being written it stops it, and queues what is typed. */
-export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, onSubmit, answering, stopping, onStop, options, choices, onChoices, asksAnyway, onSteer, onSendQueued }: {
+export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, onSubmit, answering, stopping, onStop, options, choices, onChoices, onSteer, onSendQueued }: {
   value: Outgoing; formRef: Ref<HTMLFormElement>; onText: (next: string) => void; onRemoveQuote: () => void; onPictures: (change: (current: string[]) => string[]) => void; onSubmit: () => void;
   answering: boolean; stopping: boolean; onStop: () => void;
   /** Send without waiting for the answer in progress: what is typed, or the message at the head of the queue when there is one. */
   onSteer: () => void; onSendQueued?: () => void;
   options: ChatOptions; choices: Choices; onChoices: (next: Choices) => void;
-  /** Outside content makes every change wait here, whatever the mode says. */
-  asksAnyway: boolean;
 }) {
   const model = options.models.find((item) => item.id === choices.model) ?? options.models[0];
   const files = useRef<HTMLInputElement>(null);
@@ -32,6 +49,9 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
   const ready = !!(text.trim() || images.length) && !unreadable && !adding;
   const sendLabel = answering ? 'Queue message' : 'Send';
   const submit = () => { if (ready) onSubmit(); };
+  // What ⌘ or Ctrl with Enter does, and what the button does while either key is held.
+  const steer = onSendQueued ?? (ready ? onSteer : undefined);
+  const held = useModifierHeld();
 
   async function addPictures(chosen: Iterable<File>) {
     const pictures = [...chosen].filter((file) => file.type.startsWith('image/'));
@@ -74,9 +94,7 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
             event.preventDefault();
             if (!event.metaKey && !event.ctrlKey) submit();
             // With ⌘ or Ctrl it does not wait. A held key must not empty the queue.
-            else if (event.repeat) return;
-            else if (onSendQueued) onSendQueued();
-            else if (ready) onSteer();
+            else if (!event.repeat) steer?.();
           }
           else if (event.key === 'Escape' && answering) { event.preventDefault(); onStop(); }
         }} />
@@ -88,7 +106,7 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
         </>}
         <DropdownMenu>
           <DropdownMenuTrigger render={<InputGroupButton size="sm" variant={choices.mode === 'dangerously' ? 'destructive' : 'ghost'} className={choices.mode === 'dangerously' ? undefined : 'text-foreground'} aria-label={'Permission mode: ' + MODE_LABELS[choices.mode].label} />}>
-            {MODE_LABELS[choices.mode].label}<ChevronDown />
+            {MODE_LABELS[choices.mode].label}<ChevronDown data-icon="inline-end" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-72">
             <DropdownMenuGroup>
@@ -105,7 +123,7 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
           <DropdownMenuTrigger render={<InputGroupButton size="sm" className="min-w-0 shrink text-foreground" aria-label={`Model: ${model.label}, thinking ${effortLabel(choices.effort, model).toLowerCase()}`} />}>
             <span className="truncate">{model.label}</span>
             <span className="text-muted-foreground max-sm:hidden">{effortLabel(choices.effort, model)}</span>
-            <ChevronDown />
+            <ChevronDown data-icon="inline-end" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
             <DropdownMenuGroup>
@@ -131,12 +149,17 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
           {stopping ? <Spinner /> : <Square className="fill-current" />}
         </InputGroupButton>}
         {/* Kept focusable while it can't send: a `disabled` button inside the group would grey out the whole message box. */}
-        {(!answering || ready) && <InputGroupButton type="submit" size="icon-sm" variant="default" className="aria-disabled:opacity-50" aria-label={sendLabel} title={sendLabel} disabled={!ready} focusableWhenDisabled>
-          <ArrowUp />
-        </InputGroupButton>}
+        {/* The keys make two buttons, not one that changes type: a click must not end up submitting the form as well. */}
+        {answering && held && steer
+          // icon-ok: Steer takes the send arrow's place, so it keeps an arrow.
+          ? <InputGroupButton key="steer" size="sm" variant="default" title={onSendQueued ? 'Send the queued message now (⌘ Enter)' : 'Send now, without waiting (⌘ Enter)'} onClick={steer}>
+            <CornerDownRight data-icon="inline-start" />Steer
+          </InputGroupButton>
+          : (!answering || ready) && <InputGroupButton key="send" type="submit" size="icon-sm" variant="default" className="aria-disabled:opacity-50" aria-label={sendLabel} title={sendLabel} disabled={!ready} focusableWhenDisabled>
+            <ArrowUp />
+          </InputGroupButton>}
       </InputGroupAddon>
     </InputGroup>
     {unreadable && <p role="alert" className="text-xs text-destructive">This model can’t read pictures. Pick another one, or remove them.</p>}
-    {choices.mode === 'dangerously' && !asksAnyway && <p className="text-xs text-destructive">{CHAT_COPY.fullAccessWarning}</p>}
   </form>;
 }

@@ -19,6 +19,7 @@ export function LoginForm({ csrf, unavailable, error, callbackUrl = "/", classNa
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <FieldGroup className="gap-6">
           <div className="flex flex-col items-center gap-3 text-center">
+            {/* link-ok: the logo */}
             <a href="/" className="flex flex-col items-center gap-2 rounded-md font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <TapeLogo className="size-14" />
               <span className="sr-only">Tape</span>

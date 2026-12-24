@@ -64,7 +64,9 @@ function collect(indicator: number): string[] {
       return (style.position === 'sticky' || style.position === 'fixed') && el.getBoundingClientRect().width >= 0.9 * (innerWidth - 8)
         && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && !style.backgroundColor.endsWith('/ 0)') && style.backdropFilter === 'none';
     };
-    for (const y of [0, 600]) {
+    // An open menu locks the page, so nobody can scroll it. A script still can, which would put the menu over the top.
+    const locked = getComputedStyle(document.body).overflowY === 'hidden';
+    for (const y of locked ? [0] : [0, 600]) {
       scrollTo(0, y);
       let el = document.elementFromPoint(innerWidth / 2, 4);
       while (el && !solid(el)) el = el.parentElement;

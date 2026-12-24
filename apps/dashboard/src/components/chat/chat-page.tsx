@@ -13,6 +13,7 @@ import { getJson } from '@/lib/api';
 import { CHAT_COLUMN, chatError, conversationQueryKey, sendJson, type ChatOptions, type ConversationDetail } from '@/lib/chat';
 import { readDraft } from '@/lib/chat-drafts';
 import { navigate } from '@/lib/router';
+import { rearmFullAccessWarning } from '@/components/chat/full-access-banner';
 
 /** Null when there is no such conversation, which is its own screen and not a failed request. */
 async function openConversation(id: string): Promise<ConversationDetail | null> {
@@ -46,6 +47,7 @@ export function ChatPage({ conversationId }: { conversationId: string | undefine
   const settings = loaded?.settings;
   const choices: Choices | null = picked ?? (loaded && settings ? defaultChoices(loaded) : null);
   function choose(next: Choices) {
+    if (next.mode !== 'dangerously') rearmFullAccessWarning();
     setPicked(next);
     if (!loaded) return;
     // Remembered for next time. A failure only means the old choice comes back after a reload.
@@ -58,7 +60,8 @@ export function ChatPage({ conversationId }: { conversationId: string | undefine
   const fresh = isDraft || unsent;
 
   return <ChatFrame actions={<>
-    <Button variant="outline" onClick={startNew}><SquarePen />New chat</Button>
+    {/* icon-ok: History and Customize beside it are icons alone on a phone, so the row is all icons. */}
+    <Button variant="outline" onClick={startNew}><SquarePen data-icon="inline-start" />New chat</Button>
     <ChatHistory currentId={id} onDeletedCurrent={startNew} />
     {loaded ? <ChatSettings options={loaded} /> : <CustomizeLoading />}
   </>}>
@@ -74,8 +77,8 @@ export function ChatPage({ conversationId }: { conversationId: string | undefine
   </ChatFrame>;
 }
 
-function defaultChoices({ settings, models, defaultModel }: ChatOptions): Choices {
+function defaultChoices({ settings, models, defaultModel, defaultMode }: ChatOptions): Choices {
   const model = models.find((item) => item.id === (settings.model ?? defaultModel)) ?? models[0];
   const effort = settings.effort && model.efforts.includes(settings.effort) ? settings.effort : model.defaultEffort;
-  return { mode: settings.mode ?? 'ask', model: model.id, effort };
+  return { mode: settings.mode ?? defaultMode, model: model.id, effort };
 }

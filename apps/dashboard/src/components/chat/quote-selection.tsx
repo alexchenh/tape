@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Quote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useExternalEffect } from '@/lib/effects';
 
@@ -79,6 +78,6 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string) => void })
     onQuote(shown.text);
   };
   return createPortal(<div ref={bar} className="fixed z-50 -translate-x-1/2 rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 select-none" style={{ top: shown.top, left: shown.left }}>
-    <Button variant="ghost" onPointerDown={(event) => { event.preventDefault(); pressed.current = true; }} onClick={add}><Quote data-icon="inline-start" />Add to chat</Button>
+    <Button variant="ghost" onPointerDown={(event) => { event.preventDefault(); pressed.current = true; }} onClick={add}>Add to chat</Button>
   </div>, document.body);
 }

@@ -7,11 +7,11 @@ import { cn } from '@/lib/utils';
 /** A phone's way between pages. shadcn has no bottom bar, so it is a row of link buttons. */
 export function BottomBar({ items, active }: { items: BarItem[]; active: string }) {
   return <nav aria-label="Main" data-bottom-bar className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background pt-1 pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]">
-    {items.map(({ key, label, href, icon: Icon, keys }) => {
+    {items.map(({ key, label, href, icon: Icon, keys, main }) => {
       const current = keys.includes(active);
       // Links, not `Button` with `render`, which would give each one the button role.
-      return <a key={key} href={href} aria-current={current ? 'page' : undefined} className={cn(buttonVariants({ variant: 'ghost' }), 'h-12 flex-1 flex-col gap-0.5 text-xs', current ? 'text-primary hover:text-primary' : 'text-muted-foreground')}>
-        <Icon />{label}
+      return <a key={key} href={href} aria-current={current ? 'page' : undefined} className={cn(buttonVariants({ variant: 'ghost' }), 'h-12 min-w-0 flex-1 flex-col gap-0.5 px-0 text-xs', current ? 'text-primary hover:text-primary' : 'text-muted-foreground')}>
+        {main ? <span className="flex h-7 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon /></span> : <Icon />}{label}
       </a>;
     })}
   </nav>;

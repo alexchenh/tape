@@ -81,7 +81,7 @@ export function ActionCard({ id, action, preview, unattended }: { id: string; ac
   const decide = useMutation({
     mutationFn: (decision: 'confirm' | 'reject') => sendJson<{ action: ChatAction }>('POST', '/api/chat/actions/' + encodeURIComponent(id), { decision, ...(acknowledged && { acknowledged }) }),
     // A build's own action outcome can replace "Done" and its toast.
-    onSuccess: ({ action: decided }) => { if (decided.state === 'done' && !actionOutcome(decided.result)) toast.success('Done: ' + card.title.toLowerCase()); },
+    onSuccess: ({ action: decided }) => { if (decided.state === 'done' && !actionOutcome(decided.result)) toast.success('Done: ' + card.title.toLowerCase() + '.'); },
     // Whatever happened, read it back, and refresh the pages the change may show up on.
     onSettled: () => client.invalidateQueries()
   });

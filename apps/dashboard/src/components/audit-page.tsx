@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { EmailsIn } from '@/components/email';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -37,7 +36,7 @@ const ADDED = 'border-chart-3/40 bg-chart-3/10';
 function Summary({ entry }: { entry: Entry }) {
   const keys = changes(entry).map(({ key }) => key);
   if (keys.length === 0) return <span className="text-muted-foreground">No fields changed</span>;
-  return <span className="block truncate"><span>{pluralize('field', keys.length, true)}</span> <span className="font-mono text-xs text-muted-foreground">{keys.join(', ')}</span></span>;
+  return <span className="line-clamp-2 wrap-anywhere"><span>{pluralize('field', keys.length, true)}</span> <span className="font-mono text-xs text-muted-foreground">{keys.join(', ')}</span></span>;
 }
 
 function FieldDiff({ entry }: { entry: Entry }) {
@@ -46,9 +45,9 @@ function FieldDiff({ entry }: { entry: Entry }) {
   return <ul className="flex flex-col gap-3">
     {rows.map(({ key, before, after }) => <li key={key} className="flex flex-wrap items-center gap-1.5">
       <span className="font-mono text-xs text-muted-foreground">{key}</span>
-      {before !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', REMOVED)}><EmailsIn text={before} /></Badge>}
+      {before !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', REMOVED)}>{before}</Badge>}
       {before !== undefined && after !== undefined && <span aria-label="to" className="text-muted-foreground">→</span>}
-      {after !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', ADDED)}><EmailsIn text={after} /></Badge>}
+      {after !== undefined && <Badge variant="outline" className={cn('h-auto max-w-full whitespace-normal break-all py-0.5 font-mono', ADDED)}>{after}</Badge>}
     </li>)}
   </ul>;
 }
@@ -76,25 +75,25 @@ export function AuditPage({ ready }: { ready: boolean }) {
       </Select>
     </div>
     {audit.isError ? <p role="alert" className="text-sm text-destructive">Couldn’t load the audit log. Try again.</p> : <>
-      <Table>
-        <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Who</TableHead><TableHead>What</TableHead><TableHead>Change</TableHead></TableRow></TableHeader>
+      <div className="@container/table"><Table>
+        <TableHeader><TableRow><TableHead>When</TableHead><TableHead className="@max-2xl/table:hidden">Who</TableHead><TableHead>What</TableHead><TableHead className="@max-xl/table:hidden">Change</TableHead></TableRow></TableHeader>
         <TableBody>
           {audit.isPending && Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={4}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
           {entries.map((entry) => <TableRow key={entry.id} className="cursor-pointer" onClick={() => setSelected(entry)}>
-            <TableCell className="whitespace-nowrap text-muted-foreground"><button type="button" className="rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Show changes: ${OP_LABEL[entry.op]} ${entry.table} ${entry.rowId}`} onClick={(event) => { event.stopPropagation(); setSelected(entry); }}>{when(entry.at)}</button></TableCell>
-            <TableCell className="max-w-56 truncate text-xs"><EmailsIn text={entry.actor} /></TableCell>
-            <TableCell className="whitespace-nowrap"><Badge variant="outline">{OP_LABEL[entry.op]}</Badge> {entry.table} <span className="text-muted-foreground"><EmailsIn text={entry.rowId} /></span></TableCell>
-            <TableCell className="max-w-72"><Summary entry={entry} /></TableCell>
+            <TableCell className="whitespace-normal text-muted-foreground"><button type="button" className="rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Show changes: ${OP_LABEL[entry.op]} ${entry.table} ${entry.rowId}`} onClick={(event) => { event.stopPropagation(); setSelected(entry); }}>{when(entry.at)}</button></TableCell>
+            <TableCell className="max-w-56 whitespace-normal text-xs wrap-anywhere @max-2xl/table:hidden">{entry.actor}</TableCell>
+            <TableCell className="whitespace-normal wrap-anywhere"><Badge variant="outline">{OP_LABEL[entry.op]}</Badge> {entry.table} <span className="text-muted-foreground">{entry.rowId}</span></TableCell>
+            <TableCell className="max-w-72 whitespace-normal @max-xl/table:hidden"><Summary entry={entry} /></TableCell>
           </TableRow>)}
           {!audit.isPending && entries.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">No changes recorded yet.</TableCell></TableRow>}
         </TableBody>
-      </Table>
+      </Table></div>
       <Sheet open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
         <SheetContent>
           {selected && <>
             <SheetHeader>
               <SheetTitle>{OP_LABEL[selected.op]} {selected.table}</SheetTitle>
-              <SheetDescription><EmailsIn text={selected.rowId} /> · {when(selected.at)} · <EmailsIn text={selected.actor} /></SheetDescription>
+              <SheetDescription>{selected.rowId} · {when(selected.at)} · {selected.actor}</SheetDescription>
             </SheetHeader>
             <div className="overflow-y-auto px-4 pb-4"><FieldDiff entry={selected} /></div>
           </>}

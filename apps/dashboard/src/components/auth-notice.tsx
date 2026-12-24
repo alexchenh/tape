@@ -8,6 +8,7 @@ export function AuthNotice({ kind, error }: { kind: "verify" | "error"; error?: 
   const verify = kind === "verify"
   return (
     <div className="flex flex-col items-center gap-6">
+      {/* link-ok: the logo */}
       <a href="/" aria-label="Tape home" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"><TapeLogo className="size-14" /></a>
       <Card className="w-full">
         <CardHeader className="text-center">

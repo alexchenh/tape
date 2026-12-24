@@ -1,4 +1,5 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
+import { TextLink } from '@/components/text-link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
@@ -14,7 +15,7 @@ export function ChatPriceChart({ chart }: { chart: PriceChartData }) {
   const points = chart.points.map((point) => ({ id: point.t, at: Date.parse(point.t), askCents: cents(point.ask), bidCents: cents(point.bid), partial: point.partial ?? false }));
   return <Card size="sm" className="w-full">
     <CardHeader>
-      <CardTitle><a href={eventHref(chart.eventId, undefined, chart.ticketType)} className="underline-offset-3 hover:underline">{chart.title}</a></CardTitle>
+      <CardTitle><TextLink variant="title" href={eventHref(chart.eventId, undefined, chart.ticketType)}>{chart.title}</TextLink></CardTitle>
       <CardDescription>{chart.ticketType} best ask and best bid</CardDescription>
     </CardHeader>
     <CardContent><PriceChart points={points} /></CardContent>
@@ -28,7 +29,7 @@ export function ChatOrderBook({ book }: { book: OrderBookData }) {
   const at = new Date(book.observedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return <Card size="sm" className="w-full">
     <CardHeader>
-      <CardTitle><a href={eventHref(book.eventId, undefined, book.ticketType)} className="underline-offset-3 hover:underline">{book.eventTitle}</a></CardTitle>
+      <CardTitle><TextLink variant="title" href={eventHref(book.eventId, undefined, book.ticketType)}>{book.eventTitle}</TextLink></CardTitle>
       <CardDescription>{book.ticketType} order book, {at}{book.status === 'partial' && ' (partial)'}</CardDescription>
     </CardHeader>
     <CardContent><OrderBook rows={book.rows} ticketType={book.ticketType} loading={false} /></CardContent>

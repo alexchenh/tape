@@ -21,7 +21,11 @@ export function createDb() {
         async all() { return { results: statement.all(...values as never[]) }; },
         // Cloudflare's D1PreparedStatement has raw() too; code that tells its own statements apart by that name misreads every plain one.
         async raw() { return statement.all(...values as never[]).map((row) => Object.values(row as object)); },
-        async run() { const total = () => Number((sqlite.prepare('SELECT total_changes() AS n').get() as { n: number }).n); const before = total(); statement.run(...values as never[]); return { success: true, meta: { changes: total() - before } }; }
+        async run() {
+          // D1 hands a read's rows back from run() too, which is how a batch of reads returns them.
+          if (/^\s*(SELECT|PRAGMA)\b/i.test(query)) return { success: true, results: statement.all(...values as never[]), meta: { changes: 0 } };
+          const total = () => Number((sqlite.prepare('SELECT total_changes() AS n').get() as { n: number }).n); const before = total(); statement.run(...values as never[]); return { success: true, meta: { changes: total() - before } };
+        }
       };
     },
     async batch(statements: Array<{ run(): Promise<unknown> }>) {

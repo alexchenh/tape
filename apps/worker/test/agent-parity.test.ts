@@ -56,11 +56,11 @@ const HUMAN_ONLY: Record<string, string> = {
 type Route = { method: string; path: string };
 
 /** `:` stands for any one dynamic segment, so `/api/events/abc/alerts` and `/api/events/:id/alerts` compare equal. */
-const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':').replace(/EVENT_ID|ALERT_ID|OBSERVATION_ID|USER_ID/g, ':');
+const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':').replace(/EVENT_ID|ALERT_ID|OBSERVATION_ID|USER_ID|TABLE_NAME/g, ':');
 
 /** What each tool asks of the API, read from the registry itself. Placeholder arguments stand in for ids. */
 function toolRoutes(): Array<Route & { tool: string }> {
-  const args = { userId: 'USER_ID', eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
+  const args = { userId: 'USER_ID', table: 'TABLE_NAME', eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
   // A build's own tools ask for its own routes, which route() does not list. That build tests them itself.
   return [...PUBLIC_TOOLS, ...ADMIN_TOOLS].flatMap((tool) => {
     const requests = [tool.request(args)];

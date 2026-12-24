@@ -1,4 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { TextButton } from '@/components/text-link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ExternalLink, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -162,7 +163,7 @@ export function TrackEventForm({ onTracked, onOpenEvent, onCancel, cancelLabel =
             <InputGroupInput id="event-search" name="event-search" autoComplete="off" value={link} onChange={(event) => onType(event.target.value)} onPaste={onPaste} autoFocus disabled={busy} aria-invalid={!!linkError} aria-describedby={linkError ? 'event-search-error' : undefined} placeholder="Search, or paste a link" />
             <InputGroupAddon>{waiting ? <Spinner /> : <Search />}</InputGroupAddon>
           </InputGroup>
-          {linkError && <FieldError id="event-search-error">{linkError}{openId && <> <button type="button" className="underline underline-offset-2" onClick={() => { onOpenEvent(openId); }}>Open event</button></>}</FieldError>}
+          {linkError && <FieldError id="event-search-error">{linkError}{openId && <> <TextButton onClick={() => { onOpenEvent(openId); }}>Open event</TextButton></>}</FieldError>}
         </Field>
         {matches.length > 0 && <ItemGroup className="max-h-96 gap-1 overflow-y-auto">
           {matches.map((match) => <Item key={match.url} variant="outline" size="sm" className="cursor-pointer text-left hover:bg-muted disabled:pointer-events-none disabled:opacity-50" render={<button type="button" disabled={busy} onClick={() => choose(match)} />}>
@@ -173,13 +174,13 @@ export function TrackEventForm({ onTracked, onOpenEvent, onCancel, cancelLabel =
             {match.tracking && <ItemActions><Badge variant="outline">Tracking</Badge></ItemActions>}
           </Item>)}
         </ItemGroup>}
-        {matches.length > 0 && !waiting && results.data?.cached && <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => { setAskedLive(query); }}><Search />Not here? Search CrowdVolt</Button>}
+        {matches.length > 0 && !waiting && results.data?.cached && <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => { setAskedLive(query); }}>Not here? Search CrowdVolt</Button>}
         {nothing && <p role="status" className="text-sm text-muted-foreground">{results.isError ? results.error.message : 'Nothing found.'} You can paste a CrowdVolt link instead.</p>}
         {busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />Adding the event…</p>}
         <div className="flex flex-wrap gap-2">
           {address && <Button type="submit" disabled={busy}>Add event</Button>}
           {onCancel && <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>{cancelLabel}</Button>}
-          {nothing && <Button variant="outline" className="ml-auto" render={<a href="https://www.crowdvolt.com" target="_blank" rel="noreferrer" />}>Open CrowdVolt <ExternalLink /></Button>}
+          {nothing && <Button variant="outline" className="ml-auto" render={<a href="https://www.crowdvolt.com" target="_blank" rel="noreferrer" />}>Open CrowdVolt<ExternalLink data-icon="inline-end" /></Button>}
         </div>
       </form>
     </CardContent>

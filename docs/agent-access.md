@@ -35,7 +35,7 @@ The OAuth state (registered apps, grants and tokens) lives in the Workers KV nam
 - A token acts as its owner: same events, same role, same quotas. It never grants more than the owner has.
 - Up to 5 per user, 120 requests a minute per token.
 - Revoking deletes the token, and it stops working on the next request. Blocking the owner's address, removing the user or closing sign-ups (non-admins) stops it the same way.
-- A token reaches only the routes the agent tools use. It never reaches token management or app connections. Admin routes (users, audit log, collector, schedules, coverage, chat feedback) work only when the owner is an admin.
+- A token reaches only the routes the agent tools use. It never reaches token management or app connections. Admin routes (users, audit log, database tables, collector, schedules, coverage, chat feedback) work only when the owner is an admin.
 - Browser requests (cookies) keep the origin check. Token requests skip it, because a bearer header is not sent by a browser on its own.
 
 ## MCP
@@ -91,6 +91,8 @@ An admin's connections also get these. The role is read on every request. For an
 | `restore_user` | Lift an archive | `POST /api/admin/users/:id/restore` |
 | `rename_user` | Set a person's name | `POST /api/admin/users/:id/name` |
 | `list_audit_log` | Who changed what, newest first | `GET /api/audit` |
+| `list_tables` | Every database table and its row count | `GET /api/admin/data` |
+| `read_table` | One page of a table's rows, with search and sort. Credentials read as `[hidden]` | `GET /api/admin/data/:table` |
 | `list_chat_feedback` | Ratings and notes on the in-app chat's answers, with the question and answer | `GET /api/admin/chat-feedback` |
 | `get_coverage` | When each event was last collected, and recent gaps | `GET /api/coverage` |
 | `set_global_collection` | Pause or resume collection for everyone | `POST /api/collector-state` |
@@ -124,6 +126,8 @@ pnpm tape read <notification-id>   # and: read-all
 pnpm tape users
 pnpm tape archive-user <user-id>   # then add --confirm
 pnpm tape audit --table users      # and: coverage, chat-feedback, pause-all, resume-all, restore-user, rename-user
+pnpm tape tables                   # database tables and row counts
+pnpm tape table events --search <text> --sort starts_at --asc --limit 20
 pnpm tape event-schedule <id> -,-,-,-,60,15   # or pause, resume
 ~~~
 

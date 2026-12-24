@@ -13,10 +13,11 @@ test('pages a build adds sit between the market pages and the automations', () =
   assert.deepEqual(navGroups(navPages(extra)).map((group) => [group.group, group.pages.length]), [['Market', 2], ['Extra', 2], ['Automations', 1]]);
 });
 
-test('chat is first in the list search reads, under no sidebar heading and with no phone button', () => {
+test('chat is first in the list search reads, under no sidebar heading, and in the middle of the phone bar', () => {
   assert.equal(navPages(extra, true)[0].key, 'chat');
   assert.deepEqual(navGroups(navPages(extra, true)), navGroups(navPages(extra)));
-  assert.deepEqual(barItems(navPages(extra, true)), barItems(navPages(extra)));
+  assert.deepEqual(barItems(navPages(extra, true)).map((item) => [item.label, !!item.main]), [['Overview', false], ['Events', false], ['Chat', true], ['Extra', false], ['Alerts', false]]);
+  assert.deepEqual(barItems(navPages([], true)).map((item) => item.label), ['Overview', 'Events', 'Chat', 'Alerts']);
 });
 
 test('the phone bar has one button for the views of an added group, and none when a build adds no pages', () => {

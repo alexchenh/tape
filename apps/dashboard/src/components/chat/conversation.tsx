@@ -12,7 +12,8 @@ import { TapeCassette } from '@/components/tape-cassette';
 import { RunDetails } from '@/components/chat/run-details';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { ChatEmpty } from '@/components/chat/chat-frame';
+import { EmptyContent } from '@/components/ui/empty';
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
 import { Message, MessageContent, MessageFooter } from '@/components/ui/message';
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from '@/components/ui/message-scroller';
@@ -24,6 +25,7 @@ import { runningTool, unanswered } from '@/lib/chat-recovery';
 import { namedEvents } from '@/lib/event-links';
 import { useExternalEffect } from '@/lib/effects';
 import { cn } from '@/lib/utils';
+import { FullAccessBanner } from '@/components/chat/full-access-banner';
 
 const SUGGESTIONS = ['What are my tracked events priced at?', 'Chart one event’s price history', 'Which event has the widest spread?'];
 
@@ -308,12 +310,13 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
   const suggestions = own.data?.prompts ?? SUGGESTIONS;
 
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
-    {messages.length === 0 ? <Empty className="min-h-0 flex-1 overflow-y-auto [justify-content:safe_center] max-md:py-0">
-      <EmptyHeader><EmptyTitle>Ask Tape</EmptyTitle></EmptyHeader>
+    {/* Outside content makes every change wait for a click, whatever the mode says, so there is nothing to warn about then. */}
+    {choices.mode === 'dangerously' && !asksAnyway && <div className={CHAT_COLUMN}><FullAccessBanner /></div>}
+    {messages.length === 0 ? <ChatEmpty>
       <EmptyContent className={cn('max-w-md', own.isPending && 'invisible')}>{suggestions.map((suggestion) => <Button key={suggestion} variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => send({ text: suggestion, images: [] })}>{suggestion}</Button>)}</EmptyContent>
-    </Empty> : <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+    </ChatEmpty> : <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller className="flex-1">
-        <MessageScrollerViewport aria-label="Conversation" className="[scrollbar-gutter:stable_both-edges]!">
+        <MessageScrollerViewport aria-label="Conversation">
           <MessageScrollerContent className={cn(CHAT_COLUMN, 'py-2')}>
             {messages.map((message) => {
               const run = runs.get(runOf.get(message.id) ?? '');
@@ -351,7 +354,7 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
       <QueuedMessages queue={queue} paused={paused} steering={toolRunning && next?.id === steering} onResume={() => setPaused(false)} onSendNow={sendNow} onEdit={editQueued} onRemove={(item) => updateQueue((items) => items.filter((other) => other.id !== item.id))} />
       <Composer value={box} formRef={composer} onText={(text) => fill({ ...boxRef.current, text })} onRemoveQuote={() => fill({ ...boxRef.current, quote: undefined })} onPictures={(change) => fill({ ...boxRef.current, images: change(boxRef.current.images) })}
         onSubmit={submit} onSteer={steer} onSendQueued={next && (() => sendNow(next))} answering={answering} stopping={stopping && answering} onStop={() => stop()}
-        options={options} choices={choices} onChoices={onChoices} asksAnyway={asksAnyway} />
+        options={options} choices={choices} onChoices={onChoices} />
     </div>
     <QuoteSelection onQuote={quote} />
   </div>;
