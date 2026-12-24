@@ -21,19 +21,20 @@ Tape records event ticket prices as snapshots in Cloudflare D1. Browse ask and b
 ## Features
 
 - **In-app AI chat (optional, flag-gated).** Uses the same tools as MCP (`packages/contracts/src/agent.ts`) through the Worker's own router, so permissions, limits, and the audit log apply unchanged. Includes:
-  - Permission modes (**Ask**, **Auto**, **Full access**) with one-time confirmation cards for changes.
+  - Permission modes (**Ask**, **Auto**, **Full access**) with one-time confirmation cards for changes. Auto is the default: easy-to-undo changes run, and the rest wait.
   - Price history charts drawn straight from D1 (`show_price_chart`, so the model never types prices) plus comparison charts (`show_chart`).
   - Optional web research via Exa, including historical snapshots as of a past date.
   - Per-user memory, custom instructions, skills, and remote MCP servers (with per-tool read allowlists).
   - Outside-content tainting: once web research, a picture, or an MCP server is in a conversation, every change waits for a click.
-  - Stop and queue follow-ups, try again, image attachments (up to 3), folded thinking, quote-to-chat, clickable event links, personalized suggested prompts, and answers that finish even if you leave mid-stream.
+  - Stop, queue or steer follow-ups, try again, image attachments (up to 3), folded thinking, quote-to-chat, clickable event links, personalized suggested prompts, and answers that finish even if you leave mid-stream.
   - Per-answer traces (model calls, tools, timing, tokens, estimated cost), thumbs up/down feedback with optional notes, seeded demo data (`pnpm chat:seed`), and evals (`pnpm chat:eval`).
   - See [docs/chat.md](docs/chat.md) for details.
 - **Price collection and history.** Schedules collections in six cadence tiers that speed up as an event approaches. Validates snapshots and keeps full price history in D1.
-- **Dashboard for desktop and phone.** Grouped sidebar navigation (Market, Automations) with Chat beside Search; phone layout with a bottom bar, solid header, and safe-area handling. System, Light, and Dark themes. Email addresses in the admin Users table start hidden.
+- **A first run that shows prices at once.** A new account picks from events other people already track, so there is price history to look at straight away.
+- **Dashboard for desktop and phone.** Grouped sidebar navigation (Market, Automations) with Chat beside Search; phone layout with Chat in the middle of a bottom bar, solid header, and safe-area handling. Tables fit their place instead of scrolling sideways. System, Light, and Dark themes. Email addresses in the admin Users table start hidden.
 - **Event search and sharing.** Search a cached event catalog or plug in live search via the collector seam. Share read-only event preview links (`/e/:id`) with signed-out visitors showing current prices and a blurred 30-day shape.
 - **Price alerts and notifications.** Create ask or bid threshold alerts per event and ticket type with in-app notifications and optional email delivery.
-- **Settings and admin.** Unified Settings tabs (Profile, Price collection, Agent access, Appearance, and Admin with Users and Audit log). Includes an append-only audit log and a Send feedback dialog.
+- **Settings and admin.** Unified Settings tabs (Profile, Price collection, Agent access, Appearance, and Admin with Users, Audit log and Data). Includes an append-only audit log, a read-only data explorer that hides tokens and keys, and a Send feedback dialog.
 - **Agent access.** OAuth 2.1 with PKCE and dynamic client registration for `/mcp`, plus `tape_` API tokens and the `tape` CLI. Admins' agents also get admin tools. See [docs/agent-access.md](docs/agent-access.md).
 - **Local development.** Runs locally with a simulated D1 database and no Cloudflare account (Workers AI chat calls are the one exception and call Cloudflare remotely).
 
@@ -137,15 +138,19 @@ sequenceDiagram
 
 | Overview (dark) | Event page |
 | --- | --- |
-| ![Tape overview in dark mode](docs/images/overview-dark.png) | ![Tape event page with price history and order book](docs/images/event-page.png) |
+| ![Tape overview in dark mode](docs/images/overview-dark.png) | ![Tape event page with price history and a price alert form](docs/images/event-page.png) |
+
+| Picking events on first run | Data explorer |
+| --- | --- |
+| ![Tape first run screen listing events that others track](docs/images/welcome.png) | ![Tape admin data explorer showing the events table](docs/images/data-explorer.png) |
 
 | Chat with a price chart | Chat confirmation card |
 | --- | --- |
-| ![Tape chat answering with a price history chart](docs/images/chat-chart.png) | ![Tape chat showing a confirmation card before creating an alert](docs/images/chat-confirm.png) |
+| ![Tape chat answering with a price history chart](docs/images/chat-chart.png) | ![Tape chat asking for confirmation before it stops tracking an event](docs/images/chat-confirm.png) |
 
-| Phone layout |
-| --- |
-| ![Tape overview on a phone viewport](docs/images/phone-overview.png) |
+| Phone overview | Phone chat |
+| --- | --- |
+| ![Tape overview on a phone viewport](docs/images/phone-overview.png) | ![Tape empty chat on a phone with an animated cassette](docs/images/phone-chat.png) |
 
 All screenshots come from this public copy running locally with synthetic demo data from `pnpm chat:seed`.
 
@@ -254,7 +259,7 @@ Optional web research uses `EXA_API_KEY`: put it in `apps/worker/.dev.vars` and 
 - `packages/contracts`: shared schemas, validation, cadence rules, and agent tool definitions (`src/agent.ts`).
 - `packages/cli`: `tape` command line client.
 - `examples/adapters`: reference collector adapters using Context.dev, Kernel, and Browserbase, and an event search adapter for a JSON feed.
-- `scripts`: demo seeding (`seed-chat-demo.ts`), chat evals (`chat-eval.ts`), and UI audits (`audit:cursors`, `audit:forms`, `audit:phone`).
+- `scripts`: demo seeding (`seed-chat-demo.ts`), chat evals (`chat-eval.ts`), and UI audits (`audit:loading`, `audit:phone`, `audit:forms`, `audit:cursors`, `audit:tables`).
 - [docs/chat.md](docs/chat.md): AI chat features, safety policy, local setup, models, and evals.
 - [docs/agent-access.md](docs/agent-access.md): MCP, OAuth 2.1, API tokens, and CLI setup.
 - [DESIGN.md](DESIGN.md): dashboard copy and design conventions.
@@ -299,6 +304,7 @@ The public Worker configuration (`apps/worker/cloudflare.config.ts`) is a templa
 | `pnpm typecheck:examples` | Type-check the example adapters. |
 | `pnpm lint` | Run Oxlint on apps and packages. |
 | `pnpm check` | Run lint, tests, typechecks, and dashboard build. |
+| `pnpm audit:all` | Build the app, fill it with demo data, and run every UI audit in Chrome. |
 | `pnpm worker:deploy` | Deploy the Worker using its Cloudflare configuration. |
 
 ## Releases

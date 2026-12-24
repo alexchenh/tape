@@ -25,8 +25,8 @@ A page in the dashboard where you ask about your events and prices, get charts, 
 
 | Mode | Runs without a click |
 | --- | --- |
-| Ask (default) | Reads only |
-| Auto | Also easy-to-undo changes: tracking, alerts, snapshots, memory, marking notifications read |
+| Ask | Reads only |
+| Auto (default) | Also easy-to-undo changes: tracking, alerts, snapshots, memory, marking notifications read |
 | Full access | Also deletes and admin actions |
 
 The lists are written by hand in `apps/worker/src/chat/policy.ts`; a tool on none of them waits.
