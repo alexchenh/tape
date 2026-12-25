@@ -1,5 +1,5 @@
 <div align="center">
-  <h1><img src="apps/dashboard/public/tape-logo.png" alt="" width="36" align="center" /> Tape</h1>
+  <h1><img src="apps/dashboard/public/tape-logo.png" alt="" width="36" align="top" /> Tape</h1>
   <p>Price history for live event tickets. Collect asks and bids, chart them, set alerts and ask an AI assistant about them.</p>
   <p><a href="https://tape.alexchen.dev"><strong>tape.alexchen.dev</strong></a></p>
   <p>
