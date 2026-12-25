@@ -17,7 +17,9 @@
   unicode-range: U+2192;
 }
 
-/* Theme: Cyber. Plum-tinted neutrals with silver borders, hot pink primary, softly rounded corners (0.5rem base radius). Dark is the lead mode. */
+/* Theme: ink and lime. Near-neutral surfaces, softly rounded corners (0.5rem base radius), and one accent, a lit lime that
+   fills buttons and marks where you are. Lime is too pale to read on white, so words and fine lines take `--primary-text`:
+   ink in light, lime in dark. Blue and orange are kept for price data. Dark is the lead mode. */
 
 @custom-variant dark (&:is(.dark *));
 
@@ -37,6 +39,10 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  /* `text-primary` and `border-primary` mean the readable form of the accent; `bg-primary` is the lime itself. */
+  --text-color-primary: var(--primary-text);
+  --border-color-primary: var(--primary-text);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -62,6 +68,15 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-tape-feed: tape-feed 2.8s linear infinite;
   @keyframes tape-feed { to { transform: translateX(-28px); } }
+  --animate-ticker: ticker 40s linear infinite;
+  @keyframes ticker { to { transform: translateX(-100%); } }
+}
+
+/* Paper tape: punched holes along the top and bottom edge, showing the page behind. `round` fits a whole number of holes
+   into each copy of the tape, so two copies meet without a seam. */
+@utility tape-holes {
+  --hole: radial-gradient(circle at center, color-mix(in oklch, var(--foreground) 13%, var(--background)) 0 2.5px, transparent 3px);
+  background: var(--hole) left top / 16px 9px round no-repeat, var(--hole) left bottom / 16px 9px round no-repeat;
 }
 
 .recharts-tooltip-wrapper {
@@ -74,30 +89,31 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.962 0.008 320);
-  --foreground: oklch(0.2 0.02 320);
-  --card: oklch(0.985 0.005 320);
-  --card-foreground: oklch(0.2 0.02 320);
-  --popover: oklch(0.985 0.005 320);
-  --popover-foreground: oklch(0.2 0.02 320);
-  --primary: oklch(0.56 0.22 350);
-  --primary-foreground: oklch(0.985 0.005 340);
-  --secondary: oklch(0.93 0.012 305);
-  --secondary-foreground: oklch(0.2 0.02 320);
-  --muted: oklch(0.93 0.012 305);
-  --muted-foreground: oklch(0.47 0.025 315);
-  --accent: oklch(0.935 0.035 350);
-  --accent-foreground: oklch(0.3 0.09 350);
+  --background: oklch(0.965 0.002 280);
+  --foreground: oklch(0.2 0.008 280);
+  --card: oklch(0.992 0.001 280);
+  --card-foreground: oklch(0.2 0.008 280);
+  --popover: oklch(0.992 0.001 280);
+  --popover-foreground: oklch(0.2 0.008 280);
+  --primary-text: oklch(0.2 0.008 280);
+  --primary: oklch(0.89 0.2 122);
+  --primary-foreground: oklch(0.2 0.03 122);
+  --secondary: oklch(0.93 0.004 280);
+  --secondary-foreground: oklch(0.2 0.008 280);
+  --muted: oklch(0.93 0.004 280);
+  --muted-foreground: oklch(0.47 0.01 280);
+  --accent: oklch(0.93 0.11 122);
+  --accent-foreground: oklch(0.24 0.04 122);
   --destructive: oklch(0.46 0.18 29);
-  --border: oklch(0.86 0.014 305);
-  --input: oklch(0.79 0.02 305);
-  --ring: oklch(0.6 0.2 352);
-  --sidebar: oklch(0.945 0.01 315);
-  --sidebar-foreground: oklch(0.2 0.02 320);
-  --sidebar-accent: oklch(0.935 0.035 350);
-  --sidebar-accent-foreground: oklch(0.3 0.09 350);
-  --sidebar-border: oklch(0.86 0.014 305);
-  --sidebar-ring: oklch(0.6 0.2 352);
+  --border: oklch(0.87 0.004 280);
+  --input: oklch(0.8 0.006 280);
+  --ring: oklch(0.4 0.008 280);
+  --sidebar: oklch(0.945 0.003 280);
+  --sidebar-foreground: oklch(0.2 0.008 280);
+  --sidebar-accent: oklch(0.93 0.11 122);
+  --sidebar-accent-foreground: oklch(0.24 0.04 122);
+  --sidebar-border: oklch(0.87 0.004 280);
+  --sidebar-ring: oklch(0.4 0.008 280);
   --chart-1: oklch(0.53 0.21 262);
   --chart-2: oklch(0.52 0.134 52);
   --chart-3: oklch(0.5 0.116 158);
@@ -106,30 +122,31 @@
 }
 
 .dark {
-  --background: oklch(0.14 0.018 315);
-  --foreground: oklch(0.965 0.01 330);
-  --card: oklch(0.18 0.024 315);
-  --card-foreground: oklch(0.965 0.01 330);
-  --popover: oklch(0.18 0.024 315);
-  --popover-foreground: oklch(0.965 0.01 330);
-  --primary: oklch(0.76 0.16 352);
-  --primary-foreground: oklch(0.15 0.03 330);
-  --secondary: oklch(0.25 0.025 310);
-  --secondary-foreground: oklch(0.965 0.01 330);
-  --muted: oklch(0.25 0.025 310);
-  --muted-foreground: oklch(0.72 0.03 310);
-  --accent: oklch(0.29 0.07 350);
-  --accent-foreground: oklch(0.965 0.01 330);
+  --background: oklch(0.145 0.004 280);
+  --foreground: oklch(0.965 0.002 280);
+  --card: oklch(0.185 0.005 280);
+  --card-foreground: oklch(0.965 0.002 280);
+  --popover: oklch(0.185 0.005 280);
+  --popover-foreground: oklch(0.965 0.002 280);
+  --primary-text: oklch(0.9 0.2 122);
+  --primary: oklch(0.9 0.2 122);
+  --primary-foreground: oklch(0.18 0.03 122);
+  --secondary: oklch(0.26 0.006 280);
+  --secondary-foreground: oklch(0.965 0.002 280);
+  --muted: oklch(0.26 0.006 280);
+  --muted-foreground: oklch(0.72 0.01 280);
+  --accent: oklch(0.31 0.06 122);
+  --accent-foreground: oklch(0.97 0.05 122);
   --destructive: oklch(0.66 0.21 28);
-  --border: oklch(0.88 0.03 310 / 15%);
-  --input: oklch(0.88 0.03 310 / 22%);
-  --ring: oklch(0.7 0.19 352);
-  --sidebar: oklch(0.165 0.022 315);
-  --sidebar-foreground: oklch(0.965 0.01 330);
-  --sidebar-accent: oklch(0.29 0.07 350);
-  --sidebar-accent-foreground: oklch(0.965 0.01 330);
-  --sidebar-border: oklch(0.88 0.03 310 / 15%);
-  --sidebar-ring: oklch(0.7 0.19 352);
+  --border: oklch(1 0 0 / 13%);
+  --input: oklch(1 0 0 / 20%);
+  --ring: oklch(0.85 0.17 122);
+  --sidebar: oklch(0.165 0.004 280);
+  --sidebar-foreground: oklch(0.965 0.002 280);
+  --sidebar-accent: oklch(0.31 0.06 122);
+  --sidebar-accent-foreground: oklch(0.97 0.05 122);
+  --sidebar-border: oklch(1 0 0 / 13%);
+  --sidebar-ring: oklch(0.85 0.17 122);
   --chart-1: oklch(0.8 0.1 262);
   --chart-2: oklch(0.76 0.16 52);
   --chart-3: oklch(0.74 0.14 158);
@@ -164,3 +181,7 @@
   [data-slot='drawer-popup'], [data-slot='sheet-content'] { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 }
 
+
+/* A checked switch is lime, so its thumb is ink, and in light it takes an ink edge to stand off the page. */
+[data-slot='switch-thumb'][data-checked] { background-color: var(--primary-foreground); }
+:root:not(.dark) [data-slot='switch'][data-checked] { border-color: var(--primary-text); }

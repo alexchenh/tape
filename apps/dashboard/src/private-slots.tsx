@@ -6,8 +6,18 @@ export function useEventActions(_props: { eventId: string; ticketType: string | 
   return { actions: [], pending: false };
 }
 
+/** A label a build puts beside a price on an event's page. This copy adds none. */
+export function useRowMark(_eventId: string): () => string | null {
+  return () => null;
+}
+
 /** A build's own cards about what you have on an event. */
 export function EventActivity(_props: { eventId: string; live: boolean }) {
+  return null;
+}
+
+/** A build's own cards for what the chat's tools read. This copy adds none. */
+export function ChatExtraResults(_props: { results: Array<{ name: string; output: unknown }> }) {
   return null;
 }
 
@@ -67,6 +77,8 @@ export type ExtraPage = {
   icon: ComponentType;
   /** The sidebar heading it sits under. */
   group: string;
+  /** How many things are open there, shown beside its name. */
+  count?: number;
   element: ReactNode;
 };
 

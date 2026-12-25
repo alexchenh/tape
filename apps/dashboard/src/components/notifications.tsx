@@ -45,7 +45,7 @@ export function Notifications() {
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button size="icon-sm" variant="ghost" className="relative" aria-label={label} title="Notifications" />}>
       <Bell />
-      {unread > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden />}
+      {unread > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary-text ring-2 ring-background" aria-hidden />}
     </PopoverTrigger>
     <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] gap-0 p-0">
       <PopoverHeader className="flex-row items-center justify-between gap-2 border-b p-3">
@@ -58,7 +58,7 @@ export function Notifications() {
       {data && data.notifications.length > 0
         ? <ItemGroup className="max-h-96 gap-0 overflow-y-auto p-1">
           {data.notifications.map((notification) => <Item key={notification.id} size="sm" render={<a href={eventHref(notification.eventId)} />} onClick={() => { setOpen(false); if (!notification.readAt) markRead.mutate(notification.id); }}>
-            <span className={cn('mt-1.5 size-2 shrink-0 self-start rounded-full', notification.readAt ? 'bg-transparent' : 'bg-primary')} aria-label={notification.readAt ? undefined : 'Unread'} role={notification.readAt ? undefined : 'img'} />
+            <span className={cn('mt-1.5 size-2 shrink-0 self-start rounded-full', notification.readAt ? 'bg-transparent' : 'bg-primary-text')} aria-label={notification.readAt ? undefined : 'Unread'} role={notification.readAt ? undefined : 'img'} />
             <ItemContent>
               <ItemTitle className={cn('line-clamp-2', notification.readAt && 'font-normal text-muted-foreground')}>{notification.title}</ItemTitle>
               <ItemDescription>{notification.body}</ItemDescription>

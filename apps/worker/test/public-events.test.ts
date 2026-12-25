@@ -107,15 +107,25 @@ test('an event nobody tracks stays on the list, and joining an upcoming one brin
   s.sqlite.close();
 });
 
-test('past events do not count toward the cap of 25 events', async () => {
+test('one person tracks up to 100 upcoming events, and ended ones take no place', async () => {
   const s = setup();
-  const alice = await s.signIn('alice@example.test');
-  for (let i = 0; i < 25; i++) s.event('past' + i, '2000-01-02T03:00:00-04:00');
-  s.event('quiet', undefined, 0);
-  assert.equal((await s.api(alice, '/api/events/quiet/tracking', { method: 'POST' })).status, 200, 'ended events leave room');
-  for (let i = 0; i < 24; i++) s.event('live' + i);
-  s.event('late', undefined, 0);
-  assert.equal((await s.api(alice, '/api/events/late/tracking', { method: 'POST' })).status, 404, 'with 25 live events there is no room');
+  const alice = await s.signIn('alice@example.test'); const bob = await s.signIn('bob@example.test');
+  const mine = (id: string) => { s.event(id); s.watch(s.id('alice@example.test'), id); };
+  for (let i = 0; i < 100; i++) { s.event('past' + i, '2000-01-02T03:00:00-04:00'); s.watch(s.id('alice@example.test'), 'past' + i); }
+  for (let i = 0; i < 99; i++) mine('live' + i);
+  s.event('last'); s.event('over-limit'); s.event('quiet', undefined, 0);
+  const join = (who: typeof alice, id: string) => s.api(who, `/api/events/${id}/tracking`, { method: 'POST' });
+  assert.equal((await join(alice, 'last')).status, 200, 'the hundredth, with 100 ended ones on the list');
+  for (const id of ['over-limit', 'quiet']) {
+    const full = await join(alice, id);
+    assert.equal(full.status, 409);
+    assert.equal(((await full.json()) as { error: string }).error, 'too_many_events');
+  }
+  assert.equal(s.sqlite.prepare("SELECT active FROM events WHERE id = 'quiet'").get()?.active, 0, 'nothing is left on Tape that nobody tracks');
+  assert.equal(((await (await join(alice, 'last')).json()) as { error: string }).error, 'already_tracked', 'an event already on a full list is still theirs');
+  assert.equal((await join(bob, 'over-limit')).status, 200, 'the limit is each person’s own');
+  // The list names trackers for every event at once, well past what one query can bind.
+  assert.equal((await s.list(alice)).length, 202);
   s.sqlite.close();
 });
 

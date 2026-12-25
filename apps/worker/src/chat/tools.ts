@@ -29,6 +29,8 @@ export type ToolContext = {
 };
 
 const MONEY_MINUTES = 10, OTHER_MINUTES = 60;
+/** Reads that the chat also draws as a card. The model is told, so it does not write the same rows out under it. */
+const DRAWN: Record<string, string> = { list_alerts: 'These alerts are on screen in a card, each with its price history. Do not list them again: answer in a sentence or two.' };
 /** How long a high-stakes action on an event makes the next one like it wait for a click. */
 const REPEAT_MINUTES = 10;
 const ordersRun = (context: ToolContext) => ordersRunWithoutClick(context.mode, context.tainted, context.repeat);
@@ -80,7 +82,7 @@ export async function runTool(context: ToolContext, name: string, args: Record<s
   if (status < 400) {
     // Raw rows hold text that other people, web pages and models wrote, so from here on every change waits for a click.
     if (name === 'read_table') await taint(context);
-    const result = shapeResult(name, body ?? { ok: true });
+    const result = shapeResult(name, privateChatPolicy.trim?.(name, body ?? { ok: true }) ?? body ?? { ok: true });
     const card = privateChatPolicy.card?.(name, args, body);
     return { ok: true, result: card ? { ...result as object, card } : result };
   }
@@ -270,8 +272,9 @@ export async function buildTools(context: ToolContext): Promise<ToolSet> {
       execute: async (args) => run(def.name, def.title, args as Record<string, unknown>),
       // The card is for the owner. The model already has its figures in the reply.
       toModelOutput: ({ output }) => {
-        const { card, ...rest } = (output ?? {}) as { card?: unknown };
-        return { type: 'json', value: (card ? { ...rest, shownToOwner: true } : output) as never };
+        const { card, ...rest } = (output ?? {}) as { card?: unknown; error?: unknown; truncated?: unknown };
+        const drawn = !rest.error && !rest.truncated ? DRAWN[def.name] ?? privateChatPolicy.drawn?.[def.name] : undefined;
+        return { type: 'json', value: (card ? { ...rest, shownToOwner: true } : drawn ? { ...rest, shownToOwner: drawn } : output) as never };
       }
     });
   }

@@ -1,6 +1,6 @@
 import type { D1Database } from './platform.ts';
 import { changed } from './audit.ts';
-import { MAX_ACTIVE_EVENTS } from './events.ts';
+import { MAX_ACTIVE_EVENTS, MAX_EVENTS_PER_PERSON } from './events.ts';
 
 export type Role = 'admin' | 'member';
 export type Viewer = { id: string; email: string; role: Role; impersonatedBy?: { id: string; email: string } };
@@ -42,16 +42,28 @@ export async function tracksEvent(db: D1Database, viewer: Viewer, eventId: strin
   return !!await db.prepare('SELECT 1 AS ok FROM user_events WHERE user_id = ? AND event_id = ?').bind(viewer.id, eventId).first();
 }
 
-export type WatchResult = 'added' | 'already';
+export type WatchResult = 'added' | 'already' | 'full';
 
-/** Adds the event to the viewer's watchlist. There is no per-member cap; the global event cap in events.ts still bounds what Tape follows. */
+/** The condition on every insert into a watchlist: the person has a place free. Events that have ended don't take one. Binds the person, now and the limit. */
+const HAS_ROOM = '(SELECT COUNT(*) FROM user_events ue JOIN events held ON held.id = ue.event_id WHERE ue.user_id = ? AND held.active = 1 AND datetime(held.collection_cutoff_at) > datetime(?)) < ?';
+
+/** Whether the viewer can have this event on their list: it is there already, or they have a place free. Ask before adding an event to Tape for them. */
+export async function hasRoomFor(db: D1Database, viewer: Viewer, eventId: string, now = new Date()): Promise<boolean> {
+  if (await tracksEvent(db, viewer, eventId)) return true;
+  return !!await db.prepare(`SELECT 1 AS ok WHERE ${HAS_ROOM}`).bind(viewer.id, now.toISOString(), MAX_EVENTS_PER_PERSON).first();
+}
+
+/** Adds the event to the viewer's watchlist. */
 export async function watchEvent(db: D1Database, viewer: Viewer, eventId: string, now = new Date()): Promise<WatchResult> {
-  const result = await db.prepare('INSERT OR IGNORE INTO user_events(user_id, event_id, created_at) VALUES (?, ?, ?)').bind(viewer.id, eventId, now.toISOString()).run();
-  return changed(result) ? 'added' : 'already';
+  const stamp = now.toISOString();
+  const result = await db.prepare(`INSERT OR IGNORE INTO user_events(user_id, event_id, created_at) SELECT ?, ?, ? WHERE ${HAS_ROOM}`)
+    .bind(viewer.id, eventId, stamp, viewer.id, stamp, MAX_EVENTS_PER_PERSON).run();
+  if (changed(result)) return 'added';
+  return await tracksEvent(db, viewer, eventId) ? 'already' : 'full';
 }
 
 /** Drops the event from the viewer's list. When nobody watches it any more it is deactivated, so it stops counting toward the global event cap. */
-export type JoinResult = 'joined' | 'already' | 'unavailable';
+export type JoinResult = 'joined' | 'already' | 'full' | 'unavailable';
 
 /**
  * Joins an event. An upcoming event nobody tracks is brought back first (and the joiner becomes who added it again), as long as the event cap
@@ -60,11 +72,14 @@ export type JoinResult = 'joined' | 'already' | 'unavailable';
  */
 export async function joinEvent(db: D1Database, viewer: Viewer, eventId: string, now = new Date()): Promise<JoinResult> {
   const stamp = now.toISOString();
+  // Before reviving anything, so a full list never leaves an event on Tape that nobody tracks.
+  if (!await hasRoomFor(db, viewer, eventId, now)) return 'full';
   const revived = await db.prepare(
     `UPDATE events SET active = 1, added_by = ?, updated_at = ? WHERE id = ? AND active = 0 AND datetime(collection_cutoff_at) > datetime(?) AND (SELECT COUNT(*) FROM events WHERE active = 1 AND datetime(collection_cutoff_at) > datetime(?)) < ?`
   ).bind(viewer.id, stamp, eventId, stamp, stamp, MAX_ACTIVE_EVENTS).run();
   if (changed(revived)) await db.prepare("UPDATE event_collection_state SET next_due_at = NULL, claimed_slot = NULL, attempts = 0, status = 'new', last_error = NULL, updated_at = ? WHERE event_id = ? AND lease_token IS NULL").bind(stamp, eventId).run();
-  const result = await db.prepare('INSERT OR IGNORE INTO user_events(user_id, event_id, created_at) SELECT ?, id, ? FROM events WHERE id = ? AND active = 1').bind(viewer.id, stamp, eventId).run();
+  const result = await db.prepare(`INSERT OR IGNORE INTO user_events(user_id, event_id, created_at) SELECT ?, id, ? FROM events WHERE id = ? AND active = 1 AND ${HAS_ROOM}`)
+    .bind(viewer.id, stamp, eventId, viewer.id, stamp, MAX_EVENTS_PER_PERSON).run();
   if (changed(result)) return 'joined';
   return await tracksEvent(db, viewer, eventId) ? 'already' : 'unavailable';
 }
@@ -108,19 +123,21 @@ const MAX_TRACKERS = 10;
 export async function loadTracking(db: D1Database, viewer: Viewer, eventIds: string[], avatar: (key: string | null) => string | null): Promise<Map<string, Tracking>> {
   const out = new Map<string, Tracking>();
   if (eventIds.length === 0) return out;
-  const marks = eventIds.map(() => '?').join(',');
+  // One JSON value, not a value per event: D1 refuses a query with more than 100.
+  const ids = JSON.stringify(eventIds);
+  const listed = 'IN (SELECT value FROM json_each(?))';
   const rows = (await db.prepare(
     `SELECT ue.event_id AS eventId, ue.user_id AS userId, u.first_name AS firstName, u.last_name AS lastName, u.name AS name, u.avatar_key AS avatarKey, u.public_profile AS shown
      FROM user_events ue LEFT JOIN users u ON u.id = ue.user_id
-     WHERE ue.event_id IN (${marks}) AND (u.id IS NULL OR (u.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocked_emails b WHERE lower(b.email) = lower(u.email))))
+     WHERE ue.event_id ${listed} AND (u.id IS NULL OR (u.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocked_emails b WHERE lower(b.email) = lower(u.email))))
      ORDER BY ue.created_at, ue.user_id`
-  ).bind(...eventIds).all<{ eventId: string; userId: string; firstName: string | null; lastName: string | null; name: string | null; avatarKey: string | null; shown: number | null }>()).results;
+  ).bind(ids).all<{ eventId: string; userId: string; firstName: string | null; lastName: string | null; name: string | null; avatarKey: string | null; shown: number | null }>()).results;
   const adders = (await db.prepare(
     `SELECT e.id AS eventId, e.added_by AS userId, u.first_name AS firstName, u.last_name AS lastName, u.name AS name, u.avatar_key AS avatarKey, u.public_profile AS shown
      FROM events e JOIN users u ON u.id = e.added_by
-     WHERE e.id IN (${marks}) AND u.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocked_emails b WHERE lower(b.email) = lower(u.email))`
-  ).bind(...eventIds).all<{ eventId: string; userId: string; firstName: string | null; lastName: string | null; name: string | null; avatarKey: string | null; shown: number | null }>()).results;
-  const idle = new Set((await db.prepare(`SELECT e.id AS id FROM events e WHERE e.id IN (${marks}) AND NOT ${COLLECTING_TRACKER_SQL.replace('{event}', 'e.id')}`).bind(...eventIds).all<{ id: string }>()).results.map((row) => row.id));
+     WHERE e.id ${listed} AND u.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocked_emails b WHERE lower(b.email) = lower(u.email))`
+  ).bind(ids).all<{ eventId: string; userId: string; firstName: string | null; lastName: string | null; name: string | null; avatarKey: string | null; shown: number | null }>()).results;
+  const idle = new Set((await db.prepare(`SELECT e.id AS id FROM events e WHERE e.id ${listed} AND NOT ${COLLECTING_TRACKER_SQL.replace('{event}', 'e.id')}`).bind(ids).all<{ id: string }>()).results.map((row) => row.id));
   const person = (row: { userId: string; firstName: string | null; lastName: string | null; name: string | null; avatarKey: string | null; shown: number | null }): Person | null => {
     const you = row.userId === viewer.id;
     if (!you && row.shown === 0) return null;

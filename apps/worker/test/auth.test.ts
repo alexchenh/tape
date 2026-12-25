@@ -70,6 +70,61 @@ test('app routes redirect to sign-in when signed out, but static assets stay pub
   }
   const asset = await worker.fetch(new Request('https://tape.example/assets/main.js'), env);
   assert.equal(await asset.text(), 'asset');
+  for (const path of ['/terms', '/privacy']) assert.equal((await worker.fetch(new Request('https://tape.example' + path), env)).status, 200, path);
+});
+
+test('Google sign-in keeps an existing account, stores no tokens or photo, and refuses an unverified address', async (context) => {
+  const sqlite = new DatabaseSync(':memory:');
+  for (const file of ['0001_initial', '0008_auth', '0009_beta_access', '0011_multi_user']) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+  const db = { prepare(sql: string) {
+    const statement = sqlite.prepare(sql); let values: unknown[] = [];
+    return { bind(...args: unknown[]) { values = args; return this; },
+      async first() { return statement.get(...values as never[]) ?? null; },
+      async run() { statement.run(...values as never[]); return { success: true }; },
+      async all() { return { results: statement.all(...values as never[]) }; } };
+  } };
+  sqlite.prepare("INSERT INTO users(id, email) VALUES ('first', 'ada@example.com')").run();
+  const env = { DB: db, ENVIRONMENT: 'production', PUBLIC_HOSTNAME: 'tape.example', AUTH_SECRET: 'a'.repeat(64), AUTH_EMAIL_FROM: 'login@tape.example', SIGNUPS: 'open', AUTH_EMAIL: { async send() {} }, GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret' } as unknown as Env;
+
+  // Google, played locally: its discovery document and a token answer carrying the claims under test.
+  let claims: Record<string, unknown> = {};
+  const issuer = 'https://accounts.google.com';
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  context.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith(issuer + '/.well-known/')) return Response.json({ issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token', userinfo_endpoint: issuer + '/userinfo', code_challenge_methods_supported: ['S256'], id_token_signing_alg_values_supported: ['RS256'], response_types_supported: ['code'], subject_types_supported: ['public'] });
+    if (url === issuer + '/token') {
+      const now = Math.floor(Date.now() / 1000);
+      return Response.json({ access_token: 'access', token_type: 'bearer', expires_in: 3600, id_token: `${encode({ alg: 'RS256' })}.${encode({ iss: issuer, aud: 'client', iat: now, exp: now + 3600, ...claims })}.c2ln` });
+    }
+    throw new Error('unexpected request ' + url);
+  });
+  const call = (path: string, init?: RequestInit) => worker.fetch(new Request('https://tape.example' + path, init), env);
+  const cookies = (response: Response) => response.headers.getSetCookie().map((value) => value.split(';')[0]).filter((value) => !value.endsWith('='));
+
+  async function signInWithGoogle() {
+    const csrf = await call('/api/auth/csrf');
+    const { csrfToken } = await csrf.json() as { csrfToken: string };
+    const jar = cookies(csrf);
+    const start = await call('/api/auth/signin/google', { method: 'POST', headers: { cookie: jar.join('; '), 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrfToken, callbackUrl: 'https://tape.example/' }) });
+    const asked = new URL(start.headers.get('location')!);
+    assert.equal(asked.origin, issuer);
+    assert.equal(asked.searchParams.get('redirect_uri'), 'https://tape.example/api/auth/callback/google');
+    jar.push(...cookies(start));
+    const back = new URLSearchParams({ code: 'code' });
+    const state = asked.searchParams.get('state');
+    if (state) back.set('state', state);
+    return call('/api/auth/callback/google?' + back, { headers: { cookie: jar.join('; ') } });
+  }
+  const signedIn = (response: Response) => cookies(response).some((value) => value.includes('session-token='));
+
+  claims = { sub: 'g-1', email: 'Ada@Example.com', email_verified: false, name: 'Ada Lovelace', picture: 'https://photos.example/ada' };
+  assert.equal(signedIn(await signInWithGoogle()), false);
+  claims = { ...claims, email_verified: true };
+  assert.equal(signedIn(await signInWithGoogle()), true);
+  assert.deepEqual(sqlite.prepare('SELECT id, email, image FROM users').all().map((row) => ({ ...row })), [{ id: 'first', email: 'ada@example.com', image: null }]);
+  assert.deepEqual({ ...sqlite.prepare('SELECT userId, provider, providerAccountId, access_token, id_token, refresh_token FROM accounts').get() }, { userId: 'first', provider: 'google', providerAccountId: 'g-1', access_token: null, id_token: null, refresh_token: null });
+  sqlite.close();
 });
 
 test('the owner is emailed once for a new sign-up, and a failed email never blocks it', async () => {

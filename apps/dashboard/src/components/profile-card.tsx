@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -8,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Switch } from '@/components/ui/switch';
 import { UserAvatar } from '@/components/user-avatar';
+import { Spinner } from '@/components/ui/spinner';
 
 export type Profile = { email: string; firstName: string | null; lastName: string | null; avatarUrl: string | null; shown: boolean };
 
@@ -71,7 +71,7 @@ export function ProfileCard({ profile }: { profile: Profile }) {
         <UserAvatar url={profile.avatarUrl} name={display} size="lg" className="size-16!" />
         <div className="flex flex-col items-start gap-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>{upload.isPending && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{profile.avatarUrl ? 'Change photo' : 'Upload photo'}</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>{upload.isPending && <Spinner data-icon="inline-start" />}{profile.avatarUrl ? 'Change photo' : 'Upload photo'}</Button>
             {profile.avatarUrl && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { remove.mutate(); }}>Remove photo</Button>}
           </div>
           <input ref={input} type="file" accept={TYPES.join(',')} className="sr-only" aria-label="Profile photo" onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
@@ -91,7 +91,7 @@ export function ProfileCard({ profile }: { profile: Profile }) {
             </Field>
           </div>
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={!first.trim() || !dirty || saveName.isPending}>{saveName.isPending && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Save name</Button>
+            <Button type="submit" disabled={!first.trim() || !dirty || saveName.isPending}>{saveName.isPending && <Spinner data-icon="inline-start" />}Save name</Button>
             {saveName.isSuccess && !dirty && <span className="text-sm text-muted-foreground">Saved.</span>}
             {saveName.isError && <span role="alert" className="text-sm text-destructive">Couldn’t save your name. Try again.</span>}
           </div>

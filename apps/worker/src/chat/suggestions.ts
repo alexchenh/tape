@@ -9,8 +9,8 @@ import { activeSince, claimSuggestions, getSuggestions, listMemories, recentQues
 
 /**
  * The three prompts an empty chat offers, written from what the person tracks, watches and has asked before, the events
- * with something of theirs on them first. They are written again only when the person opens the chat, the last ones are a week
- * old and the person has done something that week.
+ * with something of theirs on them first. They are written again only when the person opens the chat, the last ones are a day
+ * old and the person has done something in the past week.
  */
 
 const MODEL = chatModel('@cf/zai-org/glm-4.7-flash');
@@ -97,14 +97,17 @@ export async function refreshSuggestions(visit: Visit): Promise<void> {
   const claim = new Date(now + DAY).toISOString();
   if (!await claimSuggestions(env.DB, viewer.id, new Date(now).toISOString(), claim)) return;
   // Someone who did nothing all week keeps the prompts they have.
-  if ((await getSuggestions(env.DB, viewer.id))?.prompts && !await activeSince(env.DB, viewer.id, new Date(now - 7 * DAY).toISOString())) return;
+  const last = (await getSuggestions(env.DB, viewer.id))?.prompts;
+  if (last && !await activeSince(env.DB, viewer.id, new Date(now - 7 * DAY).toISOString())) return;
   // Deleting a chat or a memory makes the prompts due at once, so the days are capped too.
   if (!await consume(env.DB, 'chat-suggestions:' + viewer.id, LIMITS.chatSuggestionsPerUser)) return;
   const data = await about(visit, reader(visit));
   if (!data) return;
   const model = env.CHAT_TEST_MODEL ?? createAI({ binding: env.AI as never, id: 'tape' })(MODEL.id as never, { ...effortSettings(MODEL, 'none'), metadata: { purpose: 'suggestions' } });
   const instructions = systemPrompt(await privateToolsEnabled(env, viewer) ? privateChatPolicy.suggestionHint : undefined);
-  const prompts = readPrompts(await streamText({ model, instructions, prompt: data, maxOutputTokens: 300, maxRetries: 1 }).text);
-  if (prompts) await saveSuggestions(env.DB, viewer.id, claim, prompts, new Date(now + 7 * DAY).toISOString());
+  // From much the same data a day later, it would write much the same three.
+  const prompt = [data, section('Prompts shown to them last, so write different ones', last ?? [])].filter(Boolean).join('\n\n');
+  const prompts = readPrompts(await streamText({ model, instructions, prompt, maxOutputTokens: 300, maxRetries: 1 }).text);
+  if (prompts) await saveSuggestions(env.DB, viewer.id, claim, prompts, new Date(now + DAY).toISOString());
   else console.log(JSON.stringify({ chat: 'suggestions_unusable' }));
 }

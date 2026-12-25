@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { everyLabel } from '@/lib/cadence';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { Spinner } from '@/components/ui/spinner';
 
 type Tier = { minutes: number; defaultMinutes: number; options: number[]; from: string | null; until: string; state: 'past' | 'current' | 'upcoming' };
 type Schedule = { paused: boolean; tracking: boolean; mine: (number | null)[] | null; minutes: number | null; timeZone: string; nextRunAt: string | null; tiers: Tier[] };
@@ -54,13 +54,13 @@ export function CollectionSchedule({ eventId, collecting, running, canManage, on
     <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-md">
       <SheetHeader>
         <SheetTitle className="flex items-center gap-2">Collection schedule {schedule?.paused && <PausedBadge />}</SheetTitle>
-        <SheetDescription render={<div />}>{summary}{schedule && schedule.minutes !== null && !schedule.paused && running && <span className="inline-flex items-center gap-1.5 align-bottom"><LoaderCircle className="size-3.5 animate-spin" />Collecting now…</span>}{schedule && schedule.minutes !== null && !collecting && ' Collection is paused or off.'}</SheetDescription>
+        <SheetDescription render={<div />}>{summary}{schedule && schedule.minutes !== null && !schedule.paused && running && <span className="inline-flex items-center gap-1.5 align-bottom"><Spinner className="size-3.5" />Collecting now…</span>}{schedule && schedule.minutes !== null && !collecting && ' Collection is paused or off.'}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
         {!schedule && !error && <div className="space-y-2" aria-hidden><Skeleton className="h-8 w-36" /><Skeleton className="h-24 w-full" /></div>}
         {schedule && schedule.minutes !== null && canManage && <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" size="sm" disabled={saving} onClick={() => void save({ paused: !schedule.paused })}>{schedule.paused ? 'Resume collecting' : 'Pause collecting'}</Button>
-          {saving && <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-label="Saving" />}
+          {saving && <Spinner className="text-muted-foreground" aria-label="Saving" />}
         </div>}
         {error && <div role="alert" className="text-sm text-destructive">{error}</div>}
         {schedule && <ul className="divide-y rounded-lg border text-sm">

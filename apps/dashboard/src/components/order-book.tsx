@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import pluralize from 'pluralize';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ListMore } from '@/components/list-more';
 
 export type QuoteRow = { side: 'ask' | 'bid'; rank: number; ticketType: string; priceCents: number | null; quantityMin: number; quantityMax: number; status: 'available' | 'in_cart' | 'unknown' };
 
@@ -19,7 +19,9 @@ function QuoteStatus({ status }: { status: QuoteRow['status'] }) {
   return <Badge variant="outline" className={status === 'in_cart' ? 'border-amber-500/60 text-amber-600 dark:text-amber-400' : undefined}>{statusLabel[status] ?? status}</Badge>;
 }
 
-function Side({ side, rows, loading }: { side: QuoteRow['side']; rows: QuoteRow[]; loading: boolean }) {
+type Mark = (row: QuoteRow) => string | null;
+
+function Side({ side, rows, loading, mark }: { side: QuoteRow['side']; rows: QuoteRow[]; loading: boolean; mark?: Mark }) {
   const [all, setAll] = useState(false);
   const ask = side === 'ask';
   const visible = all ? rows : rows.slice(0, SHOWN);
@@ -41,22 +43,22 @@ function Side({ side, rows, loading }: { side: QuoteRow['side']; rows: QuoteRow[
           {loading ? Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={3}><Skeleton className="h-4 w-full" /></TableCell></TableRow>)
             : visible.map((row, index) => <TableRow key={row.rank + ':' + row.ticketType}>
               <TableCell className="text-muted-foreground tabular-nums">{index + 1}</TableCell>
-              <TableCell className="tabular-nums">{money(row.priceCents)}</TableCell>
+              <TableCell><span className="inline-flex items-center gap-2 tabular-nums">{money(row.priceCents)}{mark?.(row) && <Badge variant="outline">{mark(row)}</Badge>}</span></TableCell>
               <TableCell><span className="inline-flex items-center gap-2 tabular-nums">{quantity(row)}<QuoteStatus status={row.status} /></span></TableCell>
             </TableRow>)}
         </TableBody>
       </Table>
       {!loading && rows.length === 0 && <div role="status" className="flex min-h-20 items-center justify-center px-6 text-center text-sm text-muted-foreground">{ask ? 'No asks in this snapshot.' : 'No bids in this snapshot.'}</div>}
     </div>
-    {rows.length > SHOWN && <Button variant="ghost" size="sm" className="self-start" onClick={() => { setAll(!all); }}>{all ? 'Show fewer' : 'Show ' + (rows.length - SHOWN) + ' more'}</Button>}
+    {rows.length > SHOWN && <ListMore count={all ? 'fewer' : rows.length - SHOWN} onClick={() => { setAll(!all); }} />}
   </section>;
 }
 
 /** One snapshot's order book as two lists side by side: asks on the left, bids on the right, for the page's ticket type. */
-export function OrderBook({ rows, ticketType, loading }: { rows: QuoteRow[]; ticketType: string | null; loading: boolean }) {
+export function OrderBook({ rows, ticketType, loading, mark }: { rows: QuoteRow[]; ticketType: string | null; loading: boolean; mark?: Mark }) {
   const matching = useMemo(() => rows.filter((row) => ticketType === null || row.ticketType === ticketType).sort((a, b) => a.rank - b.rank), [rows, ticketType]);
   return <div className="grid gap-6 md:grid-cols-2">
-    <Side side="ask" rows={matching.filter((row) => row.side === 'ask')} loading={loading} />
-    <Side side="bid" rows={matching.filter((row) => row.side === 'bid')} loading={loading} />
+    <Side side="ask" rows={matching.filter((row) => row.side === 'ask')} loading={loading} mark={mark} />
+    <Side side="bid" rows={matching.filter((row) => row.side === 'bid')} loading={loading} mark={mark} />
   </div>;
 }

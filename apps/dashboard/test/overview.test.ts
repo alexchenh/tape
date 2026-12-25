@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { activeFilterCount, allEndedHidden, chartSubtitle, myEventsSubtitle, clearFilters, DEFAULT_FILTER_STATE, setFilterShown, type OverviewFilterState,  chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series } from '../src/lib/overview.ts';
+import { activeFilterCount, allEndedHidden, chartSubtitle, myEventsSubtitle, clearFilters, DEFAULT_FILTER_STATE, setFilterShown, type OverviewFilterState,  chartableData, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, MAX_SELECTED_EVENTS, metricValue, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, withoutEnded, type EventSelection, type OverviewEvent, type Series, tickerQuotes } from '../src/lib/overview.ts';
 
 const NOW = Date.parse('2026-12-10T00:00:00Z');
 const events: OverviewEvent[] = [
@@ -202,4 +202,13 @@ test('the My events subtitle counts tracked upcoming events, and says when filte
   assert.equal(myEventsSubtitle(1, 1), 'Tracking 1 upcoming event');
   assert.equal(myEventsSubtitle(0, 0), 'Tracking 0 upcoming events');
   assert.equal(myEventsSubtitle(3, 12), '3 of 12 upcoming events match your filters');
+});
+
+test('the ticker shows tracked events that have not ended, with their 30 day change', () => {
+  const history: OverviewEvent[] = ['mine', 'other', 'over'].map((id) => ({ id, title: id, venue: 'V', city: null, startsAt: '2027-01-02T00:00:00Z', points: [
+    { observationId: id + '1', at: '2026-12-01T00:00:00Z', askCents: 5000, bidCents: null, ticketType: 'GA' },
+    { observationId: id + '2', at: '2026-12-09T00:00:00Z', askCents: 5400, bidCents: null, ticketType: 'GA' }
+  ] }));
+  const listed = [{ id: 'mine', tracking: true, ended: false }, { id: 'other', tracking: false, ended: false }, { id: 'over', tracking: true, ended: true }];
+  assert.deepEqual(tickerQuotes(listed, history, NOW).map(({ id, latest, changeCents }) => ({ id, latest, changeCents })), [{ id: 'mine', latest: 5400, changeCents: 400 }]);
 });

@@ -35,6 +35,12 @@ export function buildSeries(events: OverviewEvent[], filters: Filters, now = Dat
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 }
 
+/** The ticker's events: the ones the person tracks that have not ended, with the best ask and its change over 30 days. */
+export function tickerQuotes(listed: { id: string; tracking: boolean; ended: boolean }[], history: OverviewEvent[], now = Date.now()): Series[] {
+  const live = new Set(listed.filter((event) => event.tracking && !event.ended).map((event) => event.id));
+  return buildSeries(history.filter((event) => live.has(event.id)), { query: '', venues: [], cities: [], metric: 'ask', range: '30d' }, now);
+}
+
 export function splitOverviewSeries(series: Series[], endedIds: ReadonlySet<string>): { upcoming: Series[]; past: Series[] } {
   const upcoming: Series[] = [];
   const past: Series[] = [];

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Ellipsis, LoaderCircle } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import pluralize from 'pluralize';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { alertsQuery } from '@/components/alerts';
@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { UserAvatar } from '@/components/user-avatar';
 import { shareHref } from '@/lib/router';
+import { Spinner } from '@/components/ui/spinner';
 
 /** A person as the API shows them to other people: first name and last initial, a photo if they have one. Never an email. */
 export type Person = { name: string; avatarUrl: string | null; you: boolean };
@@ -45,11 +46,15 @@ export function Trackers({ trackers, count }: { trackers: Person[]; count: numbe
   </Popover>;
 }
 
-/** Joins an event someone else already tracks. One click, no browser read on the server. */
+export const TOO_MANY_EVENTS = 'You’re at the limit of 100 upcoming events. Stop tracking one to add another.';
+
 /** Starts the viewer's tracking of an event. Already tracking is fine. */
 export async function trackEvent(eventId: string) {
   const response = await fetch('/api/events/' + encodeURIComponent(eventId) + '/tracking', { method: 'POST', signal: AbortSignal.timeout(15000) });
-  if (!response.ok && response.status !== 409) throw new Error(response.status === 403 ? 'Not available while viewing as someone.' : 'Couldn’t track this event. Try again.');
+  if (response.ok) return;
+  const code = response.status === 409 ? (await response.json().catch(() => null) as { error?: string } | null)?.error : null;
+  if (code === 'already_tracked') return;
+  throw new Error(code === 'too_many_events' ? TOO_MANY_EVENTS : response.status === 403 ? 'Not available while viewing as someone.' : 'Couldn’t track this event. Try again.');
 }
 
 /** Ends the viewer's tracking of an event. */
@@ -61,8 +66,8 @@ export async function stopTrackingEvent(eventId: string) {
 export function TrackButton({ eventId, onTracked, size = 'sm' }: { eventId: string; onTracked: () => void; size?: 'sm' | 'default' }) {
   const join = useMutation({ mutationFn: () => trackEvent(eventId), onSuccess: onTracked });
   return <span className="inline-flex flex-col items-end gap-1">
-    <Button size={size} disabled={join.isPending} onClick={(event) => { event.stopPropagation(); join.mutate(); }}>{join.isPending && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Track</Button>
-    {join.isError && <span role="alert" className="text-xs text-destructive">{join.error.message}</span>}
+    <Button size={size} disabled={join.isPending} onClick={(event) => { event.stopPropagation(); join.mutate(); }}>{join.isPending && <Spinner data-icon="inline-start" />}Track</Button>
+    {join.isError && <span role="alert" className="max-w-44 text-right text-xs text-pretty text-destructive">{join.error.message}</span>}
   </span>;
 }
 
@@ -90,13 +95,15 @@ export function StopTrackingDialog({ eventId, soleTracker, open, onOpenChange, o
 }
 
 /** The action cell for an event the viewer tracks: a Tracking badge and a menu to stop. Clicks here must not open the row. */
-export function TrackedRowActions({ eventId, title, trackerCount, onStopped, onError }: { eventId: string; title: string; trackerCount: number; onStopped: () => void; onError: (message: string) => void }) {
+export function TrackedRowActions({ eventId, title, trackerCount, onStopped, onError, compact = false }: { eventId: string; title: string; trackerCount: number; onStopped: () => void; onError: (message: string) => void;
+  /** A phone's compact row: the menu alone, with room for a finger. The row says "Tracking" in words. */
+  compact?: boolean }) {
   const [stopOpen, setStopOpen] = useState(false);
   // The menu and dialog render in portals, but their clicks still bubble through React to the table row.
   return <div className="flex items-center justify-end gap-1" onClick={(event) => { event.stopPropagation(); }}>
-    <Badge variant="secondary">Tracking</Badge>
+    {!compact && <Badge variant="secondary">Tracking</Badge>}
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={'More actions for ' + title} />}><Ellipsis /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size={compact ? 'icon' : 'icon-sm'} className={compact ? 'relative after:absolute after:-inset-1.5' : undefined} aria-label={'More actions for ' + title} />}><Ellipsis /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-40 pointer-coarse:min-w-48">
         <DropdownMenuGroup>
           <DropdownMenuItem className="pointer-coarse:py-3" variant="destructive" onClick={() => { setStopOpen(true); }}>Stop tracking</DropdownMenuItem>

@@ -1,13 +1,13 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
 import pluralize from 'pluralize';
 import { trackEvent, type Person } from '@/components/people';
 import { TextButton, TextLink } from '@/components/text-link';
-import { Button } from '@/components/ui/button';
 import { Questionnaire, QuestionnaireActions, QuestionnaireChoice, QuestionnaireChoiceDescription, QuestionnaireChoices, QuestionnaireDescription, QuestionnaireError, QuestionnaireItem, QuestionnaireSkip, QuestionnaireSubmit, QuestionnaireTitle } from '@/components/ui/questionnaire';
 import { pickableEvents } from '@/lib/pick-events';
 import { TRACK_EVENT_HREF } from '@/lib/router';
+import { Spinner } from '@/components/ui/spinner';
+import { ListMore } from '@/components/list-more';
 
 export type PickableEvent = { id: string; title: string; venue: string; startsAt: string; sellPriceCents: number | null; active: boolean; ended: boolean; tracking: boolean; trackerCount: number; trackers: Person[] };
 
@@ -80,13 +80,13 @@ export function EventPicker({ events, onDone, progress, heading, skipLabel, onSe
             <QuestionnaireChoiceDescription className="text-xs">{trackedBy(event)}</QuestionnaireChoiceDescription>
           </QuestionnaireChoice>)}
         </QuestionnaireChoices>
-        {options.length > shown.length && <Button type="button" variant="ghost" size="sm" className="self-center" onClick={() => { setShowAll(true); }}>Show {options.length - shown.length} more</Button>}
+        {options.length > shown.length && <ListMore count={options.length - shown.length} onClick={() => { setShowAll(true); }} />}
         <QuestionnaireError>{skipLabel ? 'Pick at least one event, or skip.' : 'Pick at least one event.'}</QuestionnaireError>
       </QuestionnaireItem>
       {track.isError && <p role="alert" className="text-sm text-destructive">{track.error.message}</p>}
       <QuestionnaireActions>
         {skipLabel && <QuestionnaireSkip variant="ghost" disabled={track.isPending}>{skipLabel}</QuestionnaireSkip>}
-        <QuestionnaireSubmit disabled={track.isPending}>{track.isPending && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{picked.length === 0 ? 'Track events' : `Track ${pluralize('event', picked.length, true)}`}</QuestionnaireSubmit>
+        <QuestionnaireSubmit disabled={track.isPending}>{track.isPending && <Spinner data-icon="inline-start" />}{picked.length === 0 ? 'Track events' : `Track ${pluralize('event', picked.length, true)}`}</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>
     <p className="text-center text-sm text-muted-foreground">Looking for another show? {onSearch ? <TextButton onClick={onSearch}>Search for it</TextButton> : <TextLink href={TRACK_EVENT_HREF}>Search for it</TextLink>}</p>

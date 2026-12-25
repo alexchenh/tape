@@ -302,7 +302,7 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
   const waiting = owed === 'answering' || (busy && !visiblyWorking(messages.at(-1)));
   const lost = owed === 'stalled' ? detail.data?.runs.at(-1)?.error : null;
 
-  // Written for this person from their data, at most weekly. They stay put once shown, so none moves under a finger.
+  // Written for this person from their data, at most daily. They stay put once shown, so none moves under a finger.
   const own = useQuery({
     queryKey: ['chat', 'suggestions'], queryFn: () => getJson<{ prompts: string[] | null }>('/api/chat/suggestions'),
     enabled: messages.length === 0, staleTime: 3_600_000, refetchOnWindowFocus: false
@@ -310,8 +310,6 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
   const suggestions = own.data?.prompts ?? SUGGESTIONS;
 
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
-    {/* Outside content makes every change wait for a click, whatever the mode says, so there is nothing to warn about then. */}
-    {choices.mode === 'dangerously' && !asksAnyway && <div className={CHAT_COLUMN}><FullAccessBanner /></div>}
     {messages.length === 0 ? <ChatEmpty>
       <EmptyContent className={cn('max-w-md', own.isPending && 'invisible')}>{suggestions.map((suggestion) => <Button key={suggestion} variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => send({ text: suggestion, images: [] })}>{suggestion}</Button>)}</EmptyContent>
     </ChatEmpty> : <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -351,6 +349,8 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
         {!unsent && lastAsked && <AlertAction><Button size="sm" variant="outline" onClick={retry}>Try again</Button></AlertAction>}
       </Alert>}
       {tainted && <p className="text-xs text-muted-foreground">This conversation has outside content, so every change now waits for your click.</p>}
+      {/* Outside content makes every change wait for a click, whatever the mode says, so there is nothing to warn about then. */}
+      {choices.mode === 'dangerously' && !asksAnyway && <FullAccessBanner />}
       <QueuedMessages queue={queue} paused={paused} steering={toolRunning && next?.id === steering} onResume={() => setPaused(false)} onSendNow={sendNow} onEdit={editQueued} onRemove={(item) => updateQueue((items) => items.filter((other) => other.id !== item.id))} />
       <Composer value={box} formRef={composer} onText={(text) => fill({ ...boxRef.current, text })} onRemoveQuote={() => fill({ ...boxRef.current, quote: undefined })} onPictures={(change) => fill({ ...boxRef.current, images: change(boxRef.current.images) })}
         onSubmit={submit} onSteer={steer} onSendQueued={next && (() => sendNow(next))} answering={answering} stopping={stopping && answering} onStop={() => stop()}

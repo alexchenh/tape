@@ -1,7 +1,9 @@
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, CartesianGrid, usePlotArea, useXAxisScale, XAxis, YAxis } from 'recharts';
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
-import { type PricePoint } from '../lib/chart-math';
+import { snapshotTicks, type PricePoint } from '../lib/chart-math';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
+import { StillTape } from '@/components/tape-art';
 import pluralize from 'pluralize';
 
 export type { PricePoint };
@@ -9,14 +11,32 @@ export type { PricePoint };
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
 const config = { askCents: { label: 'Ask', color: 'var(--chart-1)' }, bidCents: { label: 'Bid', color: 'var(--chart-2)' } } satisfies ChartConfig;
 
+/** One short mark for each snapshot, between the plot and the dates. */
+function SnapshotTicks({ times }: { times: number[] }) {
+  const area = usePlotArea(), scale = useXAxisScale();
+  if (!area || !scale) return null;
+  const top = area.y + area.height + 2;
+  return <g aria-hidden="true" data-slot="snapshot-ticks" stroke="var(--muted-foreground)" strokeOpacity={0.6}>
+    {times.map((time) => {
+      // Before the chart has its size the axis answers NaN, which an SVG line refuses.
+      const x = Number(scale(time));
+      return Number.isFinite(x) ? <line key={time} x1={x} x2={x} y1={top} y2={top + 6} /> : null;
+    })}
+  </g>;
+}
+
 /** The chart is `h-64`, so the loading and empty states are too: the card does not change height when the history arrives. */
 export function PriceChart({ points, loading = false, onSelect }: { points: PricePoint[]; loading?: boolean; onSelect?: (id: string) => void }) {
   if (loading) return <Skeleton className="h-64 w-full" aria-label="Loading price history" />;
-  if (!points.length) return <p className="flex h-64 items-center justify-center text-center text-sm text-muted-foreground">No snapshots with a bid or an ask to chart yet.</p>;
+  if (!points.length) return <Empty className="h-64 flex-none p-0"><EmptyHeader><EmptyMedia><StillTape line="flat" /></EmptyMedia><EmptyDescription>No snapshots with a bid or an ask to chart yet.</EmptyDescription></EmptyHeader></Empty>;
   const spanDays = (points[points.length - 1].at - points[0].at) / 86400e3;
   const fmtX = (t: number) => new Date(t).toLocaleString([], spanDays > 1 ? { month: 'short', day: 'numeric' } : { hour: 'numeric', minute: '2-digit' });
+  const ticks = snapshotTicks(points.map((point) => point.at));
+  // The ticks under the chart say when Tape looked, so the lines carry no dots. A hollow point still marks a partial
+  // snapshot, and a series with a single price has no line to show it.
+  const alone = (key: 'askCents' | 'bidCents') => points.filter((point) => point[key] != null).length === 1;
   const dot = (key: 'askCents' | 'bidCents', color: string) => (props: { cx?: number; cy?: number; index?: number; payload?: PricePoint }) =>
-    props.cx === undefined || props.cy === undefined || props.payload?.[key] == null
+    props.cx === undefined || props.cy === undefined || props.payload?.[key] == null || (!props.payload.partial && !alone(key))
       ? <g key={props.index} />
       : <circle key={props.index} cx={props.cx} cy={props.cy} r={3.5} strokeWidth={2} style={{ stroke: color, fill: props.payload.partial ? 'var(--background)' : color }} />;
 
@@ -28,7 +48,8 @@ export function PriceChart({ points, loading = false, onSelect }: { points: Pric
           <stop offset="5%" stopColor={'var(--color-' + key + ')'} stopOpacity={0.35} /><stop offset="95%" stopColor={'var(--color-' + key + ')'} stopOpacity={0.03} />
         </linearGradient>)}</defs>
         <CartesianGrid vertical={false} />
-        <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickMargin={8} minTickGap={48} tickFormatter={fmtX} />
+        <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickMargin={14} minTickGap={48} tickFormatter={fmtX} />
+        <SnapshotTicks times={ticks} />
         <YAxis width={56} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickMargin={4} domain={['auto', 'auto']} tickFormatter={(value: number) => '$' + Math.round(value / 100).toLocaleString()} />
         <ChartTooltip cursor={false} content={<ChartTooltipContent
           indicator="dot"

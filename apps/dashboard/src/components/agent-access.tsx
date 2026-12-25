@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, type Compact, type TableFeatures } from '@/components/data-table';
+import type { ColumnDef } from '@tanstack/react-table';
 import { AgentLogo } from '@/components/agent-logos';
 import { buildAgentPrompt } from '@/lib/agent-prompt';
 import { buildAgentPromptMenu, type AgentPromptTarget } from '@/lib/agent-links';
@@ -39,6 +40,8 @@ function useCopy() {
 
 const NO_TOKENS: Token[] = [];
 const NO_APPS: App[] = [];
+const APP_FOLD = { host: '@max-xl/table:hidden' };
+const TOKEN_FOLD = { created: '@max-xl/table:hidden' };
 
 async function fetchTokens(): Promise<Token[]> {
   const response = await fetch('/api/tokens', { cache: 'no-store' });
@@ -54,6 +57,22 @@ async function fetchApps(): Promise<{ apps: App[]; available: boolean }> {
 
 export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
   const queryClient = useQueryClient();
+  const disconnectButton = (app: App) => <Button size="sm" variant="outline" aria-label={'Disconnect ' + app.name} onClick={() => void disconnect(app)}>Disconnect</Button>;
+  const revokeButton = (token: Token) => <Button size="sm" variant="outline" aria-label={'Revoke ' + token.name} onClick={() => void revoke(token)}>Revoke</Button>;
+  const appColumns: ColumnDef<TableFeatures, App>[] = [
+    { id: 'name', header: 'App', cell: ({ row }) => <span className="block min-w-32 font-medium wrap-anywhere">{row.original.name}<span className="hidden text-xs font-normal text-muted-foreground @max-xl/table:block">{row.original.redirectHost}</span></span> },
+    { id: 'host', header: 'Sends access to', cell: ({ row }) => <span className="text-muted-foreground wrap-anywhere">{row.original.redirectHost ?? '—'}</span> },
+    { id: 'connected', header: 'Connected', cell: ({ row }) => <span className="block min-w-24 text-muted-foreground">{when(row.original.connectedAt)}</span> },
+    { id: 'actions', header: '', cell: ({ row }) => <div className="flex justify-end">{disconnectButton(row.original)}</div> }
+  ];
+  const compactApps: Compact<App> = { sorts: [], row: (app) => ({ title: app.name, details: [app.redirectHost, 'Connected ' + when(app.connectedAt)], action: disconnectButton(app) }) };
+  const tokenColumns: ColumnDef<TableFeatures, Token>[] = [
+    { id: 'name', header: 'Name', cell: ({ row }) => <span className="block min-w-32 font-medium wrap-anywhere">{row.original.name}<span className="hidden text-xs font-normal text-muted-foreground @max-xl/table:block">Created {when(row.original.createdAt)}</span></span> },
+    { id: 'created', header: 'Created', cell: ({ row }) => <span className="block min-w-24 text-muted-foreground">{when(row.original.createdAt)}</span> },
+    { id: 'used', header: 'Last used', cell: ({ row }) => <span className="block min-w-24 text-muted-foreground">{when(row.original.lastUsedAt)}</span> },
+    { id: 'actions', header: '', cell: ({ row }) => <div className="flex justify-end">{revokeButton(row.original)}</div> }
+  ];
+  const compactTokens: Compact<Token> = { sorts: [], row: (token) => ({ title: token.name, details: ['Created ' + when(token.createdAt), 'Last used ' + when(token.lastUsedAt)], action: revokeButton(token) }) };
   const tokensQuery = useQuery({ queryKey: ['tokens'], queryFn: fetchTokens });
   const appsQuery = useQuery({ queryKey: ['oauth-grants'], queryFn: fetchApps });
   const [fresh, setFresh] = useState<Fresh | null>(null);
@@ -172,15 +191,7 @@ export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
       <CardContent>
         {apps === null ? <Skeleton className="h-10 w-full" /> : apps.length === 0
           ? <Item variant="outline"><ItemContent><ItemTitle>No apps connected</ItemTitle><ItemDescription>{oauth ? 'Add the server URL to your agent and approve access in your browser.' : 'Connecting by sign-in isn’t set up on this server. Use an API token.'}</ItemDescription></ItemContent></Item>
-          : <Table>
-            <TableHeader><TableRow><TableHead>App</TableHead><TableHead>Sends access to</TableHead><TableHead>Connected</TableHead><TableHead className="w-28" /></TableRow></TableHeader>
-            <TableBody>{apps.map((app) => <TableRow key={app.id}>
-              <TableCell className="font-medium">{app.name}</TableCell>
-              <TableCell className="text-muted-foreground">{app.redirectHost ?? '—'}</TableCell>
-              <TableCell className="text-muted-foreground">{when(app.connectedAt)}</TableCell>
-              <TableCell className="text-right"><Button size="sm" variant="outline" aria-label={'Disconnect ' + app.name} onClick={() => void disconnect(app)}>Disconnect</Button></TableCell>
-            </TableRow>)}</TableBody>
-          </Table>}
+          : /* row-click-ok: a connected app has no page; the row holds Disconnect */ <DataTable columns={appColumns} compact={compactApps} fold={APP_FOLD} data={apps} empty="No apps connected." searchable={false} footer={false} pageSize={apps.length} />}
       </CardContent>
     </Card>
 
@@ -210,15 +221,7 @@ export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
         </Alert>}
         {tokens === null ? <Skeleton className="h-10 w-full" /> : tokens.length === 0
           ? <Item variant="outline"><ItemContent><ItemTitle>No tokens yet</ItemTitle><ItemDescription>Create one with the form above to connect an agent.</ItemDescription></ItemContent></Item>
-          : <Table>
-            <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Created</TableHead><TableHead>Last used</TableHead><TableHead className="w-24" /></TableRow></TableHeader>
-            <TableBody>{tokens.map((token) => <TableRow key={token.id}>
-              <TableCell className="font-medium">{token.name}</TableCell>
-              <TableCell className="text-muted-foreground">{when(token.createdAt)}</TableCell>
-              <TableCell className="text-muted-foreground">{when(token.lastUsedAt)}</TableCell>
-              <TableCell className="text-right"><Button size="sm" variant="outline" aria-label={'Revoke ' + token.name} onClick={() => void revoke(token)}>Revoke</Button></TableCell>
-            </TableRow>)}</TableBody>
-          </Table>}
+          : /* row-click-ok: a token has no page; the row holds Revoke */ <DataTable columns={tokenColumns} compact={compactTokens} fold={TOKEN_FOLD} data={tokens} empty="No tokens yet." searchable={false} footer={false} pageSize={tokens.length} />}
       </CardContent>
     </Card>
   </section>;

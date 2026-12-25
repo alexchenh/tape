@@ -2,6 +2,7 @@ import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { TextButton } from '@/components/text-link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ExternalLink, Search } from 'lucide-react';
+import { TOO_MANY_EVENTS } from '@/components/people';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,7 +18,8 @@ export const MESSAGES: Record<string, string> = {
   event_in_past: 'That event has already ended.',
   invalid_event: 'The page’s details were incomplete, so the event can’t be added.',
   already_tracked: 'You’re already tracking this event.',
-  too_many_events: 'Tape is at its event limit. Try again later.',
+  too_many_events: TOO_MANY_EVENTS,
+  tape_full: 'Tape is at its event limit. Try again later.',
   rate_limited: 'Daily lookup limit reached. Try again tomorrow.',
   lookup_required: 'Look up the event first.',
   lookup_incomplete: 'The page was missing details, so it can’t be added.',

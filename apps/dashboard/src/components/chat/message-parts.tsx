@@ -2,6 +2,7 @@ import type { UIMessage } from 'ai';
 import { BookOpen, ChartLine, Globe, Rows3, Search, Server, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { ActionCard, PreviewCard } from '@/components/chat/action-card';
+import { ChatAlerts, type ChatAlert } from '@/components/chat/alerts-card';
 import { ChatDataChart, ChatOrderBook, ChatPriceChart, type DataChartData, type OrderBookData, type PriceChartData } from '@/components/chat/charts';
 import { Markdown } from '@/components/chat/markdown';
 import type { NamedEvent } from '@/lib/event-links';
@@ -17,6 +18,7 @@ import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigg
 import type { ChatAction, ProposalPreview } from '@/lib/chat';
 import { splitQuote } from '@/lib/chat-quote';
 import { cn } from '@/lib/utils';
+import { ChatExtraResults } from '@/private-slots';
 
 type ToolPart = { type: string; toolName?: string; state: string; input?: unknown; output?: unknown; errorText?: string };
 type Output = {
@@ -24,6 +26,7 @@ type Output = {
   unattended?: boolean; result?: unknown;
   chart?: PriceChartData | DataChartData;
   book?: OrderBookData;
+  alerts?: ChatAlert[];
   results?: Array<{ title: string; url: string; published: string | null }>; asOf?: string | null;
   card?: ProposalPreview;
 };
@@ -130,6 +133,21 @@ function ToolResult({ part, proposed }: { part: ToolPart; proposed: boolean }) {
   return null;
 }
 
+/**
+ * Cards for what a run of calls read. A message that asks for a change shows only that change's card, so what it read
+ * on the way there is not drawn.
+ */
+function ReadResults({ tools, events }: { tools: ToolPart[]; events: NamedEvent[] }) {
+  const results = tools.flatMap((part) => part.state === 'output-available' && part.output ? [{ name: nameOf(part), input: part.input, output: part.output }] : []);
+  return <>
+    {results.map((result, index) => {
+      const alerts = result.name === 'list_alerts' ? (result.output as Output).alerts : undefined;
+      return alerts ? <ChatAlerts key={index} alerts={alerts} eventId={(result.input as { eventId?: string } | undefined)?.eventId} events={events} /> : null;
+    })}
+    <ChatExtraResults results={results} />
+  </>;
+}
+
 /** The card for each change a message asked for. */
 function Proposals({ parts, actions }: { parts: UIMessage['parts']; actions: Map<string, ChatAction> }) {
   return parts.filter(isTool).map((part) => {
@@ -178,6 +196,7 @@ export function MessageParts({ message, actions, live, events }: { message: UIMe
       return <div key={index} className="space-y-3">
         <Trace>{block.steps.map((part, position) => isTool(part) ? <ToolLine key={position} part={part as ToolPart} live={live} /> : <ThoughtLine key={position} part={part as Thought} live={live} />)}</Trace>
         {tools.map((part, position) => <ToolResult key={position} part={part} proposed={proposed} />)}
+        {!proposed && <ReadResults tools={tools} events={events} />}
       </div>;
     })}
     <Proposals parts={message.parts} actions={actions} />

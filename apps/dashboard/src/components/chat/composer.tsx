@@ -5,6 +5,7 @@ import { Pictures } from '@/components/chat/pictures';
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentMedia } from '@/components/ui/attachment';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Spinner } from '@/components/ui/spinner';
 import { effortLabel, MODE_LABELS, type ChatMode, type ChatOptions, type Effort } from '@/lib/chat';
 import type { Outgoing } from '@/lib/chat-drafts';
@@ -52,6 +53,8 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
   // What ⌘ or Ctrl with Enter does, and what the button does while either key is held.
   const steer = onSendQueued ?? (ready ? onSteer : undefined);
   const held = useModifierHeld();
+  // A queued message goes first, so ⌘ Enter sends that and not what is typed.
+  const steerHint = onSendQueued ? '⌘ Enter to send queued' : '⌘ Enter to steer';
 
   async function addPictures(chosen: Iterable<File>) {
     const pictures = [...chosen].filter((file) => file.type.startsWith('image/'));
@@ -145,19 +148,28 @@ export function Composer({ value, formRef, onText, onRemoveQuote, onPictures, on
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="ml-auto" />
-        {answering && <InputGroupButton size="icon-sm" variant="outline" aria-label="Stop" title="Stop (Esc)" disabled={stopping} focusableWhenDisabled onClick={onStop}>
-          {stopping ? <Spinner /> : <Square className="fill-current" />}
-        </InputGroupButton>}
+        {answering && <Tooltip>
+          <TooltipTrigger render={<InputGroupButton size="icon-sm" variant="outline" aria-label="Stop" disabled={stopping} focusableWhenDisabled onClick={onStop} />}>
+            {stopping ? <Spinner /> : <Square className="fill-current" />}
+          </TooltipTrigger>
+          <TooltipContent>Stop (Esc)</TooltipContent>
+        </Tooltip>}
         {/* Kept focusable while it can't send: a `disabled` button inside the group would grey out the whole message box. */}
         {/* The keys make two buttons, not one that changes type: a click must not end up submitting the form as well. */}
         {answering && held && steer
-          // icon-ok: Steer takes the send arrow's place, so it keeps an arrow.
-          ? <InputGroupButton key="steer" size="sm" variant="default" title={onSendQueued ? 'Send the queued message now (⌘ Enter)' : 'Send now, without waiting (⌘ Enter)'} onClick={steer}>
-            <CornerDownRight data-icon="inline-start" />Steer
-          </InputGroupButton>
-          : (!answering || ready) && <InputGroupButton key="send" type="submit" size="icon-sm" variant="default" className="aria-disabled:opacity-50" aria-label={sendLabel} title={sendLabel} disabled={!ready} focusableWhenDisabled>
-            <ArrowUp />
-          </InputGroupButton>}
+          ? <Tooltip key="steer">
+            {/* icon-ok: Steer takes the send arrow's place, so it keeps an arrow. */}
+            <TooltipTrigger render={<InputGroupButton size="sm" variant="default" onClick={steer} />}>
+              <CornerDownRight data-icon="inline-start" />Steer
+            </TooltipTrigger>
+            <TooltipContent>{steerHint}</TooltipContent>
+          </Tooltip>
+          : (!answering || ready) && <Tooltip key="send">
+            <TooltipTrigger render={<InputGroupButton type="submit" size="icon-sm" variant="default" className="aria-disabled:opacity-50" aria-label={sendLabel} disabled={!ready} focusableWhenDisabled />}>
+              <ArrowUp />
+            </TooltipTrigger>
+            <TooltipContent>{answering ? steerHint : 'Send'}</TooltipContent>
+          </Tooltip>}
       </InputGroupAddon>
     </InputGroup>
     {unreadable && <p role="alert" className="text-xs text-destructive">This model can’t read pictures. Pick another one, or remove them.</p>}

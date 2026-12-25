@@ -10,7 +10,7 @@ const UNKNOWN = '\u0000';
 const NAMES = new Set(['Tape', 'Claude', 'Cursor', 'Codex', 'Gmail']);
 
 /** Every way a message expression can read. */
-function readings(node) {
+export function readings(node) {
   if (!node) return [UNKNOWN];
   if (node.type === 'Literal' && typeof node.value === 'string') return [node.value];
   if (node.type === 'TemplateLiteral') return [node.quasis.map((quasi) => quasi.value.cooked).join(UNKNOWN)];

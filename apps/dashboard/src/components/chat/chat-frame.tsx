@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowUp, History, Settings2, SquarePen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ChatTape } from '@/components/chat/chat-tape';
+import { TurningTape } from '@/components/tape-art';
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,7 +27,7 @@ export function ChatEmpty({ children }: { children: ReactNode }) {
   return <Empty className="min-h-0 flex-1 overflow-y-auto [container-type:size] [justify-content:safe_center] max-md:py-0">
     <EmptyHeader>
       {/* The media slot turns pointers off for its icon, and this one answers them. */}
-      <EmptyMedia className="hidden [@container(min-height:18rem)]:flex [&_svg]:pointer-events-auto"><ChatTape /></EmptyMedia>
+      <EmptyMedia className="hidden [@container(min-height:18rem)]:flex [&_svg]:pointer-events-auto"><TurningTape /></EmptyMedia>
       <EmptyTitle>Ask Tape</EmptyTitle>
     </EmptyHeader>
     {children}

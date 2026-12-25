@@ -1,14 +1,14 @@
 import { useState } from 'react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { DataTable, type TableFeatures } from '@/components/data-table';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getJson } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import pluralize from 'pluralize';
+import { ListMore } from '@/components/list-more';
 
 type Entry = { id: number; at: string; actor: string; table: string; rowId: string; op: 'insert' | 'update' | 'delete'; before: Record<string, unknown> | null; after: Record<string, unknown> | null };
 type Page = { entries: Entry[]; next: number | null };
@@ -52,6 +52,15 @@ function FieldDiff({ entry }: { entry: Entry }) {
   </ul>;
 }
 
+const COLUMNS: ColumnDef<TableFeatures, Entry>[] = [
+  { id: 'when', header: 'When', cell: ({ row }) => { const entry = row.original; return <span className="whitespace-nowrap text-muted-foreground">{when(entry.at)}<span className="sr-only">, show changes: {OP_LABEL[entry.op]} {entry.table} {entry.rowId}</span></span>; } },
+  { id: 'who', header: 'Who', cell: ({ row }) => <span className="block min-w-32 max-w-56 text-xs wrap-anywhere">{row.original.actor}</span> },
+  { id: 'what', header: 'What', cell: ({ row }) => <span className="block min-w-48 wrap-anywhere"><Badge variant="outline">{OP_LABEL[row.original.op]}</Badge> {row.original.table} <span className="text-muted-foreground">{row.original.rowId}</span></span> },
+  { id: 'change', header: 'Change', cell: ({ row }) => <div className="min-w-40 max-w-72"><Summary entry={row.original} /></div> }
+];
+/** A narrow desk window keeps when and what; the rest opens with the row. A phone keeps all four and scrolls. */
+const FOLD = { who: 'md:@max-2xl/table:hidden', change: 'md:@max-xl/table:hidden' };
+
 /** `ready` is false until you are known to be an admin. Until then this shows its own loading state and asks for nothing. */
 export function AuditPage({ ready }: { ready: boolean }) {
   const [table, setTable] = useState('');
@@ -75,19 +84,9 @@ export function AuditPage({ ready }: { ready: boolean }) {
       </Select>
     </div>
     {audit.isError ? <p role="alert" className="text-sm text-destructive">Couldn’t load the audit log. Try again.</p> : <>
-      <div className="@container/table"><Table>
-        <TableHeader><TableRow><TableHead>When</TableHead><TableHead className="@max-2xl/table:hidden">Who</TableHead><TableHead>What</TableHead><TableHead className="@max-xl/table:hidden">Change</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {audit.isPending && Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={4}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
-          {entries.map((entry) => <TableRow key={entry.id} className="cursor-pointer" onClick={() => setSelected(entry)}>
-            <TableCell className="whitespace-normal text-muted-foreground"><button type="button" className="rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Show changes: ${OP_LABEL[entry.op]} ${entry.table} ${entry.rowId}`} onClick={(event) => { event.stopPropagation(); setSelected(entry); }}>{when(entry.at)}</button></TableCell>
-            <TableCell className="max-w-56 whitespace-normal text-xs wrap-anywhere @max-2xl/table:hidden">{entry.actor}</TableCell>
-            <TableCell className="whitespace-normal wrap-anywhere"><Badge variant="outline">{OP_LABEL[entry.op]}</Badge> {entry.table} <span className="text-muted-foreground">{entry.rowId}</span></TableCell>
-            <TableCell className="max-w-72 whitespace-normal @max-xl/table:hidden"><Summary entry={entry} /></TableCell>
-          </TableRow>)}
-          {!audit.isPending && entries.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">No changes recorded yet.</TableCell></TableRow>}
-        </TableBody>
-      </Table></div>
+      {/* Four columns of detail, read at a desk: a phone scrolls them sideways and drops none (DESIGN.md, Tables on a phone). */}
+      <DataTable columns={COLUMNS} data={entries} loading={audit.isPending} empty="No changes recorded yet." onRowClick={setSelected}
+        searchable={false} footer={false} pageSize={Math.max(entries.length, 1)} tableClassName="max-md:min-w-2xl" fold={FOLD} />
       <Sheet open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
         <SheetContent>
           {selected && <>
@@ -99,7 +98,7 @@ export function AuditPage({ ready }: { ready: boolean }) {
           </>}
         </SheetContent>
       </Sheet>
-      {audit.hasNextPage && <Button variant="outline" disabled={audit.isFetchingNextPage} onClick={() => void audit.fetchNextPage()}>{audit.isFetchingNextPage ? 'Loading…' : 'Load more'}</Button>}
+      {audit.hasNextPage && <ListMore loading={audit.isFetchingNextPage} onClick={() => void audit.fetchNextPage()} />}
     </>}
   </div>;
 }

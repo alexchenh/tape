@@ -1,6 +1,7 @@
 import { notifySignup } from './signup-notice.ts';
 import { Auth, type AuthConfig } from '@auth/core';
 import { D1Adapter } from '@auth/d1-adapter';
+import Google from '@auth/core/providers/google';
 import type { Env } from './platform.ts';
 import { authPage } from './auth-page.ts';
 import { signInEmail } from './auth-email.ts';
@@ -32,6 +33,24 @@ export async function signupAllowed(email: unknown, env: Env): Promise<boolean> 
   return !blocked;
 }
 
+/**
+ * Google sign-in, offered once both secrets are set on the Worker (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; the redirect URI to
+ * register with Google is `https://<host>/api/auth/callback/google`). They are not declared in cloudflare.config.ts, because a declared
+ * secret blocks every deploy until it is set.
+ */
+function google(env: Env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return [];
+  return [Google({
+    clientId: env.GOOGLE_CLIENT_ID,
+    clientSecret: env.GOOGLE_CLIENT_SECRET,
+    // Someone who first signed in by email link keeps their account. Safe because an unverified Google address is turned away below.
+    allowDangerousEmailAccountLinking: true,
+    // Only the name and address are kept: no photo, and none of Google's tokens, since Tape never calls Google on a person's behalf.
+    profile: (claims) => ({ id: claims.sub, name: claims.name, email: claims.email.toLowerCase(), image: null }),
+    account: () => ({})
+  })];
+}
+
 function config(env: Env): AuthConfig {
   const adapter = D1Adapter(env.DB as unknown as Parameters<typeof D1Adapter>[0]);
   adapter.useVerificationToken = async ({ identifier, token }) => {
@@ -44,7 +63,7 @@ function config(env: Env): AuthConfig {
     secret: env.AUTH_SECRET,
     adapter,
     session: { strategy: 'jwt', maxAge: 30 * 24 * 60 * 60 },
-    providers: [{
+    providers: [...google(env), {
       id: 'email', name: 'Email', type: 'email', from: env.AUTH_EMAIL_FROM,
       maxAge: 15 * 60,
       sendVerificationRequest({ identifier, url }) {
@@ -68,7 +87,12 @@ function config(env: Env): AuthConfig {
       signIn: async ({ user }) => { if (user.id) await auditedDb(env.DB, 'auth:sign-in').prepare('UPDATE users SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL').bind(user.id).run(); },
       createUser: async ({ user }) => { if (!isAdminEmail(user.email, env)) await notifySignup(env, user.email); }
     },
-    callbacks: { signIn: async ({ user }) => signupAllowed(user.email, env) }
+    callbacks: {
+      signIn: async ({ user, account, profile }) => {
+        if (account?.provider === 'google' && profile?.email_verified !== true) return false;
+        return signupAllowed(user.email, env);
+      }
+    }
   };
 }
 

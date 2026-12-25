@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, ChartLine, LockIcon } from 'lucide-react';
+import { CalendarDays, ChartLine } from 'lucide-react';
 import pluralize from 'pluralize';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TapeLogo } from '@/components/tape-logo';
+import { TurningTape } from '@/components/tape-art';
 import { Page } from '@/components/page';
 import { useExternalEffect } from '@/lib/effects';
 import { joinHref } from '@/lib/router';
@@ -105,14 +106,14 @@ export function SharedEventPage({ eventId, shareRef }: { eventId: string; shareR
             </div>
             <div className="relative">
               <div aria-hidden className="pointer-events-none flex select-none flex-col gap-6 blur-sm">
-                <Card><CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a point to open its snapshot.</CardDescription></CardHeader><CardContent><ChartOutline shape={data.shape} /></CardContent></Card>
+                <Card><CardHeader><CardTitle>Bid and ask over time</CardTitle><CardDescription>Select a time to open its snapshot.</CardDescription></CardHeader><CardContent><ChartOutline shape={data.shape} /></CardContent></Card>
                 <Card className="max-md:hidden"><CardHeader><CardTitle>Order book</CardTitle></CardHeader><CardContent className="flex flex-col gap-3">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-8 w-full" />)}</CardContent></Card>
               </div>
               {/* Centered over the blurred area, and kept in view while the page scrolls. The order book stand-in is left out on a phone so the area is short and the card stays on the first screen. */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4">
                 <Card className="pointer-events-auto sticky top-24 h-fit w-full max-w-sm text-center shadow-lg">
                   <CardHeader>
-                    <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-muted"><LockIcon className="size-5" /></div>
+                    <TurningTape className="mx-auto w-28" />
                     <CardTitle className="text-lg">See the full price history</CardTitle>
                     <CardDescription>Bid and ask over time, every listing, and who else is tracking {data.title}.</CardDescription>
                   </CardHeader>

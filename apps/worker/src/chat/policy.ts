@@ -44,6 +44,10 @@ export type PrivateChatPolicy = {
   money: string[];
   /** Error codes returned by a build when a server error happened before any change was started. */
   neverRanCodes?: string[];
+  /** For a read that also draws a card for the owner: what to tell the model, so it does not write the same rows out. */
+  drawn?: Record<string, string>;
+  /** Cuts a reply of this build's own down to what fits a conversation. */
+  trim?(tool: string, body: unknown): unknown;
   /** Extra activity kinds a build adds to the prompt-suggestions instruction. */
   suggestionHint?: string;
   /** The same two things as below, for a conversation whose high-stakes actions run without a click. */

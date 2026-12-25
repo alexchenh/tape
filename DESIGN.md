@@ -6,13 +6,24 @@ Read this before changing anything in `apps/dashboard`. AGENTS.md says how to bu
 
 A row that opens a page is clickable as a whole (`onRowClick` on `DataTable`; a check in `pnpm test` fails a `DataTable` with neither that nor a `// row-click-ok: <reason>` comment). Its first cell contains a real button or link so keyboard users can reach and open the row with Enter. Action buttons and other controls inside the row stop click and keyboard activation from opening the row destination.
 
+## Lists
+
+A list that shows only part of itself has one control under it, `ListMore` (`@/components/list-more`). It says how many rows the click adds ("Show 12 more"), then "Show fewer" where they can be put away again. Only a list the server pages, where the number left isn't known, says "Load more". It sits at the left, its words on the same edge as the list and the card's title, never centered or at the right. The `lists/use-list-more` lint rule (`lint/list-more.mjs`) rejects one built by hand. A table with pages is a `DataTable`: the result count at the left and the page numbers at the right. Dialog buttons sit at the right and an empty state's button is centered, as shadcn sets them.
+
+## Rows and cards
+
+A list takes one of two shapes, by what it is for.
+
+- **Rows**, for a list to scan down with one value each: Overview's My events, and a table that becomes a list on a phone. Use `RowList` and `ListRow` (`components/row-list.tsx`): flat rows parted by hairlines that run to the card's edges. A row reads name, then muted lines under it ("venue · date" first for an event); at the right, the value with a change or status under it; then at most one control, a button or a "⋯" menu. The whole row opens what it names.
+- **Cards**, for things with a state and actions of their own: alerts, conversations, memories. Use a boxed `Item` (`variant="outline"`) for each, with a gap between.
+
 ## Links
 
 One look for text that opens or does something, from `components/text-link.tsx`. It is `TextLink` when there is an address and `TextButton` when there is only an action ("Try again").
 
 - In a sentence (the default): underlined, in the text's own color.
 - A name that heads a card or a row (`variant="title"`): underlined on hover.
-- Both turn the primary color on hover and show a focus ring.
+- Both turn the accent's text color (`text-primary`) on hover and show a focus ring. An inline link's underline also goes from faint to solid.
 - A whole row or card that opens something is not a text link: it changes background on hover and is never underlined (see Table rows). A logo and anything that looks like a button or a nav item take their component's own states.
 - `apps/dashboard/test/link-style.test.ts` fails on a bare `<a>`, an `underline` class or a Button `variant="link"`. A row or logo link says why in a `link-ok:` comment.
 
@@ -55,7 +66,15 @@ The Price collection switch under Settings is personal for everyone, admins incl
 
 No scrollbar shows anywhere, on the page or inside it. One unlayered rule in `styles.css` hides them all, and `apps/dashboard/test/scrollbars.test.ts` fails on a class or style that brings one back. Content still scrolls with a wheel, a trackpad, a finger or the keyboard.
 
-So nothing may rely on a scrollbar to say there is more. A table never scrolls sideways: its cells wrap, a start time goes under its date, and when the table is narrow the less important columns fold away (`fold` on `DataTable`), with what they said moved under the row's name. `pnpm audit:tables` checks this at five widths. The data explorer is the exception: a raw database table can have any number of columns, and it scrolls sideways (Shift and the wheel with a mouse).
+So nothing may rely on a scrollbar to say there is more. On a tablet or a desktop a table never scrolls sideways: its cells wrap, a start time goes under its date, and when the table is narrow the less important columns fold away (`fold` on `DataTable`), with what they said moved under the row's name.
+
+### Tables on a phone
+
+A table people read on a phone becomes a list there: give `DataTable` a `compact` spec and it draws rows (Rows and cards) instead of columns, with the same search, filters, sort and pages. There are no headings to press, so the spec lists the sorts by name, the first being how the list starts.
+
+A dense table that is read at a desk (the audit log, the admin Users table, the data explorer) stays a table and scrolls sideways, with every column. So do the tables in a chat answer, whose columns the model chooses.
+
+`pnpm audit:tables` checks this at five widths: no table outside those exceptions scrolls sideways, and no run of text in a table or a list wraps onto more than two lines.
 
 ## Buttons and icons
 
@@ -109,6 +128,8 @@ A price change is a signed dollar amount, `+$12.00` in `chart-3` or `−$8.00` i
 
 Status chips are outline Badges, tinted with the token at 10% background and 40% border.
 
+Accent: lime (`primary`), with ink on top of it. It fills the main button, the current page in the sidebar and the Chat pill on a phone. Lime cannot be read on a light background, so text and fine lines use `text-primary` and `border-primary`, which resolve to ink in light and lime in dark; `bg-primary` is the lime itself, and a small mark that has to be seen on the page uses `bg-primary-text`. Blue and orange mean ask and bid, so the accent is never either.
+
 Theme: System, Light or Dark, chosen under Settings, Appearance. System is the default and follows the device, including when it changes. Only Light and Dark are saved (`localStorage` key `theme`).
 
 Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` step scales from it (cards `xl`, buttons, fields and menus `lg`). Change the token, not individual components, and keep an inner element's radius at or below its container's.
@@ -128,7 +149,7 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 
 - Clickable rows (tables and lists) show hover with a muted background only. Never underline the text on hover.
 - A chart draws at most five selected event series, so no two series share a color. The Overview starts with the five earliest events with data, and the selection may be empty. Use the event chips under the chart to choose which events appear; unselected events are disabled at the five-event limit. Deselect all clears the selection, and Reset restores the default five.
-- Price history marks partial snapshots with hollow points. Only their tooltips say "Partial snapshot"; full snapshot tooltips have no status line.
+- The Overview puts a point on its lines for every snapshot, because its events are collected at different times. An event's chart has one schedule, so its lines carry no dots: each snapshot is a short tick between the plot and the dates, and a series with a single price keeps its point.\n- Price history marks partial snapshots with hollow points. Only their tooltips say "Partial snapshot"; full snapshot tooltips have no status line.
 - Page: `h1` at `text-2xl font-semibold tracking-tight`, one line of muted description under it.
 - Group related settings in a Card with a CardTitle and CardDescription. Put the status in CardAction as a Badge.
 - A setting row (label, helper text, control) is an `Item variant="outline"` with the control in `ItemActions`. On or off settings use a `Switch`, not a button.
@@ -139,15 +160,21 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 - A phone's safe areas: the page covers the whole screen (`viewport-fit=cover`), so anything pinned to the bottom pads itself with `env(safe-area-inset-bottom)`, and the body, drawers, sheets and the sidebar keep clear of the sides. The phone header stays at the top with a solid background: iOS 26 blurs the top of an installed app that has no such bar. `pnpm audit:phone` checks both ends.
 - No layout shift. A skeleton or empty state takes the final content's height (a chart skeleton is `h-80` like the chart, a text skeleton is the line height, `h-5` for `text-sm`), and a control that appears after load (the event page's Ticket type select) gets a skeleton of its own height while loading. A loading state is drawn with the page's own containers, not a block of its own, so the heading, each card and each column are already where they will be. `pnpm audit:loading` checks that before merging a page change; it does not compare heights, so look at those.
 
+## Ticker
+
+The Events page has a ticker tape under its header: each event you track that has not ended, its best ask and the change over 30 days, in the Overview's numbers and colors. A quote opens its event. It is drawn as paper tape: a row of punched holes along each edge that feeds with it, event names in capitals, the line in the monospace face, and a dashed tear line after each event. The tape moves slowly, stops under a pointer, a held finger or keyboard focus, and holds still for reduced motion, where it can be swiped. It keeps its height while loading and is not shown when you track nothing. No other page has one.
+
 ## Chat
 
-- Thinking is marked by `TapeCassette`, a cassette drawn like the other icons (same size, stroke and text color, no brand color). Its reels turn while the model thinks, and it holds still on a finished thought. Loading keeps the plain spinner.
-- An empty chat has a larger cassette above its title (`ChatTape`): thin lines in the muted text color, no brand color, reels turning slowly and a price line running between them. A pointer over it, or a finger held on it, winds it forward: it gathers speed over about a second and a half and coasts back down more slowly, never in a step. It is hidden where there isn't room, such as above an open keyboard, and holds still for reduced motion. These two cassettes are the only branded animations.
-- Full access says what it does in a destructive `Alert` above the conversation, with a button to dismiss it. It comes back after switching to another mode and back, and after a reload. The red mode button stays either way.
+- Thinking is marked by `TapeCassette`, a cassette drawn like the other icons (same size, stroke and text color, no brand color). Its reels turn while the model thinks, and it holds still on a finished thought. Loading is `Spinner`, one reel turning, and never a loader icon from Lucide: the lint enforces it. It holds still for reduced motion.
+- An empty chat has a larger cassette above its title (`TurningTape`): thin lines in the muted text color, no brand color, reels turning slowly and a price line running between them. A pointer over it, or a finger held on it, winds it forward: it gathers speed over about a second and a half and coasts back down more slowly, never in a step. It is hidden where there isn't room, such as above an open keyboard, and holds still for reduced motion. The sign-in card and the shared event page's card use the same cassette. These, the thinking mark and the loader are the only branded animations.
+- An empty page or chart has a still cassette above its words (`StillTape`): a flat line where nothing is recorded yet, and a price crossing a dashed target line for alerts. Lines only, muted, no brand color. Small empty states inside a popover or a table stay words only.
+- Full access says what it does in a destructive `Alert` just above the message box (queued messages sit between them), with a button to dismiss it. It comes back after switching to another mode and back, and after a reload. The red mode button stays either way.
+- What an answer reads is drawn where it has a shape: price history, an order book and alerts, each with its price history and a dashed line at its amount. The words under a card do not repeat it. A message that asks for a change draws only that change's card.
 - An empty chat offers three prompts written for the person. Each asks to see something, never to change it. They don't change while on screen.
 - Someone who has not chosen a mode starts in Auto. A choice they made stays.
 - The chat is one centred column, `max-w-3xl`, with its title and buttons, the conversation and the message box all on the same edges.
-- While an answer is being written the box stays usable: Stop sits where Send is, and Send returns beside it once something is typed, to queue it. Queued messages sit directly above the box. ⌘ or Ctrl with Enter does not queue: it ends the answer and sends, waiting only for a tool that is running. With something already queued, it sends that first. Holding ⌘ or Ctrl while an answer is being written turns Send into a Steer button that does the same on a click, so the shortcut can be seen. It shows only when there is something to send.
+- While an answer is being written the box stays usable: Stop sits where Send is, and Send returns beside it once something is typed, to queue it. Queued messages sit directly above the box. ⌘ or Ctrl with Enter does not queue: it ends the answer and sends, waiting only for a tool that is running. With something already queued, it sends that first. Holding ⌘ or Ctrl while an answer is being written turns Send into a Steer button that does the same on a click, so the shortcut can be seen. It shows only when there is something to send. While an answer is being written, resting the pointer on Send shows a one-line tooltip, `⌘ Enter to steer`.
 - Actions on an answer (copy, try again, rate) are always visible. Copy on your own message appears on hover or focus with a mouse, and is always visible on touch. A sent message has no edit button; only queued ones can be edited.
 
 ## Account menu and settings
@@ -190,7 +217,7 @@ The Data page (`/settings/data?table=<name>`) is a read-only view of the databas
 ## Alerts
 
 - Alerts are a regular card under the price chart, not a collapsible one, shown to people who track a live event. It starts with a one-line description of what an alert does.
-- The form reads as a sentence in order: Best ask or Best bid, At or below or At or above, an amount in dollars, a ticket type. Each alert is an `Item variant="outline"` with what it watches, a Waiting or Reached badge, and a remove icon button with an aria-label. Clicking anywhere on the row edits it: it loads into the form above with Save and Cancel, and the row is outlined while it is open. No separate edit icon. There is no empty-state line; the form is the empty state. Do not repeat the current price in a row, the metrics above already show it.
+- The form reads as a sentence in order: Best ask or Best bid, At or below or At or above, an amount in dollars, a ticket type. Each alert is an `Item variant="outline"` with what it watches, a Waiting or Reached badge, and a remove icon button with an aria-label. Clicking anywhere on the row edits it, in the same Edit alert dialog as the Alerts page, so the change is made where the click was. The form above only adds. No separate edit icon. There is no empty-state line; the form is the empty state. Do not repeat the current price in a row, the metrics above already show it.
 - Say plainly that an alert emails once per crossing, so a quiet inbox is not mistaken for a broken alert.
 - Stopping tracking deletes the person's alerts on that event, so the confirmation says how many.
 - The Alerts page (sidebar, `BellRing` so it differs from the header `Bell`) lists every alert across events in a `DataTable`: event (linked, with an Ended badge), ticket type, side and direction, price, status, last fired. Last fired is relative ("3 hours ago") with the exact time in a `title`. Alerts on ended events are dimmed, and only tracked, live events can be picked for a new one. Add and Edit are dialogs that reuse `AlertForm`; the event picker is a searchable `Combobox`. Delete asks first. With no alerts the page is an `Empty` state that explains alerts and offers Add alert.

@@ -24,3 +24,10 @@ test('the phone bar has one button for the views of an added group, and none whe
   assert.deepEqual(barItems(navPages(extra)).map((item) => [item.label, item.href, item.keys]), [['Overview', '/', ['home']], ['Events', '/events', ['events']], ['Extra', '/shown', ['shown', 'also']], ['Alerts', '/alerts', ['alerts']]]);
   assert.deepEqual(barItems(navPages([])).map((item) => item.label), ['Overview', 'Events', 'Alerts']);
 });
+
+test('a page keeps its count, and the phone bar button adds up the counts of its views', () => {
+  const counted = [{ ...extra[0], count: 2 }, { ...extra[1], count: 1 }];
+  assert.deepEqual(navPages(counted).filter((page) => page.count).map((page) => [page.key, page.count]), [['shown', 2], ['also', 1]]);
+  assert.deepEqual(barItems(navPages(counted)).filter((item) => item.count).map((item) => [item.label, item.count]), [['Extra', 3]]);
+  assert.ok(barItems(navPages(extra)).every((item) => !item.count));
+});

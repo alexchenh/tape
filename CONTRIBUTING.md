@@ -4,7 +4,7 @@ Thanks for looking. Small, focused pull requests are easiest to review. For anyt
 
 ## Set up
 
-Follow Local development in the [README](README.md). You need Node and pnpm; no Cloudflare or Kernel account is needed to run the tests and the dashboard locally.
+Follow the [quick start](README.md#quick-start) in the README. You need Node and pnpm; no Cloudflare or Kernel account is needed to run the tests and the dashboard locally.
 
 ## Before you open a pull request
 

@@ -1,20 +1,34 @@
 import { useState } from 'react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Ellipsis } from 'lucide-react';
+import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Email } from '@/components/email';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { UserAvatar } from '@/components/user-avatar';
 import { getJson } from '@/lib/api';
 import { welcomeHref } from '@/lib/router';
 
 type User = { id: string; email: string; name: string | null; firstName: string | null; lastName: string | null; avatarUrl: string | null; emailVerified: string | null; createdAt: string | null; createdAtEstimated: boolean; archivedAt: string | null; role: 'admin' | 'member'; canImpersonate: boolean };
 type UsersResponse = { users: User[] };
+
+const FILTERS = [{ column: 'role', label: 'Role', options: [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }] }];
+/** A narrow desk window keeps the person and the menu. A phone keeps every column and scrolls, with the menu held at the edge. */
+const FOLD = { verified: 'md:@max-4xl/table:hidden', signedUp: 'md:@max-3xl/table:hidden', role: 'md:@max-xl/table:hidden', actions: 'max-md:sticky max-md:right-0 max-md:border-l max-md:bg-background' };
+
+function SignedUp({ user }: { user: User }) {
+  if (!user.createdAt) return <span className="text-muted-foreground">Unknown</span>;
+  const at = new Date(user.createdAt);
+  return <span className="whitespace-nowrap">{user.createdAtEstimated
+    ? <span title="Not recorded when they signed up. This is the first time they were put on an event.">By {at.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+    : at.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>;
+}
 
 /** `ready` is false until you are known to be an admin. Until then this shows its own loading state and asks for nothing. */
 export function AdminUsersPage({ ready }: { ready: boolean }) {
@@ -63,6 +77,29 @@ export function AdminUsersPage({ ready }: { ready: boolean }) {
     setEditing(user);
   }
   const users = usersQuery.data?.users ?? [];
+  const [archiving, setArchiving] = useState<User | null>(null);
+  const columns: ColumnDef<TableFeatures, User>[] = [
+    // The address is in the value only so the search finds it. Nothing draws the value.
+    { id: 'user', header: ({ column }) => <SortHeader column={column} label="Name" />, accessorFn: (user) => [user.name, user.email].join(' '), filterFn: 'includesString', sortFn: 'alphanumeric',
+      cell: ({ row }) => { const user = row.original; return <span className="flex min-w-32 items-center gap-2 max-md:whitespace-nowrap"><UserAvatar url={user.avatarUrl} name={user.name} size="sm" />{user.name || <span className="text-muted-foreground">No name</span>}</span>; } },
+    { id: 'account', header: 'Account', cell: ({ row }) => { const user = row.original; return <span className="block min-w-36 max-w-72 wrap-anywhere"><Email value={user.email} />{user.archivedAt && <Badge variant="outline" className="ml-2 align-middle">Archived</Badge>}</span>; } },
+    { id: 'role', header: ({ column }) => <SortHeader column={column} label="Role" />, accessorFn: (user) => user.role, filterFn: 'includesString', cell: ({ row }) => <Badge variant="outline">{row.original.role === 'admin' ? 'Admin' : 'Member'}</Badge> },
+    { id: 'verified', header: 'Verified', cell: ({ row }) => row.original.emailVerified ? 'Yes' : 'No' },
+    { id: 'signedUp', header: ({ column }) => <SortHeader column={column} label="Signed up" />, accessorFn: (user) => user.createdAt ?? '', cell: ({ row }) => <SignedUp user={row.original} /> },
+    { id: 'actions', header: '', enableSorting: false, cell: ({ row }) => { const user = row.original; return <div className="flex justify-end">
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${user.email}`} />}><Ellipsis /></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-40 pointer-coarse:min-w-48">
+          <DropdownMenuGroup>
+            <DropdownMenuItem className="pointer-coarse:py-3" onClick={() => { edit(user); }}>Edit name</DropdownMenuItem>
+            {!user.archivedAt && <DropdownMenuItem className="pointer-coarse:py-3" disabled={!user.canImpersonate || impersonation.isPending} onClick={() => { impersonation.mutate(user.id); }}>{user.canImpersonate ? 'View as' : 'View as is unavailable'}</DropdownMenuItem>}
+            {user.archivedAt && <DropdownMenuItem className="pointer-coarse:py-3" disabled={restore.isPending} onClick={() => { restore.mutate(user.id); }}>Restore</DropdownMenuItem>}
+            {user.role === 'member' && !user.archivedAt && <DropdownMenuItem className="pointer-coarse:py-3" variant="destructive" disabled={archive.isPending} onClick={() => { setArchiving(user); }}>Archive</DropdownMenuItem>}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>; } }
+  ];
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -73,40 +110,21 @@ export function AdminUsersPage({ ready }: { ready: boolean }) {
     {archive.isError && <p role="alert" className="text-sm text-destructive">{archive.error.message}</p>}
     {restore.isError && <p role="alert" className="text-sm text-destructive">{restore.error.message}</p>}
     {impersonation.isError && <p role="alert" className="text-sm text-destructive">{impersonation.error.message}</p>}
-    <Table>
-      <TableHeader><TableRow><TableHead className="hidden sm:table-cell">Name</TableHead><TableHead className="sm:w-80">Account</TableHead><TableHead className="hidden lg:table-cell">Role</TableHead><TableHead className="hidden 2xl:table-cell">Verified</TableHead><TableHead className="hidden lg:table-cell">Signed up</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
-      <TableBody>
-        {usersQuery.isPending && Array.from({ length: 5 }, (_, index) => <TableRow key={index}><TableCell colSpan={6}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
-        {users.map((user) => <TableRow key={user.id} className={user.archivedAt ? 'text-muted-foreground' : undefined}>
-          <TableCell className="hidden sm:table-cell"><span className="flex items-center gap-2"><UserAvatar url={user.avatarUrl} name={user.name} size="sm" />{user.name || <span className="text-muted-foreground">No name</span>}</span></TableCell>
-          <TableCell className="max-w-72 whitespace-normal wrap-anywhere"><Email value={user.email} />{user.archivedAt && <Badge variant="outline" className="ml-2 align-middle">Archived</Badge>}</TableCell>
-          <TableCell className="hidden lg:table-cell"><Badge variant="outline">{user.role === 'admin' ? 'Admin' : 'Member'}</Badge></TableCell>
-          <TableCell className="hidden 2xl:table-cell">{user.emailVerified ? 'Yes' : 'No'}</TableCell>
-          <TableCell className="hidden whitespace-nowrap lg:table-cell">{user.createdAt ? (user.createdAtEstimated ? <span title="Not recorded when they signed up. This is the first time they were put on an event.">By {new Date(user.createdAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}</span> : new Date(user.createdAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : <span className="text-muted-foreground">Unknown</span>}</TableCell>
-          <TableCell className="text-right"><div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" size="sm" aria-label={`Edit name for ${user.email}`} onClick={() => edit(user)}>Edit name</Button>
-            {!user.archivedAt && <Button variant="outline" size="sm" disabled={!user.canImpersonate || impersonation.isPending} aria-label={`View as ${user.email}`} onClick={() => impersonation.mutate(user.id)}>
-              {impersonation.isPending && impersonation.variables === user.id ? 'Starting…' : user.canImpersonate ? 'View as' : 'Unavailable'}
-            </Button>}
-            {user.archivedAt && <Button variant="outline" size="sm" disabled={restore.isPending} aria-label={`Restore ${user.email}`} onClick={() => restore.mutate(user.id)}>{restore.isPending && restore.variables === user.id ? 'Restoring…' : 'Restore'}</Button>}
-            {user.role === 'member' && !user.archivedAt && <AlertDialog>
-              <AlertDialogTrigger render={<Button variant="outline" size="sm" disabled={archive.isPending} aria-label={`Archive ${user.email}`} />}>Archive</AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Archive <Email value={user.email} />?</AlertDialogTitle>
-                  <AlertDialogDescription>They are signed out and removed from every event they track. Events nobody else tracks stop collecting, and their price history is kept. Their API tokens and connected apps stop working. If they sign in again, the account is active. Their events do not come back.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction variant="destructive" onClick={() => archive.mutate(user.id)}>Archive user</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>}
-          </div></TableCell>
-        </TableRow>)}
-        {!usersQuery.isPending && !usersQuery.isError && users.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No users yet.</TableCell></TableRow>}
-      </TableBody>
-    </Table>
+    {/* An admin's table, read at a desk: a phone scrolls it sideways and drops no column (DESIGN.md, Tables on a phone). */}
+    {!usersQuery.isError && /* row-click-ok: a user has no page of their own; the row holds its actions */ <DataTable columns={columns} data={users} loading={usersQuery.isPending} filterColumn="user" placeholder="Filter users…" empty={users.length ? 'No users match.' : 'No users yet.'}
+      filters={FILTERS} tableClassName="max-md:min-w-3xl" fold={FOLD} />}
+    <AlertDialog open={archiving !== null} onOpenChange={(open) => { if (!open) setArchiving(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Archive {archiving && <Email value={archiving.email} />}?</AlertDialogTitle>
+          <AlertDialogDescription>They are signed out and removed from every event they track. Events nobody else tracks stop collecting, and their price history is kept. Their API tokens and connected apps stop working. If they sign in again, the account is active. Their events do not come back.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (archiving) archive.mutate(archiving.id); setArchiving(null); }}>Archive user</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
       <DialogContent>
         <form onSubmit={(event) => { event.preventDefault(); if (editing && first.trim()) saveName.mutate(editing.id); }}>

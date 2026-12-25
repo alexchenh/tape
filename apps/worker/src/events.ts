@@ -2,8 +2,10 @@ import { zoneOffsetMs } from '../../../packages/contracts/src/index.ts';
 import type { D1Database } from './platform.ts';
 import { changed } from './audit.ts';
 
-/** Events that are tracked and not over. An event that has ended stays on the list but no longer counts toward this. */
-export const MAX_ACTIVE_EVENTS = 25;
+/** The most upcoming events one person can track. Ended ones stay on their list and don't count. */
+export const MAX_EVENTS_PER_PERSON = 100;
+/** The most upcoming events Tape follows for everyone together. Anyone can sign up and each event costs browser time, so this bounds the bill. */
+export const MAX_ACTIVE_EVENTS = 500;
 const CUTOFF_AFTER_START_MS = 7 * 60 * 60 * 1000;
 const ORIGIN = 'https://www.crowdvolt.com';
 
@@ -112,7 +114,7 @@ export async function trackEvent(db: D1Database, event: NewEvent, addedBy: strin
   ).bind(event.id, event.canonicalUrl, event.title, event.venue, event.city, event.startsAt, event.timeZone, event.collectionCutoffAt, addedBy, stamp, stamp, stamp, MAX_ACTIVE_EVENTS, event.id, event.canonicalUrl).run();
   if (changed(inserted)) return { status: 201, body: { accepted: true, event } };
   const existing = await db.prepare('SELECT id, canonical_url AS canonicalUrl, title, venue, city, starts_at AS startsAt, time_zone AS timeZone, collection_cutoff_at AS collectionCutoffAt, active FROM events WHERE id = ? OR canonical_url = ?').bind(event.id, event.canonicalUrl).first<StoredEvent>();
-  if (!existing) return { status: 409, body: { error: 'too_many_events' } };
+  if (!existing) return { status: 409, body: { error: 'tape_full' } };
   if (existing.id !== event.id) return { status: 409, body: { error: 'already_tracked' } };
   if (existing.active === 1) {
     const { active: _active, ...stored } = existing;
@@ -122,7 +124,7 @@ export async function trackEvent(db: D1Database, event: NewEvent, addedBy: strin
   const revived = await db.prepare(
     "UPDATE events SET title = ?, venue = ?, city = ?, starts_at = ?, time_zone = ?, collection_cutoff_at = ?, active = 1, metadata_source = 'dashboard:manual', added_by = ?, updated_at = ? WHERE id = ? AND active = 0 AND (SELECT COUNT(*) FROM events WHERE active = 1 AND datetime(collection_cutoff_at) > datetime(?)) < ?"
   ).bind(event.title, event.venue, event.city, event.startsAt, event.timeZone, event.collectionCutoffAt, addedBy, stamp, event.id, stamp, MAX_ACTIVE_EVENTS).run();
-  if (!changed(revived)) return { status: 409, body: { error: 'too_many_events' } };
+  if (!changed(revived)) return { status: 409, body: { error: 'tape_full' } };
   await db.prepare("UPDATE event_collection_state SET next_due_at = NULL, claimed_slot = NULL, attempts = 0, status = 'new', last_error = NULL, updated_at = ? WHERE event_id = ? AND lease_token IS NULL").bind(stamp, event.id).run();
   return { status: 201, body: { accepted: true, event } };
 }

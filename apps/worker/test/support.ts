@@ -16,7 +16,11 @@ export function createDb() {
     prepare(query: string) {
       const statement = sqlite.prepare(query); let values: unknown[] = [];
       return {
-        bind(...args: unknown[]) { values = args; return this; },
+        bind(...args: unknown[]) {
+          // As D1 does, though SQLite itself allows far more. A list goes in as one JSON value (json_each).
+          if (args.length > 100) throw new Error('D1_ERROR: too many SQL variables');
+          values = args; return this;
+        },
         async first() { return statement.get(...values as never[]) ?? null; },
         async all() { return { results: statement.all(...values as never[]) }; },
         // Cloudflare's D1PreparedStatement has raw() too; code that tells its own statements apart by that name misreads every plain one.

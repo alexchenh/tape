@@ -36,6 +36,8 @@ export interface Env {
   ENVIRONMENT?: string;
   PUBLIC_HOSTNAME?: string;
   AUTH_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   AUTH_EMAIL_FROM?: string;
   AUTH_EMAIL?: { send(message: { from: string; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
   /** Comma-separated admin addresses. Admins manage collection and schedules. */

@@ -1,3 +1,4 @@
+import { ListRow, RowList, RowSkeletons } from '@/components/row-list';
 import { useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useExternalEffect } from '@/lib/effects';
@@ -18,13 +19,16 @@ import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { EventPicker, type PickableEvent } from '@/components/event-picker';
 import { pickableEvents } from '@/lib/pick-events';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, myEventsSubtitle, chartableData, DEFAULT_FILTER_STATE, EXTRA_FILTERS, setFilterShown, type EventsShown, type ExtraFilter, type OverviewFilterState, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type OverviewEvent, type Range, type Series } from '@/lib/overview';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { StillTape } from '@/components/tape-art';
+import { whereWhen } from '@/lib/short-when';
+import { PriceChange } from '@/components/price-change';
+import { overviewQuery } from '@/lib/overview-query';
+import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, myEventsSubtitle, chartableData, DEFAULT_FILTER_STATE, EXTRA_FILTERS, setFilterShown, type EventsShown, type ExtraFilter, type OverviewFilterState, buildSeries, citiesOf, defaultEventSelection, eventSelectionIds, priceDomain, reconcileEventSelection, splitOverviewSeries, toggleEventSelection, venuesOf, withoutEnded, type EventSelection, type Metric, type Range, type Series } from '@/lib/overview';
 import { OverviewEventSelector } from '@/components/overview-event-selector';
 import { Page } from '@/components/page';
 import { cn } from '@/lib/utils';
 
-type Overview = { ticketTypes: string[]; events: OverviewEvent[] };
 const money = (cents: number | null) => cents === null ? '—' : '$' + (cents / 100).toFixed(2);
 const dollars = (cents: number) => '$' + Math.round(cents / 100).toLocaleString();
 const PALETTE = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
@@ -189,6 +193,7 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
               if (cx === undefined || cy === undefined || !payload || typeof payload[key] !== 'number') return <g key={item.id + key + String(dotProps.index)} />;
               return <g key={item.id + key + String(dotProps.index)} data-hit="" className="cursor-pointer" onMouseEnter={(event) => { const box = event.currentTarget.ownerSVGElement?.getBoundingClientRect(); setHover({ id: item.id, key, value: payload[key] as number, row: payload, x: box && cx > box.width / 2 ? cx - 200 : cx + 12, y: box && cy > box.height / 2 ? cy - 70 : cy + 12 }); }} onMouseLeave={() => { setHover(null); }} onClick={() => { onOpen(item); }}>
                 <circle cx={cx} cy={cy} r={10} fill="transparent" />
+                {/* Every snapshot has its point: events are collected at different times, which the shared time axis can't show. */}
                 <circle cx={cx} cy={cy} r={3} strokeWidth={2} stroke={'var(--color-' + key + ')'} fill="var(--background)" strokeOpacity={dim ? 0.2 : 1} />
               </g>;
             }}
@@ -202,30 +207,13 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
 }
 
 const NO_TYPES: string[] = [];
-const overviewQuery = (ticketType: string) => ({
-  queryKey: ['overview', ticketType],
-  queryFn: async () => {
-    const response = await fetch('/api/overview' + (ticketType ? '?ticketType=' + encodeURIComponent(ticketType) : ''));
-    if (!response.ok) throw new Error('Request failed (' + response.status + ')');
-    return await response.json() as Overview;
-  }
-});
 
 type OverviewEventStatus = { id: string; ended: boolean };
 
-function OverviewEventRow({ item, ticketType, focus, onFocusChange }: { item: Series; ticketType: string; focus: string | null; onFocusChange: (id: string | null) => void }) {
-  return <li>
-    {/* link-ok: the whole row is the link */}
-    <a href={eventHref(item.id, undefined, ticketType || undefined)} onMouseEnter={() => onFocusChange(item.id)} onMouseLeave={() => onFocusChange(null)} onFocus={() => onFocusChange(item.id)} onBlur={() => onFocusChange(null)}
-      className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-(--card-spacing) py-2 sm:grid-cols-[minmax(0,1fr)_11rem_6rem] outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50', focus === item.id && 'bg-muted')}>
-      <span className="min-w-0"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{item.venue} · {new Date(item.startsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></span>
-      <span className="hidden truncate text-xs text-muted-foreground sm:block">{item.ticketType ?? ''}</span>
-      <span className="text-right tabular-nums"><span className="block">{money(item.latest)}</span>
-        {item.changeCents === null ? <span className="block text-xs text-muted-foreground">{item.points.length ? 'One snapshot' : 'No data'}</span>
-          : item.changeCents === 0 ? <span className="block text-xs text-muted-foreground">Flat</span>
-          : <span className={cn('block text-xs', item.changeCents > 0 ? 'text-chart-3' : 'text-destructive')}>{item.changeCents > 0 ? '+' : '−'}{money(Math.abs(item.changeCents))}</span>}</span>
-    </a>
-  </li>;
+function OverviewEventRow({ item, ticketType, onFocusChange }: { item: Series; ticketType: string; onFocusChange: (id: string | null) => void }) {
+  return <ListRow href={eventHref(item.id, undefined, ticketType || undefined)} onHover={(over) => { onFocusChange(over ? item.id : null); }}
+    title={item.title} details={[whereWhen(item.venue, item.startsAt)]} aside={item.ticketType} value={money(item.latest)}
+    note={item.changeCents === null ? <span className="text-muted-foreground">{item.points.length ? 'One snapshot' : 'No data'}</span> : <PriceChange cents={item.changeCents} />} />;
 }
 
 export function HomePage({ events, allEvents, eventsLoading }: { events: OverviewEventStatus[]; allEvents: PickableEvent[]; eventsLoading: boolean }) {
@@ -294,6 +282,7 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
       : events.length === 0 && pickableEvents(allEvents).length > 0 ? <div className="mx-auto w-full max-w-md"><EventPicker events={allEvents} onDone={() => {}} /></div>
       : <Empty className="border">
       <EmptyHeader>
+        <EmptyMedia><StillTape line="flat" /></EmptyMedia>
         <EmptyTitle>You aren’t tracking any events yet</EmptyTitle>
         <EmptyDescription>Pick an event others track, or search for one by artist, event or venue.</EmptyDescription>
       </EmptyHeader>
@@ -350,19 +339,20 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
     </Dialog>
     <Card>
       <CardHeader><CardTitle>My events</CardTitle><CardDescription>{trackedUpcoming === null || listLoading ? <Skeleton className="h-5 w-44" /> : myEventsSubtitle(upcoming.length, trackedUpcoming)}</CardDescription><CardAction><Button size="sm" variant="outline" render={<a href="/events" />}>All events<ChevronRight data-icon="inline-end" /></Button></CardAction></CardHeader>
-      <CardContent className="px-0">
-        <ul className="divide-y">
-          {upcoming.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
-          {listLoading && Array.from({ length: 4 }, (_, i) => <li key={i} className="flex min-h-14 items-center justify-between gap-4 px-(--card-spacing) py-2" aria-hidden><div className="space-y-1.5"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-14" /></li>)}
-          {data && !listLoading && !series.length && <li className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</li>}
-          {data && !listLoading && series.length > 0 && !upcoming.length && <li className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No upcoming events.</li>}
-        </ul>
+      <CardContent>
+        <RowList>
+          {upcoming.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} onFocusChange={setFocus} />)}
+          {listLoading && <RowSkeletons />}
+          {data && !listLoading && !series.length && <p className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</p>}
+          {data && !listLoading && series.length > 0 && !upcoming.length && <p className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No upcoming events.</p>}
+        </RowList>
       </CardContent>
     </Card>
     {data && !listLoading && past.length > 0 && <CollapsibleCard title="My past events"className="pt-4 [&_a]:no-underline">
-      <ul className="divide-y">
-        {past.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} focus={focus} onFocusChange={setFocus} />)}
-      </ul>
+      {/* The card around these has no padding to bleed into. */}
+      <RowList className="mx-0">
+        {past.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} onFocusChange={setFocus} />)}
+      </RowList>
     </CollapsibleCard>}
   </Page>;
 }

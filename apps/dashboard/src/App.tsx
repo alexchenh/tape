@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
 import { useExternalEffect } from '@/lib/effects';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ChevronLeft, Ellipsis, ExternalLink, Eye, LoaderCircle, Monitor, Moon, Pause, RefreshCw, Search, Sun } from 'lucide-react';
+import { ChevronLeft, Ellipsis, ExternalLink, Eye, Monitor, Moon, Pause, RefreshCw, Search, Sun } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -13,13 +13,14 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
+import { DataTable, SortHeader, type Compact, type TableFeatures } from '@/components/data-table';
+import { shortWhen, whereWhen } from '@/lib/short-when';
 import { PriceChart } from '@/components/price-chart';
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { useEventAlerts } from '@/components/alerts';
 import { EventActionBar, EventActions } from '@/components/event-actions';
 import { AlertsPage } from '@/components/alerts-page';
-import { EventActivity, useEventActions, useExtraPages, useExtraSettings, useWelcomeStep } from '@/private-slots';
+import { EventActivity, useEventActions, useExtraPages, useExtraSettings, useRowMark, useWelcomeStep } from '@/private-slots';
 import { Welcome } from '@/components/welcome';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
 import { CollectionSchedule, PausedBadge, useSchedule } from '@/components/collection-schedule';
@@ -29,6 +30,7 @@ import { DataExplorerPage } from '@/components/data-explorer-page';
 import { onRefreshBusy, onRefreshSaved, useRefresh } from '@/lib/refresh-store';
 import { eventHref, interceptLinks, TRACK_EVENT_HREF, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection, welcomeHref } from '@/lib/router';
 import { HomePage } from '@/components/home-page';
+import { EventsTicker } from '@/components/events-ticker';
 import { AddedBy, copyShareLink, ShareButton, StopTrackingDialog, stopTrackingEvent, TrackButton, trackEvent, TrackedRowActions, Trackers, type Person } from '@/components/people';
 import { toast } from 'sonner';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -36,7 +38,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { Segmented } from '@/components/segmented';
 import { Toaster } from '@/components/ui/sonner';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { CountBadge } from '@/components/count-badge';
 import { readSidebarOpen, writeSidebarOpen } from '@/lib/sidebar-state';
 import { TapeLogo } from '@/components/tape-logo';
 import { NameForm } from '@/components/name-form';
@@ -60,6 +63,7 @@ import { toPricePoints } from '@/lib/chart-math';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import pluralize from 'pluralize';
+import { Spinner } from '@/components/ui/spinner';
 
 // Loaded when opened: the model and markdown libraries are large, and only an account with chat turned on needs them.
 const ChatPage = lazy(async () => ({ default: (await import('@/components/chat/chat-page')).ChatPage }));
@@ -138,21 +142,42 @@ const EVENT_COLUMNS = (onTracked: () => void): ColumnDef<TableFeatures, EventSum
   { id: 'mine', header: '', accessorFn: (event) => event.tracking ? 'mine' : 'other', filterFn: 'includesString', cell: ({ row }) => <div className="flex justify-end">{row.original.tracking ? <TrackedRowActions eventId={row.original.id} title={row.original.title} trackerCount={row.original.trackerCount} onStopped={onTracked} onError={(message) => { toast.error(message); }} /> : <TrackButton eventId={row.original.id} onTracked={onTracked} />}</div> }
 ];
 
+const PRICE_SORTS = [
+  { label: 'Lowest ask', sorting: [{ id: 'sellPriceCents', desc: false }] },
+  { label: 'Highest ask', sorting: [{ id: 'sellPriceCents', desc: true }] },
+  { label: 'Name', sorting: [{ id: 'title', desc: false }] }
+];
+
+const compactEvents = (onTracked: () => void, firstSort: { label: string; sorting: { id: string; desc: boolean }[] }): Compact<EventSummary> => ({
+  sorts: [firstSort, ...PRICE_SORTS],
+  row: (event) => ({
+    title: event.title,
+    value: money(event.sellPriceCents),
+    details: [whereWhen(event.venue, event.startsAt), [event.sellPriceCents != null && event.ticketType, event.tracking && !event.ended && 'Tracking'].filter(Boolean).join(' · ')],
+    action: event.ended ? undefined : event.tracking
+      ? <TrackedRowActions compact eventId={event.id} title={event.title} trackerCount={event.trackerCount} onStopped={onTracked} onError={(message) => { toast.error(message); }} />
+      : <TrackButton eventId={event.id} onTracked={onTracked} />
+  })
+});
+
 function EventsPage({ events, loading, adding, onTracked }: { events: EventSummary[]; loading: boolean; adding: boolean; onTracked: (id: string) => void }) {
   const columns = useMemo(() => EVENT_COLUMNS(() => { onTracked(''); }), [onTracked]);
   const pastColumns = useMemo(() => columns.filter((column) => column.id !== 'mine'), [columns]);
   const upcoming = useMemo(() => events.filter((event) => !event.ended), [events]);
   const past = useMemo(() => events.filter((event) => event.ended), [events]);
+  const changed = () => { onTracked(''); };
+  const compact = compactEvents(changed, { label: 'Soonest', sorting: [{ id: 'startsAt', desc: false }] });
+  const pastCompact = compactEvents(changed, { label: 'Most recent', sorting: [{ id: 'startsAt', desc: true }] });
   const filters = [{ column: 'mine', label: 'Show', options: [{ value: 'mine', label: 'My events' }, { value: 'other', label: 'Not tracking' }] }];
   return <div className="space-y-4">
     {adding && <TrackEventForm onOpenEvent={(id) => { navigate(eventHref(id)); }} onCancel={() => { navigate('/events'); }} onTracked={(id) => { navigate('/events', true); onTracked(id); }} />}
   <Card>
     <CardHeader><CardTitle>Upcoming events</CardTitle>{!adding && <CardAction><Button size="sm" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button></CardAction>}</CardHeader>
-    <CardContent><DataTable columns={columns} fold={EVENT_FOLD} data={upcoming} filterColumn="title" placeholder="Filter events…" loading={loading} empty={'No upcoming events. Select Add event to add one.'} onRowClick={(event) => { navigate(eventHref(event.id)); }}
+    <CardContent><DataTable columns={columns} compact={compact} fold={EVENT_FOLD} data={upcoming} filterColumn="title" placeholder="Filter events…" loading={loading} empty={'No upcoming events. Select Add event to add one.'} onRowClick={(event) => { navigate(eventHref(event.id)); }}
       filters={filters} initialSorting={[{ id: 'startsAt', desc: false }]} /></CardContent>
   </Card>
   {past.length > 0 && <CollapsibleCard title="Past events" summary={'Price history for the ' + pluralize('event', past.length, true) + ' that ' + pluralize('have', past.length) + ' ended.'}>
-    <DataTable columns={pastColumns} fold={EVENT_FOLD} data={past} filterColumn="title" placeholder="Filter past events…" empty={'No past events.'} onRowClick={(event) => { navigate(eventHref(event.id)); }} initialSorting={[{ id: 'startsAt', desc: true }]} />
+    <DataTable columns={pastColumns} compact={pastCompact} fold={EVENT_FOLD} data={past} filterColumn="title" placeholder="Filter past events…" empty={'No past events.'} onRowClick={(event) => { navigate(eventHref(event.id)); }} initialSorting={[{ id: 'startsAt', desc: true }]} />
   </CollapsibleCard>}
   </div>;
 }
@@ -220,11 +245,27 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
   ], [observationId]);
 
   const openSnapshot = (id: string) => { navigate(eventHref(eventId, id, ticketType)); };
+  const compactHistory: Compact<(typeof matchingHistory)[number]> = {
+    sorts: [
+      { label: 'Newest', sorting: [{ id: 'observedAt', desc: true }] },
+      { label: 'Oldest', sorting: [{ id: 'observedAt', desc: false }] },
+      { label: 'Lowest ask', sorting: [{ id: 'sellPriceCents', desc: false }] },
+      { label: 'Highest bid', sorting: [{ id: 'buyPriceCents', desc: true }] }
+    ],
+    row: (entry) => ({
+      title: shortWhen(entry.observedAt),
+      value: money(entry.sellPriceCents) + ' ask',
+      note: money(entry.buyPriceCents) + ' bid',
+      // A full snapshot is the usual one, so only what differs is said.
+      details: [[entry.status === 'partial' && 'Partial', entry.source === 'agent' && 'Agent', entry.observationId === observationId && 'Shown above'].filter(Boolean).join(' · ')]
+    })
+  };
   const live = !!event?.tracking && !event.ended;
   // Until the event is known, hold room for what a tracked one has beside its chart.
   const beside = !event || live;
-  const alerts = useEventAlerts({ eventId, ticketTypes: priceTypes, startType: priceTypes.length > 1 ? ticketType : null, tracking: !!event?.tracking, ended: !!event?.ended, onEdit: () => { setAction('alert'); if (isMobile) setDrawerOpen(true); else requestAnimationFrame(() => { document.getElementById('alert-price')?.scrollIntoView({ block: 'center' }); }); } });
+  const alerts = useEventAlerts({ eventId, eventTitle: event?.title ?? '', ticketTypes: priceTypes, startType: priceTypes.length > 1 ? ticketType : null, tracking: !!event?.tracking, ended: !!event?.ended });
   const extra = useEventActions({ eventId, ticketType, onPlaced: () => { setDrawerOpen(false); } });
+  const mark = useRowMark(eventId);
   const actions = [...extra.actions, { value: 'alert', label: 'Alert', element: alerts.form }];
   const current = actions.some((item) => item.value === action) ? action : actions[0].value;
   const pricePoints = useMemo(() => toPricePoints(matchingHistory.filter((row) => row.source !== 'agent')), [matchingHistory]);
@@ -237,7 +278,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
     </>}
     actions={!event ? <Skeleton className="h-8 w-40" aria-hidden /> : <div className="flex flex-wrap items-center gap-2 [&_button]:touch-manipulation">
         {joinable && <TrackButton eventId={eventId} size="default" onTracked={onRefreshed} />}
-        {!joinable && canRefresh && <Button variant="outline" disabled={snapshotAction.running} onClick={() => void snapshotAction.refresh()}>{snapshotAction.running ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <RefreshCw data-icon="inline-start" />}{snapshotAction.running ? 'Refreshing…' : 'Refresh snapshot'}</Button>}
+        {!joinable && canRefresh && <Button variant="outline" disabled={snapshotAction.running} onClick={() => void snapshotAction.refresh()}>{snapshotAction.running ? <Spinner data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}{snapshotAction.running ? 'Refreshing…' : 'Refresh snapshot'}</Button>}
         {!joinable && <ShareButton eventId={eventId} />}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}><Ellipsis /></DropdownMenuTrigger>
@@ -268,7 +309,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
     </div>
     <div className={cn('grid grid-cols-1 items-start gap-6', beside && 'xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_auto_1fr]')}>
       <Card>
-        <CardHeader><CardTitle>Bid and ask over time</CardTitle>{(loading || pricePoints.length > 0) && <CardDescription>Select a point to open its snapshot.</CardDescription>}</CardHeader>
+        <CardHeader><CardTitle>Bid and ask over time</CardTitle>{(loading || pricePoints.length > 0) && <CardDescription>Select a time to open its snapshot.</CardDescription>}</CardHeader>
         <CardContent><PriceChart points={pricePoints} loading={loading} onSelect={openSnapshot} /></CardContent>
       </Card>
       {/* What you can do here and what you have here. Beside the market on a wide screen, under the chart otherwise. */}
@@ -283,15 +324,15 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
         <CardContent>
           {!loading && !snapshot
             ? <p className="text-sm text-muted-foreground">No accepted snapshot yet.</p>
-            : <OrderBook key={(snapshot?.observationId ?? 'none') + ':' + ticketType} rows={book?.rows ?? []} ticketType={ticketType} loading={loading} />}
+            : <OrderBook key={(snapshot?.observationId ?? 'none') + ':' + ticketType} rows={book?.rows ?? []} ticketType={ticketType} loading={loading} mark={mark} />}
         </CardContent>
       </Card>
       <CollapsibleCard title="Snapshot history" summary={loading ? <Skeleton className="h-5 w-24" /> : history.length === 0 ? 'No snapshots yet.' : history.length >= HISTORY_LIMIT ? HISTORY_LIMIT + '+ ' + pluralize('snapshot', HISTORY_LIMIT) : pluralize('snapshot', history.length, true)}>
-        <DataTable columns={historyColumns} fold={{ rows: '@max-xl/table:hidden' }} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
+        <DataTable columns={historyColumns} compact={compactHistory} fold={{ rows: '@max-xl/table:hidden' }} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
           filters={[{ column: 'status', label: 'Status', options: [{ value: 'complete', label: 'Full' }, { value: 'partial', label: 'Partial' }] }]} initialSorting={[{ id: 'observedAt', desc: true }]} />
       </CollapsibleCard>
     </div>
-    {live && isMobile && <EventActionBar title={event.title} actions={actions} pending={extra.pending} value={current} onValueChange={setAction} open={drawerOpen} onOpenChange={(open) => { setDrawerOpen(open); if (!open) alerts.stopEditing(); }} />}
+    {live && isMobile && <EventActionBar title={event.title} actions={actions} pending={extra.pending} value={current} onValueChange={setAction} open={drawerOpen} onOpenChange={setDrawerOpen} />}
     <CollectionSchedule eventId={eventId} collecting={collecting} running={snapshotAction.running} canManage={isAdmin} onChanged={onRefreshed} open={scheduleOpen} onOpenChange={setScheduleOpen} />
   </Page></div>;
 }
@@ -510,7 +551,7 @@ function Dashboard() {
   useExternalEffect(() => { if (chatAtRest) window.scrollTo(0, 0); }, [chatAtRest], 'Puts the window’s scroll position back after the on-screen keyboard leaves.');
   // Pages under no heading sit by Search in the sidebar. On a phone they are in the bar, or in the header when a page has no bar.
   const ungrouped = pages.filter((page) => !page.group);
-  const sidebarItem = ({ key, label, href, icon: Icon }: NavPage) => <SidebarMenuItem key={key}><SidebarMenuButton tooltip={label} isActive={activePage === key} render={<a href={href} aria-current={activePage === key ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton></SidebarMenuItem>;
+  const sidebarItem = ({ key, label, href, icon: Icon, count }: NavPage) => <SidebarMenuItem key={key}><SidebarMenuButton tooltip={label} isActive={activePage === key} render={<a href={href} aria-current={activePage === key ? 'page' : undefined} />}><Icon />{label}</SidebarMenuButton>{!!count && <SidebarMenuBadge><CountBadge count={count} /></SidebarMenuBadge>}</SidebarMenuItem>;
   const views = pages.filter((page) => page.view);
   const account = viewer.state === 'ready' ? { email: viewer.email, name: viewer.profile ? [viewer.profile.firstName, viewer.profile.lastName].filter(Boolean).join(' ') : '', avatarUrl: viewer.profile?.avatarUrl ?? null } : null;
   const accountMenu = (compact: boolean) => <AccountMenu compact={compact} user={account} active={activePage === 'settings' ? activePage : null} collectionPaused={collectionPaused} signingOut={signingOut} onFeedback={openFeedback} onSignOut={() => void signOut()} />;
@@ -581,6 +622,7 @@ function Dashboard() {
           {isMobile && accountMenu(true)}
         </div>
       </header>
+      {route.page === 'events' && <EventsTicker events={events} loading={eventsLoading} />}
       <div className={cn('mx-auto w-full min-w-0 flex-1 py-6 md:py-8', route.page === 'chat' ? cn('flex min-h-0 flex-col gap-3 max-md:pt-3', chatKeyboard ? 'max-md:pb-3' : 'max-md:pb-[calc(4rem+max(0.25rem,env(safe-area-inset-bottom)))]') : cn('max-w-6xl space-y-6 px-4 md:px-8', bottomBar && 'pb-24'))}>
         {route.page === 'chat' ? <div className={cn(CHAT_COLUMN, 'flex flex-col gap-3 empty:hidden')}>{notices}</div> : notices}
         {route.page === 'home' && <HomePage events={myEvents} allEvents={events} eventsLoading={eventsLoading} />}

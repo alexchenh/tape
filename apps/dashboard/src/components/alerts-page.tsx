@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { TextLink } from '@/components/text-link';
 import { useQuery } from '@tanstack/react-query';
-import { BellRing, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -10,9 +10,12 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/componen
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { StillTape } from '@/components/tape-art';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { DataTable, SortHeader, type TableFeatures } from '@/components/data-table';
-import { AlertForm, useAlertMutations } from '@/components/alerts';
+import { DataTable, SortHeader, type Compact, type TableFeatures } from '@/components/data-table';
+import { whereWhen } from '@/lib/short-when';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AlertForm, EditAlertDialog, useAlertMutations } from '@/components/alerts';
 import { Page } from '@/components/page';
 import { StartTime } from '@/components/start-time';
 import { alertsLeft, alertSentence, alertStatus, MAX_ALERTS_PER_EVENT, money, pickableEvents, relativeTime, type AlertWithEvent } from '@/lib/alerts';
@@ -86,18 +89,10 @@ function AddAlertDialog({ open, onOpenChange, events, alerts }: { open: boolean;
   </Dialog>;
 }
 
-function EditAlertDialog({ alert, onClose }: { alert: AlertWithEvent | null; onClose: () => void }) {
-  const { update } = useAlertMutations();
+/** The shared edit dialog, with the ticket types of whichever event the alert is on. */
+function EditAlert({ alert, onClose }: { alert: AlertWithEvent | null; onClose: () => void }) {
   const types = useQuery({ ...ticketTypesQuery(alert?.event.id ?? ''), enabled: !!alert });
-  const close = () => { update.reset(); onClose(); };
-  return <Dialog open={!!alert} onOpenChange={(next) => { if (!next) close(); }}>
-    <DialogContent className="sm:max-w-xl">
-      <DialogHeader><DialogTitle>Edit alert</DialogTitle><DialogDescription>{alert?.event.title}</DialogDescription></DialogHeader>
-      {alert && <AlertForm ticketTypes={types.data ?? []} editing={alert} disabled={false} saving={update.isPending} onCancel={close}
-        onSubmit={(rule) => update.mutateAsync({ eventId: alert.event.id, id: alert.id, rule }).then(() => { close(); return true; }, () => false)} />}
-      {update.isError && <div role="alert" className="text-sm text-destructive">{update.error.message}</div>}
-    </DialogContent>
-  </Dialog>;
+  return <EditAlertDialog eventId={alert?.event.id ?? ''} eventTitle={alert?.event.title ?? ''} ticketTypes={types.data ?? []} alert={alert} onClose={onClose} />;
 }
 
 function DeleteAlertDialog({ alert, onClose }: { alert: AlertWithEvent | null; onClose: () => void }) {
@@ -150,6 +145,36 @@ const FOLD = {
   startsAt: '@max-xl/table:hidden', side: '@max-xl/table:hidden', price: '@max-xl/table:hidden', status: '@max-xl/table:hidden'
 };
 
+const SOONEST = [{ id: 'startsAt', desc: false }, { id: 'side', desc: false }, { id: 'price', desc: false }];
+
+const compactAlerts = (onEdit: (alert: AlertWithEvent) => void, onDelete: (alert: AlertWithEvent) => void): Compact<AlertWithEvent> => ({
+  sorts: [
+    { label: 'Soonest', sorting: SOONEST },
+    { label: 'Reached first', sorting: [{ id: 'status', desc: false }] },
+    { label: 'Recently fired', sorting: [{ id: 'lastSentAt', desc: true }] },
+    { label: 'Lowest price', sorting: [{ id: 'price', desc: false }] }
+  ],
+  row: (alert) => ({
+    title: alert.event.title,
+    value: money(alert.priceCents),
+    note: <Badge variant={alert.matched && !alert.event.ended ? 'secondary' : 'outline'}>{alert.event.ended ? 'Ended' : alertStatus(alert)}</Badge>,
+    dim: alert.event.ended,
+    details: [
+      `${alert.side === 'ask' ? 'Ask' : 'Bid'} ${alert.direction === 'below' ? 'at or below' : 'at or above'} · ${alert.ticketType ?? 'Any ticket'}`,
+      whereWhen(alert.event.venue, alert.event.startsAt)
+    ],
+    action: <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="relative after:absolute after:-inset-1.5" aria-label={`More actions: ${alertSentence(alert)} on ${alert.event.title}`} />}><Ellipsis /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuItem className="pointer-coarse:py-3" onClick={() => { onEdit(alert); }}>Edit</DropdownMenuItem>
+          <DropdownMenuItem className="pointer-coarse:py-3" variant="destructive" onClick={() => { onDelete(alert); }}>Delete</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  })
+});
+
 const FILTERS = [
   { column: 'status', label: 'Status', options: [{ value: 'waiting', label: 'Waiting' }, { value: 'reached', label: 'Reached' }] },
   { column: 'side', label: 'Side', options: [{ value: 'ask', label: 'Ask' }, { value: 'bid', label: 'Bid' }] }
@@ -172,7 +197,7 @@ export function AlertsPage({ events }: { events: PickableEvent[] }) {
     {alerts && alerts.length === 0
       ? <Card><CardContent><Empty className="border-0">
         <EmptyHeader>
-          <EmptyMedia variant="icon"><BellRing /></EmptyMedia>
+          <EmptyMedia><StillTape line="target" /></EmptyMedia>
           <EmptyTitle>No alerts yet</EmptyTitle>
           <EmptyDescription>Get an email and a notification when a price reaches your target.</EmptyDescription>
         </EmptyHeader>
@@ -181,12 +206,12 @@ export function AlertsPage({ events }: { events: PickableEvent[] }) {
       : !query.isError && <Card>
         <CardHeader><CardTitle>Your alerts</CardTitle><CardAction>{addButton}</CardAction></CardHeader>
         <CardContent className="space-y-3">
-          <DataTable columns={columns} data={alerts ?? []} loading={!alerts} fold={FOLD} filterColumn="event" placeholder="Filter alerts…" empty="No alerts match." filters={FILTERS} onRowClick={(alert) => { navigate(eventHref(alert.event.id)); }} initialSorting={[{ id: 'startsAt', desc: false }, { id: 'side', desc: false }, { id: 'price', desc: false }]} />
+          <DataTable columns={columns} compact={compactAlerts(setEditing, setDeleting)} data={alerts ?? []} loading={!alerts} fold={FOLD} filterColumn="event" placeholder="Filter alerts…" empty="No alerts match." filters={FILTERS} onRowClick={(alert) => { navigate(eventHref(alert.event.id)); }} initialSorting={SOONEST} />
           {query.data?.truncated && <p className="text-sm text-muted-foreground">Showing your newest {alerts?.length} alerts.</p>}
         </CardContent>
       </Card>}
     <AddAlertDialog open={adding} onOpenChange={setAdding} events={choices} alerts={alerts ?? []} />
-    <EditAlertDialog alert={editing} onClose={() => { setEditing(null); }} />
+    <EditAlert alert={editing} onClose={() => { setEditing(null); }} />
     <DeleteAlertDialog alert={deleting} onClose={() => { setDeleting(null); }} />
   </Page>;
 }

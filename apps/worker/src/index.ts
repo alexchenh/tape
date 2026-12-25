@@ -1,7 +1,7 @@
 import { devViewer, handleAuth, handleDevSignin, isLocalDevRequest, resolveViewer } from './auth.ts';
 import { consume, LIMITS } from './limits.ts';
 import { issueLookupToken, verifyLookupToken } from './lookup-token.ts';
-import { canReadEvent, joinEvent, loadTracking, mineScope, snapshotScope, tracksEvent, trackedBySelect, unwatchEvent, watchEvent, withTrackedBy, type Viewer } from './tenancy.ts';
+import { canReadEvent, hasRoomFor, joinEvent, loadTracking, mineScope, snapshotScope, tracksEvent, trackedBySelect, unwatchEvent, watchEvent, withTrackedBy, type Viewer } from './tenancy.ts';
 import { claimRefresh, findDueEvents, loadCadenceChoices, releaseRefresh, runDueJob, runRefreshJob, type CollectionJob, type RefreshClaim } from './collector/scheduler.ts';
 import { headlineTicketType } from './headline.ts';
 import { collectBrowserObservation } from './collector/browser.ts';
@@ -31,7 +31,7 @@ import { listFeedback } from './chat/store.ts';
 import { createAlert, deleteAlert, listAllAlerts, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
-import { handlePrivateQueue, handlePrivateRoute, handlePrivatePage, handlePrivateTick } from './private-routes.ts';
+import { handlePrivateQueue, handlePrivateRoute, handlePrivatePage, handlePrivateRefresh, handlePrivateTick } from './private-routes.ts';
 import { handleChat } from './chat/routes.ts';
 
 export function hostAllowed(request: Request, env: Env) {
@@ -172,9 +172,10 @@ async function createEvent(request: Request, env: Env, viewer: Viewer) {
   }
   const parsed = parseNewEvent(input);
   if (!parsed.ok) return errorResponse(400, parsed.code);
+  if (!await hasRoomFor(env.DB, viewer, parsed.event.id)) return errorResponse(409, 'too_many_events');
   const result = await trackEvent(env.DB, parsed.event, viewer.id);
   if (result.status !== 200 && result.status !== 201) return json(result.body, { status: result.status });
-  await watchEvent(env.DB, viewer, parsed.event.id);
+  if (await watchEvent(env.DB, viewer, parsed.event.id) === 'full') return errorResponse(409, 'too_many_events');
   if (result.status === 201) {
     const collection = await queueFirstCollection(env, parsed.event.id);
     return json({ ...(result.body as Record<string, unknown>), collection }, { status: result.status });
@@ -229,9 +230,12 @@ async function lookupEventApi(request: Request, env: Env, viewer: Viewer) {
   if (tracked) {
     // Someone already tracks it, so no browser is needed: add it to this viewer's list.
     const watched = await watchEvent(env.DB, viewer, tracked.id);
+    if (watched === 'full') return errorResponse(409, 'too_many_events');
     if (watched === 'already') return json({ error: 'already_tracked', eventId: tracked.id }, { status: 409 });
     return json({ joined: true, eventId: tracked.id });
   }
+  // A full list is answered before a browser is spent on the page.
+  if (!await hasRoomFor(env.DB, viewer, eventUrl.id)) return errorResponse(409, 'too_many_events');
   if (viewer.role === 'member') {
     const allowed = await consume(env.DB, 'lookup:user:' + viewer.id, LIMITS.lookupPerUser) && await consume(env.DB, 'lookup:global', LIMITS.lookupGlobal);
     if (!allowed) return errorResponse(429, 'rate_limited');
@@ -254,6 +258,7 @@ async function joinEventApi(eventId: string, env: Env, viewer: Viewer) {
   const joined = await joinEvent(env.DB, viewer, eventId);
   if (joined === 'unavailable') return errorResponse(404, 'not_found');
   if (joined === 'already') return errorResponse(409, 'already_tracked');
+  if (joined === 'full') return errorResponse(409, 'too_many_events');
   return json({ joined: true, eventId });
 }
 
@@ -291,7 +296,7 @@ async function alertsApi(request: Request, eventId: string, action: string, env:
 
 /** Starts a collection and answers at once. Callers follow `collecting` on the event to see it finish. */
 async function refreshEventApi(eventId: string, env: Env, viewer: Viewer) {
-  const outcome = await startCollection(env, viewer, eventId);
+  const outcome = await startCollection(env, viewer, eventId, { requestedBy: viewer.id });
   if (outcome === 'unavailable') return errorResponse(503, 'collection_unavailable');
   if (outcome === 'rate_limited') return errorResponse(429, 'rate_limited');
   return json({ outcome }, { status: REFRESH_STATUS[outcome === 'started' ? 'claimed' : outcome] });
@@ -702,6 +707,8 @@ export default {
       if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return errorResponse(403, 'invalid_origin');
       return route(request, env, viewer, null, defer);
     }
+    // Terms and privacy are read before there is an account. They are drawn by the sign-in bundle, not the app.
+    if ((url.pathname === '/terms' || url.pathname === '/privacy') && env.ASSETS) return env.ASSETS.fetch(new Request(new URL('/signin.html', url)));
     // App routes (/, /events, /events/:id, /account, ...) are the SPA shell: sign in first. Files with an extension are static assets.
     const isAppRoute = !url.pathname.split('/').pop()!.includes('.') || url.pathname === '/index.html';
     if (isAppRoute && !await resolveViewer(request, env)) {
@@ -740,6 +747,8 @@ export default {
         if (outcome === 'capacity') { message.retry({ delaySeconds: DUE_RETRY_SECONDS }); continue; }
       }
       message.ack();
+      // After the ack, so a slow or failed follow-up never runs the collection again.
+      if (job.kind === 'refresh' && job.requestedBy) await handlePrivateRefresh(env, job.eventId, job.requestedBy);
     }
   },
   /** The every-15-minute tick only finds what is due and queues one message each, so collections run apart instead of one after another in a single invocation. */
@@ -752,7 +761,7 @@ export default {
       }
       console.log(JSON.stringify({ tick: scheduledAt, queued: due.length }));
       // Last, so a failure here cannot hold back a collection.
-      await handlePrivateTick(env, new Date(controller.scheduledTime));
+      await handlePrivateTick(env, new Date(controller.scheduledTime), due);
       return;
     }
     if (controller.cron === '0 */6 * * *') {

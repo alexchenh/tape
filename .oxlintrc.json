@@ -18,14 +18,30 @@
     "docs/**"
   ],
   "jsPlugins": [
-    "./lint/toast-copy.mjs"
+    "./lint/toast-copy.mjs",
+    "./lint/list-more.mjs"
   ],
   "rules": {
     "tape/toast-copy": "error",
+    "lists/use-list-more": "error",
     "no-restricted-imports": [
       "error",
       {
         "paths": [
+          {
+            "name": "lucide-react",
+            "importNames": [
+              "Loader",
+              "LoaderIcon",
+              "Loader2",
+              "Loader2Icon",
+              "LoaderCircle",
+              "LoaderCircleIcon",
+              "LoaderPinwheel",
+              "LoaderPinwheelIcon"
+            ],
+            "message": "Use Spinner from @/components/ui/spinner. It is Tape's reel, so every loading mark looks the same."
+          },
           {
             "name": "@/components/ui/toggle-group",
             "message": "Use Segmented from @/components/segmented. The shadcn ToggleGroup needs data-horizontal to round its ends, and Segmented sets it."

@@ -344,7 +344,7 @@ export async function runScheduledCollection(env: Env, scheduledAt: Date, collec
 export type RefreshOutcome = Awaited<ReturnType<typeof processClaim>> | 'busy' | 'capacity' | 'ended' | 'not_tracked';
 
 /** A refresh whose lease is held. The request that claimed it queues this, and the queue consumer runs it, so closing the browser cannot cancel the collection. */
-export type RefreshJob = { kind: 'refresh'; eventId: string; lease: Lease };
+export type RefreshJob = { kind: 'refresh'; eventId: string; lease: Lease; requestedBy?: string };
 /** What the collection queue carries: a manual refresh or a due collection. */
 export type CollectionJob = RefreshJob | DueJob;
 export type RefreshClaim = { outcome: 'busy' | 'capacity' | 'ended' | 'not_tracked' } | { outcome: 'claimed'; job: RefreshJob };

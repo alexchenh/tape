@@ -52,17 +52,19 @@ const age = (h: Harness) => h.sqlite.prepare("UPDATE chat_suggestions SET next_a
 const did = (h: Harness, actor: string, at = new Date().toISOString()) =>
   h.sqlite.prepare("INSERT INTO audit_log(at, actor, table_name, row_id, op) VALUES (?, ?, 'user_events', 'x', 'update')").run(at, actor);
 
-test('they are written again once a week old, for someone who did something that week', async () => {
+test('they are written again once a day old, for someone who did something that week', async () => {
   const h = chatHarness();
   h.script({ text: WRITTEN });
   await visit(h);
   const days = () => (Date.parse((h.sqlite.prepare('SELECT next_at AS at FROM chat_suggestions').get() as { at: string }).at) - Date.now()) / 86_400_000;
-  assert.ok(days() > 6.9 && days() <= 7);
+  assert.ok(days() > 0.9 && days() <= 1);
+  assert.doesNotMatch(lastPrompt(h), /shown to them last/);
   did(h, 'user:dev-alice');
   age(h);
   h.script({ text: WRITTEN.replaceAll('Alpha', 'Beta') });
   assert.deepEqual(await visit(h), PROMPTS);
   assert.equal((await visit(h))[0], 'What is the lowest ask for Beta?');
+  assert.match(lastPrompt(h), /shown to them last, so write different ones:\\n- What is the lowest ask for Alpha\?/);
 });
 
 test('after a week of nothing they stay as they are and no model is called', async () => {

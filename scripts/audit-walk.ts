@@ -97,6 +97,8 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
       if (await menu.count()) { await menu.click(); await audit(page, at('event menu open')); const stop = page.getByRole('menuitem', { name: 'Stop tracking' }); if (await stop.count()) { await stop.click(); await audit(page, at('event stop dialog')); } await dismiss(page); }
       const ticket = page.locator('#ticket-type');
       if (await ticket.count()) { await ticket.click(); await audit(page, at('ticket type open')); await dismiss(page); }
+      const listed = page.locator('[role=button][aria-label^="Edit alert"]').first();
+      if (await listed.count()) { await listed.click(); await audit(page, at('event edit alert dialog'), 'event edit alert'); await dismiss(page); }
       for (const name of [...EXTRA_EVENT_TABS, 'Alert']) { const tab = page.getByRole('tab', { name, exact: true }); if (await tab.count()) { await tab.click(); await audit(page, at('event ' + name.toLowerCase() + ' tab'), 'event ' + name.toLowerCase()); } }
       const snapshots = page.getByRole('button', { name: /^Snapshot history/ });
       if (await snapshots.count()) { await snapshots.click(); await audit(page, at('snapshot history open'), 'snapshot history'); }

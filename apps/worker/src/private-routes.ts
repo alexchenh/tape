@@ -28,8 +28,11 @@ export async function handlePrivateQueue(_batch: MessageBatch<unknown>, _env: En
 /** Keeps what else was read off an event's page. */
 export async function handlePrivatePage(_env: Env, _eventId: string, _page: Record<string, unknown>, _readAt: string): Promise<void> {}
 
-/** Work of this build's own on the quarter-hour tick. `at` is the tick's scheduled time. */
-export async function handlePrivateTick(_env: Env, _at: Date): Promise<void> {}
+/** Work of this build's own on the quarter-hour tick. `at` is the tick's scheduled time, and `due` the events it queued a snapshot of. */
+export async function handlePrivateTick(_env: Env, _at: Date, _due: string[]): Promise<void> {}
+
+/** Work of this build's own after a snapshot a person requested. */
+export async function handlePrivateRefresh(_env: Env, _eventId: string, _userId: string): Promise<void> {}
 
 export async function handlePrivateRoute(
   _request: Request,

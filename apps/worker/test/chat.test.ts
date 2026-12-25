@@ -172,6 +172,13 @@ test('an order book is drawn from Tape, for the ticket type asked for', async ()
   assert.deepEqual([book.ticketType, book.ticketTypes, book.rows.map((row: { side: string; priceCents: number }) => [row.side, row.priceCents])], ['GA', ['GA', 'VIP'], [['ask', 8950], ['bid', 7000]]]);
 });
 
+test('reading alerts tells the model they are already on screen', async () => {
+  const h = chatHarness();
+  h.script({ tool: 'list_alerts', input: {} }, { text: 'None yet.' });
+  await h.say('alice', CHAT);
+  assert.match(JSON.stringify(h.prompts.at(-1)), /on screen in a card/);
+});
+
 test('a chart keeps the peak a sample would miss, says which points are partial, and leaves out agent submissions', async () => {
   const h = chatHarness();
   const run = h.sqlite.prepare("INSERT INTO collection_runs(run_id, event_id, observation_id, observed_at, collected_started_at, collected_ended_at, status, collector_version, manifest_version, payload_hash, created_at) VALUES (?, 'alpha', ?, ?, 'x', 'x', ?, 't', 't', ?, 'x')");

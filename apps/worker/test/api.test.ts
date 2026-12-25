@@ -7,6 +7,7 @@ import { zonedLocalToIso } from '../src/events.ts';
 import { parseEventPage } from '../src/collector/event-page.ts';
 import type { D1Database, Env } from '../src/platform.ts';
 import { MIGRATIONS } from './support.ts';
+import { MAX_ACTIVE_EVENTS } from '../src/events.ts';
 
 function createDb() {
   const sqlite = new DatabaseSync(':memory:');
@@ -133,8 +134,8 @@ test('POST /api/events starts tracking a CrowdVolt event and rejects bad input',
   await fails({ ...valid, active: false }, 400, 'invalid_event');
 
   const insert = sqlite.prepare("INSERT INTO events(id, canonical_url, title, venue, starts_at, time_zone, collection_cutoff_at, active, created_at, updated_at) VALUES (?, ?, 't', 'v', '2099-01-01T00:00:00Z', 'UTC', '2099-01-01T07:00:00Z', 1, 'n', 'n')");
-  for (let i = 0; i < 24; i += 1) insert.run('fill-' + i, 'https://www.crowdvolt.com/event/fill-' + i);
-  await fails({ ...valid, url: 'https://www.crowdvolt.com/event/one-too-many' }, 409, 'too_many_events');
+  for (let i = 0; i < MAX_ACTIVE_EVENTS; i += 1) insert.run('fill-' + i, 'https://www.crowdvolt.com/event/fill-' + i);
+  await fails({ ...valid, url: 'https://www.crowdvolt.com/event/one-too-many' }, 409, 'tape_full');
   sqlite.close();
 });
 

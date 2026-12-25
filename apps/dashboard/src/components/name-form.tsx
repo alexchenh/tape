@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { HEADING_CLASS, STEP_CLASS, stepLabel, WelcomeFrame } from '@/components/welcome-frame';
+import { Spinner } from '@/components/ui/spinner';
 
 /** Shown once to a new sign-up, before anything else: a first name (required) and a last name (optional). */
 export function NameForm({ email, steps, preview, onSaved }: { email: string; steps: number | null; preview?: boolean; onSaved: () => void }) {
@@ -37,7 +37,7 @@ export function NameForm({ email, steps, preview, onSaved }: { email: string; st
         </Field>
         {save.isError && <p role="alert" className="text-sm text-destructive">Couldn’t save your name. Try again.</p>}
         <Field>
-          <Button type="submit" disabled={!first.trim() || save.isPending}>{save.isPending && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Continue</Button>
+          <Button type="submit" disabled={!first.trim() || save.isPending}>{save.isPending && <Spinner data-icon="inline-start" />}Continue</Button>
         </Field>
       </FieldGroup>
     </form>
