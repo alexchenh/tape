@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { alertSentence, alertStatus, MAX_ALERTS_PER_EVENT, MAX_DOLLARS, money, parseDollars, type Alert, type AlertDirection, type AlertRule, type AlertSide } from '@/lib/alerts';
 import { Spinner } from '@/components/ui/spinner';
+import { useShowsMark } from '@/lib/price-marks';
 
 const ANY = '__any__';
 
@@ -130,7 +131,8 @@ export function EditAlertDialog({ eventId, eventTitle, ticketTypes, alert, onClo
 const rowId = (id: string) => 'alert-row-' + id;
 
 function AlertRow({ alert, removing, readOnly, onEdit, onRemove }: { alert: Alert; removing: boolean; readOnly: boolean; onEdit: () => void; onRemove: () => void }) {
-  return <Item variant="outline" size="sm" className={cn(!readOnly && 'cursor-pointer hover:bg-muted/50')} onClick={readOnly ? undefined : onEdit}>
+  const shows = useShowsMark(alert.id);
+  return <Item variant="outline" size="sm" {...shows} className={cn(!readOnly && 'cursor-pointer hover:bg-muted/50')} onClick={readOnly ? undefined : onEdit}>
     <ItemContent {...(!readOnly && { id: rowId(alert.id), role: 'button', tabIndex: 0, 'aria-label': 'Edit alert: ' + alertSentence(alert), 'aria-haspopup': 'dialog' as const, onKeyDown: (key: React.KeyboardEvent) => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); onEdit(); } } })}>
       <ItemTitle>{alertSentence(alert)}</ItemTitle>
       <ItemDescription>{alert.ticketType ?? 'Any ticket type'}</ItemDescription>
@@ -179,5 +181,8 @@ export function useEventAlerts({ eventId, eventTitle, ticketTypes, startType, tr
     </CardContent>
   </Card> : null;
 
-  return { form, list: <>{list}<EditAlertDialog eventId={eventId} eventTitle={eventTitle} ticketTypes={ticketTypes} alert={editing} onClose={() => { setEditingId(null); }} returnFocus={() => document.getElementById(rowId(edited.current))} /></> };
+  // The ones that can still fire, for the chart.
+  const waiting = tracking && !ended ? alerts ?? [] : [];
+
+  return { form, waiting, list: <>{list}<EditAlertDialog eventId={eventId} eventTitle={eventTitle} ticketTypes={ticketTypes} alert={editing} onClose={() => { setEditingId(null); }} returnFocus={() => document.getElementById(rowId(edited.current))} /></> };
 }

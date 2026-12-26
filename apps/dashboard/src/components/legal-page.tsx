@@ -19,11 +19,13 @@ export function LegalPage({ document: text, contact }: { document: LegalDocument
       </CardHeader>
       <CardContent className="flex flex-col gap-6 text-sm leading-relaxed">
         {text.sections.map((section) => <section key={section.heading} className="flex flex-col gap-2">
+          {/* oxlint-disable-next-line react/forbid-elements -- a section of a written document */}
           <h2 className="text-base font-semibold">{section.heading}</h2>
           {section.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           {section.list && <ul className="flex list-disc flex-col gap-1 pl-5">{section.list.map((item) => <li key={item}>{item}</li>)}</ul>}
         </section>)}
         <section className="flex flex-col gap-2">
+          {/* oxlint-disable-next-line react/forbid-elements -- a section of a written document */}
           <h2 className="text-base font-semibold">Contact</h2>
           <p>Write to <TextLink href={'mailto:' + contact}>{contact}</TextLink>.</p>
         </section>

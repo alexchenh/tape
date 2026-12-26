@@ -47,6 +47,13 @@
             "message": "Use Segmented from @/components/segmented. The shadcn ToggleGroup needs data-horizontal to round its ends, and Segmented sets it."
           },
           {
+            "name": "@/components/tape-art",
+            "importNames": [
+              "StillTape"
+            ],
+            "message": "Use EmptyState from @/components/empty-state with kind=\"nothing-yet\". The still cassette means Tape has nothing recorded there, so only that kind draws it."
+          },
+          {
             "name": "react",
             "importNames": [
               "useEffect",
@@ -64,6 +71,10 @@
           {
             "element": "h1",
             "message": "Use Page from @/components/page. It gives every page the same heading and the same space under it."
+          },
+          {
+            "element": "h2",
+            "message": "Do not add a heading over a page or a tab. Page titles it, and each section is a Card with a CardTitle (DESIGN.md, Headings and titles). A heading inside a block of text takes a disable comment that says why."
           }
         ]
       }
@@ -86,6 +97,7 @@
     },
     {
       "files": [
+        "apps/dashboard/src/components/empty-state.tsx",
         "apps/dashboard/src/components/segmented.tsx"
       ],
       "rules": {

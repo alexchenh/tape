@@ -6,6 +6,7 @@ import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotoc
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { Env } from '../src/platform.ts';
 import { ADMIN_TOOLS, PUBLIC_TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { LIMITS } from '../src/limits.ts';
 import { createDb, loadEntry, memoryKv } from './support.ts';
 
 const entry = await loadEntry();
@@ -275,5 +276,18 @@ test('without the KV binding the dashboard and REST API still run and /mcp is of
   assert.equal((await s.fetchEntry('http://localhost/mcp', { method: 'POST', body: '{}' })).status, 404);
   assert.equal((await s.browser('member:alice')('/api/events')).status, 200);
   assert.equal((await s.browser('member:alice')('/api/oauth/consent?client_id=x')).status, 503);
+  s.sqlite.close();
+});
+
+test('app registration is bounded in size and in how often one address may do it', async () => {
+  const s = setup();
+  const register = (from: string, extra: Record<string, unknown> = {}) => s.fetchEntry('http://localhost/oauth/register', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': from },
+    body: JSON.stringify({ ...new TestApp().clientMetadata, ...extra })
+  });
+  assert.equal((await register('::1', { client_name: 'x'.repeat(20_000) })).status, 413);
+  for (let i = 0; i < LIMITS.oauthRegisterPerIp.limit; i++) assert.equal((await register('127.0.0.1')).status, 201);
+  assert.equal((await register('127.0.0.1')).status, 429);
+  assert.equal((await register('::1')).status, 201);
   s.sqlite.close();
 });

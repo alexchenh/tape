@@ -91,6 +91,7 @@ function TableView({ name, rows, ready }: { name: string; rows: number | undefin
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
         {/* On a phone the table picker above already shows the name. */}
+        {/* oxlint-disable-next-line react/forbid-elements -- names the open table beside its picker */}
         <h2 className="sr-only truncate font-mono text-base font-medium lg:not-sr-only">{name}</h2>
         {page ? <p className="text-sm text-muted-foreground">{pluralize('row', rows ?? page.total, true)} · {pluralize('column', page.columns.length, true)}</p> : <Skeleton className="h-5 w-32" />}
       </div>

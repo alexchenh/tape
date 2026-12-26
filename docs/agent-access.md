@@ -17,7 +17,7 @@ API tokens are the fallback for the CLI, scripts and clients that cannot sign in
 The MCP server follows the MCP authorization spec, so a client needs only the URL, `https://<your-tape-host>/mcp`:
 
 - The client reads the protected resource metadata (RFC 9728, `/.well-known/oauth-protected-resource/mcp`) and the authorization server metadata (RFC 8414, `/.well-known/oauth-authorization-server`).
-- It registers itself (dynamic client registration, RFC 7591, `POST /oauth/register`), then sends your browser to `/authorize` with a PKCE S256 challenge (OAuth 2.1; the implicit flow and plain PKCE are off).
+- It registers itself (dynamic client registration, RFC 7591, `POST /oauth/register`), then sends your browser to `/authorize` with a PKCE S256 challenge (OAuth 2.1; the implicit flow and plain PKCE are off). Registration needs no account, so it is limited to 20 an hour from one address, 60 an hour in all, and 16 KB each.
 - If you are not signed in to Tape you sign in first and come back. The consent page shows the app's name, the host its tokens are sent to (with a warning for an app on your own computer) and what it can and cannot do. You allow or deny.
 - The app trades the code for an access token (one hour) and a refresh token (idle for 30 days it lapses; 90 days at most). Refresh tokens rotate.
 
@@ -93,7 +93,8 @@ An admin's connections also get these. The role is read on every request. For an
 | `list_audit_log` | Who changed what, newest first | `GET /api/audit` |
 | `list_tables` | Every database table and its row count | `GET /api/admin/data` |
 | `read_table` | One page of a table's rows, with search and sort. Credentials read as `[hidden]` | `GET /api/admin/data/:table` |
-| `list_chat_feedback` | Ratings and notes on the in-app chat's answers, with the question and answer | `GET /api/admin/chat-feedback` |
+| `list_chat_feedback` | Ratings and notes on the in-app chat's answers, with the question and answer, and what was done about each | `GET /api/admin/chat-feedback` |
+| `update_chat_feedback` | Mark a rating done or open again, and note what was done | `PATCH /api/admin/chat-feedback/{id}` |
 | `get_coverage` | When each event was last collected, and recent gaps | `GET /api/coverage` |
 | `set_global_collection` | Pause or resume collection for everyone | `POST /api/collector-state` |
 | `set_event_schedule` | Pause one event, or collect it faster | `POST /api/events/:id/schedule` |
@@ -115,7 +116,7 @@ pnpm tape book <event-id>
 pnpm tape history <event-id>
 pnpm tape pause   # and: resume, untrack <id>, schedule <id>
 
-pnpm tape alerts [<event-id>]
+pnpm tape alerts [<event-id>] [--event <name>]
 pnpm tape alert <event-id> ask below 120 --type "General Admission"   # best ask, at or below $120.00
 pnpm tape edit-alert <event-id> <alert-id> bid above 90                # replaces the whole rule
 pnpm tape delete-alert <event-id> <alert-id>
@@ -125,7 +126,7 @@ pnpm tape read <notification-id>   # and: read-all
 # Admin only. archive-user changes nothing without --confirm.
 pnpm tape users
 pnpm tape archive-user <user-id>   # then add --confirm
-pnpm tape audit --table users      # and: coverage, chat-feedback, pause-all, resume-all, restore-user, rename-user
+pnpm tape audit --table users      # and: coverage, chat-feedback, chat-feedback-update, pause-all, resume-all, restore-user, rename-user
 pnpm tape tables                   # database tables and row counts
 pnpm tape table events --search <text> --sort starts_at --asc --limit 20
 pnpm tape event-schedule <id> -,-,-,-,60,15   # or pause, resume

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import { DrawerHeading } from '@/components/drawer-heading';
+import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -16,6 +17,7 @@ export function EventActions({ actions, pending, value, onValueChange }: Props) 
   return <Tabs data-horizontal="" value={value} onValueChange={(next) => { onValueChange(String(next)); }} className="min-w-0 gap-4">
     {pending ? <Skeleton className="h-8 w-full" aria-hidden /> : actions.length > 1
       ? <TabsList className="w-full">{actions.map((action) => <TabsTrigger key={action.value} value={action.value}>{action.label}</TabsTrigger>)}</TabsList>
+      // oxlint-disable-next-line react/forbid-elements -- stands where the tabs would, when there is only one
       : <h2 className="text-base font-medium">{actions[0]?.label}</h2>}
     {actions.map((action) => <TabsContent key={action.value} value={action.value}>{action.element}</TabsContent>)}
   </Tabs>;
@@ -30,7 +32,7 @@ export function EventActionBar({ title, open, onOpenChange, ...props }: Props & 
     </div>
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
-        <DrawerHeader><DrawerTitle>{title}</DrawerTitle></DrawerHeader>
+        <DrawerHeading title={title} />
         <div className="overflow-y-auto px-4 pb-6"><EventActions {...props} /></div>
       </DrawerContent>
     </Drawer>

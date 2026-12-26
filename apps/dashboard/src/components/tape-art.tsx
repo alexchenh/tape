@@ -76,7 +76,8 @@ export function TurningTape({ className }: { className?: string }) {
 /** What the tape shows on an empty state: nothing recorded yet, or a price on its way to a target. */
 const STILL_LINES = {
   flat: <path d="M46 30h28" />,
-  target: <><path d="M46 23h28" strokeDasharray="2 3" /><path d="M46 38l5-3 4 2 5-8 4 2 5-9 5-3" /></>,
+  // The price stops short of the dashed target, with a dot where it is now.
+  target: <><path d="M46.5 22h27" strokeDasharray="2 3" /><path d="M47 39l5-3 4 2 5-6 4 2 5-5" /><circle cx="71" cy="28.6" r="1.6" fill="currentColor" /></>,
 };
 
 /** The cassette above an empty state. It holds still. */

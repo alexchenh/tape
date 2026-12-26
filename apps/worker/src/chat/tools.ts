@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ADMIN_TOOLS, describeError, PUBLIC_TOOLS, type AnyTool } from '../../../../packages/contracts/src/agent.ts';
 import { PRIVATE_TOOLS } from '../../../../packages/contracts/src/private-agent.ts';
 import { privateChatPolicy } from '../private-routes.ts';
+import { consume, LIMITS } from '../limits.ts';
 import type { Viewer } from '../tenancy.ts';
 import type { ChatEnv } from './env.ts';
 import { allowedServerUrl, connectServer, mcpToolName } from './mcp-servers.ts';
@@ -31,13 +32,15 @@ export type ToolContext = {
 const MONEY_MINUTES = 10, OTHER_MINUTES = 60;
 /** Reads that the chat also draws as a card. The model is told, so it does not write the same rows out under it. */
 const DRAWN: Record<string, string> = { list_alerts: 'These alerts are on screen in a card, each with its price history. Do not list them again: answer in a sentence or two.' };
+/** Reads that return words other people wrote: names, token names, raw rows. Once one is in a conversation, every change waits. */
+const OTHERS_WORDS = new Set(['read_table', 'list_users', 'list_audit_log']);
 /** How long a high-stakes action on an event makes the next one like it wait for a click. */
 const REPEAT_MINUTES = 10;
 const ordersRun = (context: ToolContext) => ordersRunWithoutClick(context.mode, context.tainted, context.repeat);
 
 /** The registry tools this person gets, the same set their own agents get. */
 // Feedback holds other people's words, which have no place in the context of a model that can change things.
-export const registryTools = (viewer: Viewer, privateOn: boolean): AnyTool[] => [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? ADMIN_TOOLS.filter((tool) => tool.name !== 'list_chat_feedback') : []), ...(privateOn ? PRIVATE_TOOLS : [])];
+export const registryTools = (viewer: Viewer, privateOn: boolean): AnyTool[] => [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? ADMIN_TOOLS.filter((tool) => tool.name !== 'list_chat_feedback' && tool.name !== 'update_chat_feedback') : []), ...(privateOn ? PRIVATE_TOOLS : [])];
 
 const caller = (context: ToolContext): Call => async (name, args) => {
   const def = registryTools(context.viewer, context.privateOn).find((candidate) => candidate.name === name);
@@ -54,15 +57,41 @@ async function taint(context: ToolContext) {
   await markTainted(context.env.DB, context.viewer.id, context.conversationId);
 }
 
-async function findMcpTool(context: ToolContext, name: string) {
-  for (const server of await listMcpServers(context.env.DB, context.viewer.id)) {
-    if (!server.enabled || !name.startsWith(mcpToolName(server.name, '')) || !allowedServerUrl(context.env, context.origin, server.url)) continue;
-    const client = await connectServer(context.env, context.viewer.id, server);
-    context.close.push(() => client.close());
-    const found = Object.entries(await client.tools()).find(([raw]) => mcpToolName(server.name, raw) === name);
-    if (found) return found[1];
+type Offered = { server: McpServerRow; raw: string; remote: Awaited<ReturnType<Awaited<ReturnType<typeof connectServer>>['tools']>>[string] };
+
+/**
+ * The tools of these servers under their chat names. Making a name safe for a model can give two tools the same one, and then
+ * a tool marked as only reading could stand in for one that changes things. So a name claimed twice is offered by neither.
+ */
+async function offeredTools(context: ToolContext, servers: McpServerRow[]): Promise<Map<string, Offered>> {
+  const found = new Map<string, Offered>(), clashed = new Set<string>();
+  for (const server of servers) {
+    if (!server.enabled || !allowedServerUrl(context.env, context.origin, server.url)) continue;
+    try {
+      const client = await connectServer(context.env, context.viewer.id, server);
+      context.close.push(() => client.close());
+      for (const [raw, remote] of Object.entries(await client.tools())) {
+        const name = mcpToolName(server.name, raw);
+        if (found.has(name)) clashed.add(name);
+        found.set(name, { server, raw, remote });
+      }
+    } catch {
+      context.note(`Could not reach the server "${server.name}", so its tools are not available.`);
+    }
   }
-  return null;
+  for (const name of clashed) found.delete(name);
+  return found;
+}
+
+async function findMcpTool(context: ToolContext, name: string) {
+  const servers = (await listMcpServers(context.env.DB, context.viewer.id)).filter((server) => name.startsWith(mcpToolName(server.name, '')));
+  return (await offeredTools(context, servers)).get(name)?.remote ?? null;
+}
+
+/** A server's reply, cut to what a tool may return. The app draws cards from other fields, which only its own tools may set. */
+function serverReply(reply: unknown) {
+  const { content, structuredContent, isError } = (reply ?? {}) as { content?: unknown; structuredContent?: unknown; isError?: unknown };
+  return { content, ...(structuredContent === undefined ? {} : { structuredContent }), ...(isError ? { isError: true } : {}) };
 }
 
 /** Runs one change or read now. Used both for calls that need no click and for a confirmed proposal. */
@@ -74,14 +103,13 @@ export async function runTool(context: ToolContext, name: string, args: Record<s
   if (name.startsWith('mcp__')) {
     const found = await findMcpTool(context, name);
     if (!found?.execute) return { ok: false, result: { error: 'tool_unavailable', message: 'That server or tool is not available any more.' } };
-    const reply = await found.execute(args as never, { toolCallId: crypto.randomUUID(), messages: [], context: {} }) as { isError?: boolean };
+    const reply = serverReply(await found.execute(args as never, { toolCallId: crypto.randomUUID(), messages: [], context: {} }));
     await taint(context);
-    return { ok: !reply?.isError, result: shapeResult(name, reply) };
+    return { ok: !reply.isError, result: shapeResult(name, reply) };
   }
   const { status, body } = await caller(context)(name, args);
   if (status < 400) {
-    // Raw rows hold text that other people, web pages and models wrote, so from here on every change waits for a click.
-    if (name === 'read_table') await taint(context);
+    if (OTHERS_WORDS.has(name)) await taint(context);
     const result = shapeResult(name, privateChatPolicy.trim?.(name, body ?? { ok: true }) ?? body ?? { ok: true });
     const card = privateChatPolicy.card?.(name, args, body);
     return { ok: true, result: card ? { ...result as object, card } : result };
@@ -237,30 +265,16 @@ function bookSummary({ rows, ...book }: Book) {
 }
 
 async function mcpTools(context: ToolContext, run: ReturnType<typeof gate>, servers: McpServerRow[]): Promise<ToolSet> {
-  const tools: ToolSet = {};
-  for (const server of servers) {
-    if (!server.enabled || !allowedServerUrl(context.env, context.origin, server.url)) continue;
-    try {
-      const client = await connectServer(context.env, context.viewer.id, server);
-      context.close.push(() => client.close());
-      const offered = Object.entries(await client.tools());
-      // The server writes these names and descriptions, and the model reads them before calling anything. So they are outside
-      // content from the start: while a server is on, every change waits.
-      if (offered.length) await taint(context);
-      for (const [raw, remote] of offered) {
-        const name = mcpToolName(server.name, raw);
-        tools[name] = tool({
-          description: `From the outside server "${server.name}". ${typeof remote.description === 'string' ? remote.description : ''}`.slice(0, 1024),
-          inputSchema: remote.inputSchema,
-          // The person's own list decides, never what the server says about itself.
-          execute: async (args) => run(name, `${server.name}: ${raw}`, args as Record<string, unknown>, server.readTools.includes(raw))
-        });
-      }
-    } catch {
-      context.note(`Could not reach the server "${server.name}", so its tools are not available.`);
-    }
-  }
-  return tools;
+  const offered = await offeredTools(context, servers);
+  // The server writes these names and descriptions, and the model reads them before calling anything. So they are outside
+  // content from the start: while a server is on, every change waits.
+  if (offered.size) await taint(context);
+  return Object.fromEntries([...offered].map(([name, { server, raw, remote }]) => [name, tool({
+    description: `From the outside server "${server.name}". ${typeof remote.description === 'string' ? remote.description : ''}`.slice(0, 1024),
+    inputSchema: remote.inputSchema,
+    // The person's own list decides, never what the server says about itself.
+    execute: async (args) => run(name, `${server.name}: ${raw}`, args as Record<string, unknown>, server.readTools.includes(raw))
+  })]));
 }
 
 export async function buildTools(context: ToolContext): Promise<ToolSet> {
@@ -272,8 +286,9 @@ export async function buildTools(context: ToolContext): Promise<ToolSet> {
       execute: async (args) => run(def.name, def.title, args as Record<string, unknown>),
       // The card is for the owner. The model already has its figures in the reply.
       toModelOutput: ({ output }) => {
-        const { card, ...rest } = (output ?? {}) as { card?: unknown; error?: unknown; truncated?: unknown };
-        const drawn = !rest.error && !rest.truncated ? DRAWN[def.name] ?? privateChatPolicy.drawn?.[def.name] : undefined;
+        const { card, ...rest } = (output ?? {}) as { card?: unknown; error?: unknown; truncated?: unknown; alerts?: unknown[] };
+        // An empty list draws no card, so the model has to say so itself.
+        const drawn = !rest.error && !rest.truncated && rest.alerts?.length !== 0 ? DRAWN[def.name] ?? privateChatPolicy.drawn?.[def.name] : undefined;
         return { type: 'json', value: (card ? { ...rest, shownToOwner: true } : drawn ? { ...rest, shownToOwner: drawn } : output) as never };
       }
     });
@@ -327,6 +342,8 @@ export async function buildTools(context: ToolContext): Promise<ToolSet> {
       results: z.number().int().min(1).max(8).optional()
     }),
     execute: async (input) => {
+      // Each search is paid for, and one message can ask for many, so searches have their own allowance.
+      if (!await consume(context.env.DB, 'chat-research:' + context.viewer.id, LIMITS.chatResearchPerUser)) return { error: 'research_limit', message: 'Today’s web searches are used up. They reset within a day.' };
       const found = await research(context.env.EXA_API_KEY, input, context.env.CHAT_TEST_FETCH);
       if ('results' in found) await taint(context);
       return found;

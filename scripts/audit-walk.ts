@@ -30,7 +30,10 @@ export async function walk({ base, device = DESKTOP, trackEvent = false }: { bas
   const browser = await openBrowser();
   for (const role of ['admin', 'member']) {
     const page = await (await browser.newContext(device)).newPage();
-    const go = async (path: string) => { await page.goto(`${base}/api/dev/signin?as=${role}&next=${path}`); await page.waitForTimeout(1000); };
+    // A page still loading is not the view yet: its message box is disabled and its rows are placeholders about to be replaced.
+    // The wait gives up quietly, as a placeholder that never leaves is the loading audit's to report.
+    const loaded = () => page.waitForFunction(() => ![...document.querySelectorAll('[data-slot=skeleton]')].some((el) => el.checkVisibility()), null, { timeout: 15_000 }).catch(() => {});
+    const go = async (path: string) => { await page.goto(`${base}/api/dev/signin?as=${role}&next=${path}`); await page.waitForTimeout(1000); await loaded(); };
     const at = (name: string) => `${role}: ${name}`;
     await go('/');
     const events = ((await (await page.request.get(`${base}/api/events?scope=all`)).json()) as { events?: EventRow[] }).events ?? [];

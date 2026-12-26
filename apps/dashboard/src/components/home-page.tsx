@@ -19,8 +19,7 @@ import { CollapsibleCard } from '@/components/collapsible-card';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
 import { EventPicker, type PickableEvent } from '@/components/event-picker';
 import { pickableEvents } from '@/lib/pick-events';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { StillTape } from '@/components/tape-art';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { whereWhen } from '@/lib/short-when';
 import { PriceChange } from '@/components/price-change';
 import { overviewQuery } from '@/lib/overview-query';
@@ -28,6 +27,7 @@ import { activeFilterCount, allEndedHidden, chartSubtitle, clearFilters, myEvent
 import { OverviewEventSelector } from '@/components/overview-event-selector';
 import { Page } from '@/components/page';
 import { cn } from '@/lib/utils';
+import { EmptyState } from '@/components/empty-state';
 
 const money = (cents: number | null) => cents === null ? '—' : '$' + (cents / 100).toFixed(2);
 const dollars = (cents: number) => '$' + Math.round(cents / 100).toLocaleString();
@@ -110,7 +110,7 @@ function OverviewControls({ filters, ticketType, metric, range, venues, cityOpti
 }
 
 /** `bids` is set in Both mode: each event gets its ask line (solid) and bid line (dashed) in one color. */
-function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = false, allEnded = false }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series) => void; height?: 'card' | 'fill'; emptySelection?: boolean; allEnded?: boolean }) {
+function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = false, allEnded = false, onClearFilters }: { series: Series[]; bids?: Series[]; focus: string | null; onOpen: (series: Series) => void; height?: 'card' | 'fill'; emptySelection?: boolean; allEnded?: boolean; /** Given when filters are set, so an empty chart can offer to drop them. */ onClearFilters?: () => void }) {
   const bidOf = (item: Series) => bids?.find((candidate) => candidate.id === item.id);
   // Hovering a dot shows that dot's price. The chart's own tooltip follows the x position, so events whose snapshots share a time would show the wrong one.
   const [hover, setHover] = useState<{ id: string; key: string; value: number; row: Record<string, number | string>; x: number; y: number } | null>(null);
@@ -143,7 +143,11 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
           <EmptyDescription>Choose up to 5 events below.</EmptyDescription>
         </EmptyHeader>
       </Empty>
-      : <p className="py-16 text-center text-sm text-muted-foreground">No snapshots match these filters.</p>;
+      : onClearFilters
+      ? <EmptyState kind="filtered" className={cn('border-0 p-4', height === 'fill' ? 'min-h-0 flex-1' : 'h-80')} title="No snapshots match these filters">
+        <Button variant="outline" onClick={onClearFilters}>Clear filters</Button>
+      </EmptyState>
+      : <p className="py-16 text-center text-sm text-muted-foreground">No snapshots in this range.</p>;
     return height === 'fill' ? <div className="flex min-h-0 w-full flex-1 flex-col">{message}</div> : message;
   }
   const domain = priceDomain(drawn, bids);
@@ -268,6 +272,9 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
   const chartSeries = charted.filter((item) => chartedIds.has(item.id));
   const chartBids = bids?.filter((item) => chartedIds.has(item.id));
   const colorById = new Map(chartSeries.map((item, index) => [item.id, PALETTE[index % PALETTE.length]]));
+  // Unlike the menu's Clear filters, this one drops the search too, or the button could leave the screen as empty as it found it.
+  const narrowed = !!filters.query.trim() || filters.venue !== null || filters.cities !== null;
+  const onClearFilters = narrowed ? () => { setFilters(DEFAULT_FILTER_STATE); } : undefined;
   const toggleEvent = (id: string) => setEventSelection({ key: selectionKey, selection: toggleEventSelection(currentSelection, id, charted, bids) });
   const deselectAllEvents = () => setEventSelection({ key: selectionKey, selection: { kind: 'empty' } });
   const resetEvents = () => {
@@ -280,17 +287,12 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
   if (data && data.events.length === 0) return <Page title="Overview">
     {eventsLoading ? <Skeleton className="h-64 w-full" aria-hidden />
       : events.length === 0 && pickableEvents(allEvents).length > 0 ? <div className="mx-auto w-full max-w-md"><EventPicker events={allEvents} onDone={() => {}} /></div>
-      : <Empty className="border">
-      <EmptyHeader>
-        <EmptyMedia><StillTape line="flat" /></EmptyMedia>
-        <EmptyTitle>You aren’t tracking any events yet</EmptyTitle>
-        <EmptyDescription>Pick an event others track, or search for one by artist, event or venue.</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent className="flex-row justify-center">
+      : <EmptyState kind="nothing-yet" className="border" title="You aren’t tracking any events yet" description="Pick an event others track, or search for one by artist, event or venue.">
+      <div className="flex justify-center gap-2">
         <Button render={<a href="/events" />}>Browse events</Button>
         <Button variant="outline" render={<a href={TRACK_EVENT_HREF} />}>Add event</Button>
-      </EmptyContent>
-    </Empty>}
+      </div>
+    </EmptyState>}
   </Page>;
 
   return <Page title="Overview">
@@ -308,7 +310,7 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
         </CardAction>
       </CardHeader>
       <CardContent>
-        {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
+        {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} emptySelection={noEventsSelected} allEnded={allEnded} onClearFilters={onClearFilters} /> : error ? null : <><Skeleton className="h-80 w-full" aria-label="Loading price history" /><Skeleton className="mx-auto mt-2 h-7 w-64 max-w-full" aria-hidden /></>}
         {eventSelector}
       </CardContent>
     </Card>
@@ -331,7 +333,7 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
           <div className="min-w-0 [&>div>input]:max-w-full [&>div>input]:sm:max-w-72"><OverviewControls {...controls} /></div>
           {error && <div role="alert" className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
           <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col overflow-hidden">
-            {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="fill" emptySelection={noEventsSelected} allEnded={allEnded} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
+            {chartData ? <Chart series={chartSeries} bids={chartBids} focus={focus !== null && chartedIds.has(focus) ? focus : null} onOpen={open} height="fill" emptySelection={noEventsSelected} allEnded={allEnded} onClearFilters={onClearFilters} /> : error ? null : <Skeleton className="h-full min-h-0 w-full" aria-label="Loading price history" />}
           </div>
           {eventSelector}
         </div>
@@ -343,7 +345,9 @@ export function HomePage({ events, allEvents, eventsLoading }: { events: Overvie
         <RowList>
           {upcoming.map((item) => <OverviewEventRow key={item.id} item={item} ticketType={ticketType} onFocusChange={setFocus} />)}
           {listLoading && <RowSkeletons />}
-          {data && !listLoading && !series.length && <p className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</p>}
+          {data && !listLoading && !series.length && (onClearFilters
+            ? <EmptyState kind="filtered" className="border-0" title="No events match these filters"><Button variant="outline" onClick={onClearFilters}>Clear filters</Button></EmptyState>
+            : <p className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No events match these filters.</p>)}
           {data && !listLoading && series.length > 0 && !upcoming.length && <p className="px-(--card-spacing) py-6 text-center text-sm text-muted-foreground">No upcoming events.</p>}
         </RowList>
       </CardContent>

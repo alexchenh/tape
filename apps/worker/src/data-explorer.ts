@@ -4,7 +4,9 @@ import { DATA_PAGE_MAX, DATA_PAGE_SIZE, HIDDEN_VALUE, type DataColumn, type Data
 import type { D1Database } from './platform.ts';
 
 /** A column, JSON key or URL parameter that holds a credential: a token or its hash, a password, a cookie, or a live browser's address. */
-const SECRET = /token(?!s$|_?id$|_?type$)|secret|password|cookie|authorization|session_?(id|token|state)|cdp|live_?view|api_?key/i;
+const SECRET = /token(?!s$|[-_.]?id$|[-_.]?type$)|secret|password|passwd|cookie|authorization|credential|session[-_.]?(id|token|state)|cdp|live[-_.]?view|(api|auth|access|private)[-_.]?key/i;
+/** Addresses that members type in and that often carry a key in the path. Only where one points is shown, and it is not searched. */
+const PLACE_ONLY = new Set(['chat_mcp_servers.url']);
 /** Long values are cut, so one huge row cannot make a page too big to send. */
 const MAX_CHARS = 20_000;
 
@@ -48,21 +50,26 @@ function maskUrl(text: string): string {
   if (!text.includes('://')) return text;
   return text
     .replace(/wss?:\/\/[^\s"'\\]+/gi, HIDDEN_VALUE)
-    .replace(/([?&])([^=&#\s"']*(?:key|token|secret|auth|sig|jwt|session|code|password)[^=&#\s"']*)=[^&#\s"'\\]*/gi, `$1$2=${HIDDEN_VALUE}`);
+    .replace(/(:\/\/)[^/?#@\s"'\\]+@/g, `$1${HIDDEN_VALUE}@`)
+    .replace(/([?&#])([^=&#\s"']*(?:key|token|secret|auth|sig|jwt|session|code|password)[^=&#\s"']*)=[^&#\s"'\\]*/gi, `$1$2=${HIDDEN_VALUE}`);
 }
 
 /**
- * The part of a column that search may match. It must not reach what the mask keeps back, or guessing a key letter by letter would
- * confirm it: so nothing of a JSON value, nothing from a websocket address on, and nothing from a URL's query on.
+ * The part of a column that search and sort may read. Matching what the mask keeps back would let someone spell it out letter by
+ * letter. The mask only changes JSON and text holding an address, so this reads nothing of JSON and stops before an address's `://`.
  */
 function searchText(column: string): string {
   const text = `CAST(${quoted(column)} AS TEXT)`;
-  const before = (mark: string) => `substr(${text}, 1, instr(${text}, '${mark}') - 1)`;
-  return `CASE WHEN substr(ltrim(${text}), 1, 1) IN ('{', '[') AND json_valid(${text}) THEN ''
-    WHEN instr(${text}, 'wss://') > 0 THEN ${before('wss://')}
-    WHEN instr(${text}, 'ws://') > 0 THEN ${before('ws://')}
-    WHEN instr(${text}, '://') > 0 AND instr(${text}, '?') > 0 THEN ${before('?')}
+  return `CASE WHEN substr(ltrim(${text}, ' ' || char(9, 10, 13)), 1, 1) IN ('{', '[') AND json_valid(${text}) THEN ''
+    WHEN instr(${text}, '://') > 0 THEN substr(${text}, 1, instr(${text}, '://') - 1)
     ELSE ${text} END`;
+}
+
+function placeOnly(value: unknown): string {
+  try {
+    const url = new URL(String(value));
+    return url.origin + (url.pathname === '/' && !url.search && !url.hash ? '' : '/' + HIDDEN_VALUE);
+  } catch { return HIDDEN_VALUE; }
 }
 
 function shown(value: unknown): DataRow[string] {
@@ -92,7 +99,7 @@ export async function readDataTable(db: D1Database, name: string, query: DataQue
     primaryKey: column.pk > 0,
     hidden: SECRET.test(column.name),
     // Search and sort stay off hidden columns and JSON, or matching could spell out what the mask keeps back.
-    searchable: !SECRET.test(column.name) && !/(_json|Json)$/.test(column.name)
+    searchable: !SECRET.test(column.name) && !/(_json|Json)$/.test(column.name) && !PLACE_ONLY.has(table.name + '.' + column.name)
   }));
 
   const searchable = columns.filter((column) => column.searchable);
@@ -104,7 +111,8 @@ export async function readDataTable(db: D1Database, name: string, query: DataQue
   const sort = searchable.find((column) => column.name === query.sort)?.name ?? null;
   const direction = query.direction === 'asc' ? 'asc' : 'desc';
   const newest = /WITHOUT\s+ROWID/i.test(table.sql) ? info.filter((column) => column.pk > 0).sort((a, b) => a.pk - b.pk).map((column) => quoted(column.name) + ' DESC').join(', ') : 'rowid DESC';
-  const order = sort ? `${quoted(sort)} ${direction === 'asc' ? 'ASC' : 'DESC'}, ${newest}` : newest;
+  // Text sorts by what search may read, so the order of the rows says no more than the rows do. Numbers sort as numbers.
+  const order = sort ? `CASE WHEN typeof(${quoted(sort)}) = 'text' THEN ${searchText(sort)} ELSE ${quoted(sort)} END ${direction === 'asc' ? 'ASC' : 'DESC'}, ${newest}` : newest;
 
   const limit = Math.min(Math.max(Math.trunc(query.limit || DATA_PAGE_SIZE), 1), DATA_PAGE_MAX);
   const offset = Math.max(Math.trunc(query.offset || 0), 0);
@@ -114,7 +122,7 @@ export async function readDataTable(db: D1Database, name: string, query: DataQue
   return {
     table: table.name,
     columns,
-    rows: rows.results.map((row) => Object.fromEntries(columns.map((column) => [column.name, column.hidden && row[column.name] !== null ? HIDDEN_VALUE : shown(row[column.name])]))),
+    rows: rows.results.map((row) => Object.fromEntries(columns.map((column) => [column.name, row[column.name] === null ? null : column.hidden ? HIDDEN_VALUE : PLACE_ONLY.has(table.name + '.' + column.name) ? placeOnly(row[column.name]) : shown(row[column.name])]))),
     total: Number(total?.n ?? 0),
     offset,
     limit,

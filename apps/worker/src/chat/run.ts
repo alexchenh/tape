@@ -10,6 +10,8 @@ import { buildTools, type ToolContext } from './tools.ts';
 /** The AI Gateway every model call goes through, for logs, caching and limits. */
 const GATEWAY_ID = 'tape';
 const MAX_STEPS = 8;
+/** The last step gets no tools, so an answer that used the others on lookups still ends in words. */
+const LAST_STEP = 'You have no tool calls left for this message. Answer now from what you have, and say what you could not check.';
 /** How often an answer being written looks for Stop. */
 const STOP_POLL_MS = 500;
 
@@ -91,12 +93,14 @@ export async function streamTurn({ context, conversation, settings, text, modelI
   });
 
   const short = (value: unknown) => (JSON.stringify(value) ?? '').slice(0, 600);
+  const system = await instructions(context, settings);
   const result = streamText({
     model: languageModel,
-    instructions: await instructions(context, settings),
+    instructions: system,
     messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
     tools,
     stopWhen: isStepCount(MAX_STEPS),
+    prepareStep: ({ stepNumber }) => stepNumber === MAX_STEPS - 1 ? { activeTools: [], instructions: `${system}\n\n${LAST_STEP}` } : undefined,
     maxOutputTokens: maxOutputTokens(effort),
     abortSignal: stop.signal,
     maxRetries: 1,

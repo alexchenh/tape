@@ -2,9 +2,10 @@ import { Area, AreaChart, CartesianGrid, usePlotArea, useXAxisScale, XAxis, YAxi
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { snapshotTicks, type PricePoint } from '../lib/chart-math';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
-import { StillTape } from '@/components/tape-art';
 import pluralize from 'pluralize';
+import { PriceMarks } from '@/components/price-marks';
+import type { PriceMark } from '@/lib/price-marks';
+import { EmptyState } from '@/components/empty-state';
 
 export type { PricePoint };
 
@@ -26,9 +27,9 @@ function SnapshotTicks({ times }: { times: number[] }) {
 }
 
 /** The chart is `h-64`, so the loading and empty states are too: the card does not change height when the history arrives. */
-export function PriceChart({ points, loading = false, onSelect }: { points: PricePoint[]; loading?: boolean; onSelect?: (id: string) => void }) {
+export function PriceChart({ points, loading = false, onSelect, marks = [] }: { points: PricePoint[]; loading?: boolean; onSelect?: (id: string) => void; /** Your own prices, drawn faintly across the chart. */ marks?: PriceMark[] }) {
   if (loading) return <Skeleton className="h-64 w-full" aria-label="Loading price history" />;
-  if (!points.length) return <Empty className="h-64 flex-none p-0"><EmptyHeader><EmptyMedia><StillTape line="flat" /></EmptyMedia><EmptyDescription>No snapshots with a bid or an ask to chart yet.</EmptyDescription></EmptyHeader></Empty>;
+  if (!points.length) return <EmptyState kind="nothing-yet" className="h-64 flex-none p-0" description="No snapshots with a bid or an ask to chart yet." />;
   const spanDays = (points[points.length - 1].at - points[0].at) / 86400e3;
   const fmtX = (t: number) => new Date(t).toLocaleString([], spanDays > 1 ? { month: 'short', day: 'numeric' } : { hour: 'numeric', minute: '2-digit' });
   const ticks = snapshotTicks(points.map((point) => point.at));
@@ -41,7 +42,7 @@ export function PriceChart({ points, loading = false, onSelect }: { points: Pric
       : <circle key={props.index} cx={props.cx} cy={props.cy} r={3.5} strokeWidth={2} style={{ stroke: color, fill: props.payload.partial ? 'var(--background)' : color }} />;
 
   return <div className="space-y-3">
-    <ChartContainer config={config} className="aspect-auto h-64 w-full" role="img" aria-label={'Best ask and best bid over time, ' + pluralize('snapshot', points.length, true)}>
+    <ChartContainer config={config} className="aspect-auto h-64 w-full" role="img" aria-label={'Best ask and best bid over time, ' + pluralize('snapshot', points.length, true) + marks.map((mark) => mark.onPoint ? '' : ', ' + mark.name).join('')}>
       <AreaChart data={points} margin={{ left: 4, right: 12, top: 8 }} style={onSelect ? { cursor: 'pointer' } : undefined}
         onClick={(state) => { const point = points[Number(state?.activeTooltipIndex)]; if (point) onSelect?.(point.id); }}>
         <defs>{(['askCents', 'bidCents'] as const).map((key) => <linearGradient key={key} id={'fill-' + key} x1="0" y1="0" x2="0" y2="1">
@@ -62,6 +63,7 @@ export function PriceChart({ points, loading = false, onSelect }: { points: Pric
         />} />
         <Area dataKey="bidCents" type="monotone" connectNulls fill="url(#fill-bidCents)" stroke="var(--color-bidCents)" strokeWidth={2} dot={dot('bidCents', 'var(--color-bidCents)')} activeDot={{ r: 5 }} />
         <Area dataKey="askCents" type="monotone" connectNulls fill="url(#fill-askCents)" stroke="var(--color-askCents)" strokeWidth={2} dot={dot('askCents', 'var(--color-askCents)')} activeDot={{ r: 5 }} />
+        <PriceMarks marks={marks} />
         <ChartLegend content={<ChartLegendContent />} />
       </AreaChart>
     </ChartContainer>

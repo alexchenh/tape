@@ -4,7 +4,7 @@ import { consume, LIMITS } from '../limits.ts';
 import { privateChatPolicy, privateToolsEnabled } from '../private-routes.ts';
 import type { Viewer } from '../tenancy.ts';
 import type { ChatEnv } from './env.ts';
-import { chatModel, effortSettings } from './models.ts';
+import { effortSettings, SUGGESTION_MODEL } from './models.ts';
 import { activeSince, claimSuggestions, getSuggestions, listMemories, recentQuestions, saveSuggestions } from './store.ts';
 
 /**
@@ -13,7 +13,6 @@ import { activeSince, claimSuggestions, getSuggestions, listMemories, recentQues
  * old and the person has done something in the past week.
  */
 
-const MODEL = chatModel('@cf/zai-org/glm-4.7-flash');
 const DAY = 86_400_000;
 const LONGEST = 60;
 /** A link or markup, which no prompt may carry. */
@@ -103,7 +102,7 @@ export async function refreshSuggestions(visit: Visit): Promise<void> {
   if (!await consume(env.DB, 'chat-suggestions:' + viewer.id, LIMITS.chatSuggestionsPerUser)) return;
   const data = await about(visit, reader(visit));
   if (!data) return;
-  const model = env.CHAT_TEST_MODEL ?? createAI({ binding: env.AI as never, id: 'tape' })(MODEL.id as never, { ...effortSettings(MODEL, 'none'), metadata: { purpose: 'suggestions' } });
+  const model = env.CHAT_TEST_MODEL ?? createAI({ binding: env.AI as never, id: 'tape' })(SUGGESTION_MODEL.id as never, { ...effortSettings(SUGGESTION_MODEL, 'none'), metadata: { purpose: 'suggestions' } });
   const instructions = systemPrompt(await privateToolsEnabled(env, viewer) ? privateChatPolicy.suggestionHint : undefined);
   // From much the same data a day later, it would write much the same three.
   const prompt = [data, section('Prompts shown to them last, so write different ones', last ?? [])].filter(Boolean).join('\n\n');

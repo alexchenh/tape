@@ -62,10 +62,31 @@ test('removing the rating or the chat removes the note', async () => {
   assert.deepEqual((await h.list()).feedback, []);
 });
 
+test('an admin marks a rating done with a note, and a rating that changes is open again', async () => {
+  const h = await answered('bob');
+  await h.rate(-1, 'Too long.');
+  const mark = async (body: unknown, identity = '1', id = h.runId) => {
+    const response = await h.fetcher('http://localhost/api/admin/chat-feedback/' + id, { method: 'PATCH', headers: { 'x-crowdvolt-dev-auth': identity, 'content-type': 'application/json', origin: 'http://localhost' }, body: JSON.stringify(body) });
+    return response.status;
+  };
+  const state = async () => (await h.list()).feedback!.map((entry) => [entry.doneAt !== null, entry.adminNote]);
+  assert.equal(await mark({ done: true, note: '  Shortened in the prompt.  ' }), 200);
+  assert.deepEqual(await state(), [[true, 'Shortened in the prompt.']]);
+  assert.deepEqual(await listFeedback(h.env.DB, 'dev-agent', true), []);
+  assert.equal(await mark({ done: false }), 200);
+  assert.deepEqual(await state(), [[false, 'Shortened in the prompt.']]);
+  await mark({ done: true });
+  await h.rate(-1, 'Still too long.');
+  assert.deepEqual(await state(), [[false, 'Shortened in the prompt.']]);
+  assert.equal(await mark({ done: true }, 'member:bob'), 403);
+  assert.equal(await mark({}), 400);
+  assert.equal(await mark({ done: true }, '1', 'no-such-run'), 404);
+});
+
 test('only the person who got the answer can rate it, only an admin reads the list, and the chat cannot', async () => {
   const h = await answered();
   assert.equal((await h.rate(-1, 'Not mine.', 'bob')).status, 404);
   assert.equal((await h.rate(-1, 'x'.repeat(2001))).status, 400);
   assert.equal((await h.list('member:alice')).status, 403);
-  assert.ok(!registryTools({ role: 'admin' } as Viewer, true).some((tool) => tool.name === 'list_chat_feedback'));
+  assert.ok(!registryTools({ role: 'admin' } as Viewer, true).some((tool) => tool.name.endsWith('_chat_feedback')));
 });

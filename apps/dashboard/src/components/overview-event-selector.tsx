@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldContent, FieldDescription, FieldLegend, FieldSet, FieldTitle } from '@/components/ui/field';
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
+import { DrawerHeading } from '@/components/drawer-heading';
+import { Drawer, DrawerClose, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { MAX_SELECTED_EVENTS, type Series } from '@/lib/overview';
 
@@ -58,12 +59,9 @@ export function OverviewEventSelector({ events, selectedIds, colorById, onToggle
         <ChevronDown data-icon="inline-end" aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent className="h-[min(88dvh,44rem)] max-h-[calc(100dvh-env(safe-area-inset-top))] rounded-t-xl pb-[max(env(safe-area-inset-bottom),1rem)]">
-        <div className="flex min-h-0 flex-1 flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)]">
-          <DrawerHeader className="p-0 text-left sm:text-left">
-            <DrawerTitle>Choose events</DrawerTitle>
-            <DrawerDescription>Select up to 5 events.</DrawerDescription>
-          </DrawerHeader>
-          <FieldSet className="mt-3 min-h-0 flex-1 gap-0">
+        <DrawerHeading title="Choose events" description="Select up to 5 events." />
+        <div className="flex min-h-0 flex-1 flex-col px-4">
+          <FieldSet className="min-h-0 flex-1 gap-0">
             <FieldLegend className="sr-only">Events</FieldLegend>
             <div className="min-h-0 flex-1 divide-y overflow-y-auto">
               {events.map((event) => {

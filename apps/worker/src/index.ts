@@ -27,7 +27,7 @@ import { avatarPath, detectImageType, MAX_AVATAR_BYTES, removeAvatar, saveAvatar
 import { nameState, parseProfile, saveProfile, setVisibility } from './profile.ts';
 import { publicOrigin } from './email-layout.ts';
 import { feedbackEmail } from './owner-emails.ts';
-import { listFeedback } from './chat/store.ts';
+import { listFeedback, markFeedback } from './chat/store.ts';
 import { createAlert, deleteAlert, listAllAlerts, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
@@ -150,7 +150,6 @@ async function queueFirstCollection(env: Env, eventId: string): Promise<AddColle
 }
 
 async function createEvent(request: Request, env: Env, viewer: Viewer) {
-  if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
   let body: unknown;
   try {
     body = await parseBody(request);
@@ -215,7 +214,6 @@ async function searchReply(env: Env, viewer: Viewer, found: FoundEvent[], cached
 }
 
 async function lookupEventApi(request: Request, env: Env, viewer: Viewer) {
-  if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
   let body: unknown;
   try {
     body = await parseBody(request);
@@ -252,9 +250,8 @@ async function lookupEventApi(request: Request, env: Env, viewer: Viewer) {
   return json({ ...details, lookupToken });
 }
 
-/** Joining an event someone else already tracks. It reads D1 only, so it never starts a browser. Not allowed while viewing as someone, since it would show their name. */
+/** Joining an event someone else already tracks. It reads D1 only, so it never starts a browser. */
 async function joinEventApi(eventId: string, env: Env, viewer: Viewer) {
-  if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
   const joined = await joinEvent(env.DB, viewer, eventId);
   if (joined === 'unavailable') return errorResponse(404, 'not_found');
   if (joined === 'already') return errorResponse(409, 'already_tracked');
@@ -276,7 +273,6 @@ const REFRESH_STATUS = { claimed: 202, busy: 409, capacity: 429, ended: 409, not
 async function alertsApi(request: Request, eventId: string, action: string, env: Env, viewer: Viewer) {
   const alertId = action.startsWith('alerts/') ? decodeURIComponent(action.slice('alerts/'.length)) : null;
   if (request.method === 'GET' && !alertId) return json({ alerts: await listAlerts(env.DB, viewer, eventId) }, { headers: { 'cache-control': 'no-store' } });
-  if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
   if (request.method === 'DELETE' && alertId) return await deleteAlert(env.DB, viewer, eventId, alertId) ? new Response(null, { status: 204 }) : errorResponse(404, 'not_found');
   if (request.method === 'POST' && !alertId) {
     const rule = parseAlertRule(await request.json().catch(() => null));
@@ -458,6 +454,15 @@ async function trackEventUrlApi(request: Request, env: Env, viewer: Viewer) {
   return createEvent(post('/api/events', details), env, viewer);
 }
 
+async function markFeedbackApi(request: Request, env: Env, viewer: Viewer, id: string) {
+  let body: unknown;
+  try { body = await parseBody(request); } catch { return errorResponse(400, 'invalid_json'); }
+  const { done, note } = (body ?? {}) as { done?: unknown; note?: unknown };
+  if ((done === undefined && note === undefined) || (done !== undefined && typeof done !== 'boolean') || (note !== undefined && (typeof note !== 'string' || note.length > 2000))) return errorResponse(400, 'invalid_feedback');
+  const marked = await markFeedback(env.DB, viewer.id, id, { done: done as boolean | undefined, note: (note as string | undefined)?.trim() }, new Date().toISOString());
+  return marked ? json(marked, { headers: { 'cache-control': 'no-store' } }) : errorResponse(404, 'not_found');
+}
+
 async function createTokenApi(request: Request, env: Env, viewer: Viewer) {
   let body: unknown;
   try { body = await parseBody(request); } catch { return errorResponse(400, 'invalid_json'); }
@@ -484,6 +489,8 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   const admin = viewer.role === 'admin';
   // A token reaches only the routes the agent tools use, whatever its owner's role.
   if (agentId && !tokenMayCall(request.method, url.pathname)) return errorResponse(403, 'token_forbidden');
+  // Viewing as someone is for looking. Nothing is changed or issued in their name, so nothing outlasts the view. Ending the view is the one write left.
+  if (viewer.impersonatedBy && request.method !== 'GET' && request.method !== 'HEAD' && url.pathname !== '/api/admin/impersonation/stop') return errorResponse(403, 'impersonating');
   // The in-app chat. Its tools come back through this router as the same person acting through an agent called `chat`, which holds them to the token allowlist, so the chat can never reach its own confirm route.
   const chatMatch = url.pathname.match(/^\/api\/chat\/(.+)$/);
   if (chatMatch && !agentId) return handleChat(request, env, viewer, { dispatch: (inner) => route(inner, rawEnv, viewer, 'chat', defer), defer });
@@ -495,7 +502,6 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
     return json({ email: viewer.email, role: viewer.role, ...names, ...(viewer.impersonatedBy ? { impersonatedBy: { email: viewer.impersonatedBy.email } } : {}) }, { headers: { 'cache-control': 'no-store' } });
   }
   if (url.pathname === '/api/me/profile' && request.method === 'POST') {
-    if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
     let body: unknown;
     try { body = await parseBody(request); } catch { return errorResponse(400, 'invalid_json'); }
     const parsed = parseProfile(body);
@@ -503,7 +509,6 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
     return await saveProfile(env.DB, viewer.id, parsed.profile) ? json({ saved: true }) : errorResponse(404, 'not_found');
   }
   if (url.pathname === '/api/me/visibility' && request.method === 'POST') {
-    if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
     let body: unknown;
     try { body = await parseBody(request); } catch { return errorResponse(400, 'invalid_json'); }
     const shown = body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).join() === 'shown' ? (body as { shown: unknown }).shown : null;
@@ -511,7 +516,6 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
     return await setVisibility(env.DB, viewer.id, shown) ? json({ shown }) : errorResponse(404, 'not_found');
   }
   if (url.pathname === '/api/me/avatar' && (request.method === 'POST' || request.method === 'DELETE')) {
-    if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
     if (request.method === 'DELETE') return await removeAvatar(env, viewer.id) ? json({ removed: true }) : errorResponse(404, 'not_found');
     if (!env.AVATARS) return errorResponse(503, 'avatars_unavailable');
     if (Number(request.headers.get('content-length') ?? 0) > MAX_AVATAR_BYTES) return errorResponse(413, 'avatar_too_large');
@@ -525,10 +529,9 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
   }
   const avatarMatch = url.pathname.match(/^\/api\/avatars\/(.+)$/);
   if (avatarMatch && request.method === 'GET') return serveAvatar(env, decodeURIComponent(avatarMatch[1]), Number(url.searchParams.get('size')));
-  if (url.pathname === '/api/alerts' && request.method === 'GET') return json(await listAllAlerts(env.DB, viewer), { headers: { 'cache-control': 'no-store' } });
+  if (url.pathname === '/api/alerts' && request.method === 'GET') return json(await listAllAlerts(env.DB, viewer, url.searchParams.get('event')?.trim() || null), { headers: { 'cache-control': 'no-store' } });
   if (url.pathname === '/api/notifications' && request.method === 'GET') return json(await listNotifications(env.DB, viewer), { headers: { 'cache-control': 'no-store' } });
   if (url.pathname === '/api/notifications/read' && request.method === 'POST') {
-    if (viewer.impersonatedBy) return errorResponse(403, 'impersonating');
     const body = await request.json().catch(() => ({})) as { id?: unknown } | null;
     const id = body?.id ?? null;
     if (id !== null && typeof id !== 'string') return errorResponse(400, 'invalid_notification');
@@ -619,7 +622,9 @@ export async function route(request: Request, rawEnv: Env, viewer: Viewer, agent
     return page ? json(page, { headers: { 'cache-control': 'no-store' } }) : notFound();
   }
   if (url.pathname === '/api/coverage' && request.method === 'GET') return admin ? coverageApi(env) : adminOnly();
-  if (url.pathname === '/api/admin/chat-feedback' && request.method === 'GET') return admin ? json({ feedback: await listFeedback(env.DB, viewer.id) }, { headers: { 'cache-control': 'no-store' } }) : adminOnly();
+  if (url.pathname === '/api/admin/chat-feedback' && request.method === 'GET') return admin ? json({ feedback: await listFeedback(env.DB, viewer.id, url.searchParams.get('open') === 'true') }, { headers: { 'cache-control': 'no-store' } }) : adminOnly();
+  const feedbackMatch = url.pathname.match(/^\/api\/admin\/chat-feedback\/([^/]+)$/);
+  if (feedbackMatch && request.method === 'PATCH') return admin ? markFeedbackApi(request, env, viewer, decodeURIComponent(feedbackMatch[1])) : adminOnly();
   if (url.pathname === '/api/collector-status' && request.method === 'GET') return statusApi(env, viewer);
   if (url.pathname === '/api/me/collection' && request.method === 'POST') return updateMyCollection(request, env, viewer);
   if (url.pathname === '/api/collector-state' && request.method === 'POST') return admin ? updateCollectorState(request, env) : adminOnly();

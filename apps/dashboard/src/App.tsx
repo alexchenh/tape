@@ -14,13 +14,15 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable, SortHeader, type Compact, type TableFeatures } from '@/components/data-table';
-import { shortWhen, whereWhen } from '@/lib/short-when';
+import { whereWhen } from '@/lib/short-when';
 import { PriceChart } from '@/components/price-chart';
+import { PriceMarkProvider } from '@/components/price-marks';
 import { CollapsibleCard } from '@/components/collapsible-card';
 import { useEventAlerts } from '@/components/alerts';
+import { alertMarks } from '@/lib/alerts';
 import { EventActionBar, EventActions } from '@/components/event-actions';
 import { AlertsPage } from '@/components/alerts-page';
-import { EventActivity, useEventActions, useExtraPages, useExtraSettings, useRowMark, useWelcomeStep } from '@/private-slots';
+import { EventActivity, useEventActions, useExtraPages, useBookRows, useExtraPriceMarks, useExtraSettings, useWelcomeStep } from '@/private-slots';
 import { Welcome } from '@/components/welcome';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
 import { CollectionSchedule, PausedBadge, useSchedule } from '@/components/collection-schedule';
@@ -237,7 +239,7 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
   const sideCount = (side: 'ask' | 'bid') => (book?.rows ?? []).filter((row) => row.side === side && row.ticketType === ticketType && row.status === 'available').length;
   const matchingHistory = useMemo(() => history.map(row => { const price = row.prices.find(p => p.ticketType === ticketType); return { ...row, buyPriceCents: price?.bestBidCents ?? null, sellPriceCents: price?.bestAskCents ?? null }; }), [history, ticketType]);
   const historyColumns = useMemo<ColumnDef<TableFeatures, HistoryEntry>[]>(() => [
-    { accessorKey: 'observedAt', header: ({ column }) => <SortHeader column={column} label="Observed" />, cell: ({ row }) => <span className={row.original.observationId === observationId ? 'font-semibold' : undefined}>{time(row.original.observedAt)}{row.original.source === 'agent' && <Badge variant="outline" className="ml-2">Agent</Badge>}</span>, filterFn: 'includesString' },
+    { accessorKey: 'observedAt', header: ({ column }) => <SortHeader column={column} label="Observed" />, cell: ({ row }) => <span className={cn('max-md:whitespace-nowrap', row.original.observationId === observationId && 'font-semibold')}>{time(row.original.observedAt)}{row.original.source === 'agent' && <Badge variant="outline" className="ml-2">Agent</Badge>}</span>, filterFn: 'includesString' },
     { accessorKey: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} />, filterFn: 'includesString' },
     { accessorKey: 'sellPriceCents', header: ({ column }) => <SortHeader column={column} label="Ask" />, cell: ({ row }) => <span className="tabular-nums">{money(row.original.sellPriceCents)}</span> },
     { accessorKey: 'buyPriceCents', header: ({ column }) => <SortHeader column={column} label="Bid" />, cell: ({ row }) => <span className="tabular-nums">{money(row.original.buyPriceCents)}</span> },
@@ -245,31 +247,18 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
   ], [observationId]);
 
   const openSnapshot = (id: string) => { navigate(eventHref(eventId, id, ticketType)); };
-  const compactHistory: Compact<(typeof matchingHistory)[number]> = {
-    sorts: [
-      { label: 'Newest', sorting: [{ id: 'observedAt', desc: true }] },
-      { label: 'Oldest', sorting: [{ id: 'observedAt', desc: false }] },
-      { label: 'Lowest ask', sorting: [{ id: 'sellPriceCents', desc: false }] },
-      { label: 'Highest bid', sorting: [{ id: 'buyPriceCents', desc: true }] }
-    ],
-    row: (entry) => ({
-      title: shortWhen(entry.observedAt),
-      value: money(entry.sellPriceCents) + ' ask',
-      note: money(entry.buyPriceCents) + ' bid',
-      // A full snapshot is the usual one, so only what differs is said.
-      details: [[entry.status === 'partial' && 'Partial', entry.source === 'agent' && 'Agent', entry.observationId === observationId && 'Shown above'].filter(Boolean).join(' · ')]
-    })
-  };
   const live = !!event?.tracking && !event.ended;
   // Until the event is known, hold room for what a tracked one has beside its chart.
   const beside = !event || live;
   const alerts = useEventAlerts({ eventId, eventTitle: event?.title ?? '', ticketTypes: priceTypes, startType: priceTypes.length > 1 ? ticketType : null, tracking: !!event?.tracking, ended: !!event?.ended });
   const extra = useEventActions({ eventId, ticketType, onPlaced: () => { setDrawerOpen(false); } });
-  const mark = useRowMark(eventId);
+  const orderMarks = useExtraPriceMarks(eventId, ticketType);
+  const marks = [...orderMarks, ...alertMarks(alerts.waiting, ticketType)];
   const actions = [...extra.actions, { value: 'alert', label: 'Alert', element: alerts.form }];
   const current = actions.some((item) => item.value === action) ? action : actions[0].value;
   const pricePoints = useMemo(() => toPricePoints(matchingHistory.filter((row) => row.source !== 'agent')), [matchingHistory]);
   const snapshot = book?.snapshot ?? null;
+  const bookRows = useBookRows(eventId, book?.rows ?? [], snapshot ? { observedAt: snapshot.observedAt, latest: !observationId } : null);
   const snapshotTime = snapshot ? new Date(snapshot.observedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No snapshot yet';
   return <div className={cn(isMobile && live && 'pb-20')}><Page title={event?.title ?? null}
     details={!event ? <><Skeleton className="h-5 w-64 max-w-full" /><Skeleton className="h-6 w-56 max-w-full" /></> : <>
@@ -303,14 +292,15 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
       <Metric loading={loading} label="Best visible ask" value={money(selectedPrice?.bestAskCents)} />
       <Metric loading={loading} label="Best visible bid" value={money(selectedPrice?.bestBidCents)} />
-      <Metric loading={loading} label="Open asks" value={String(sideCount('ask'))} />
-      <Metric loading={loading} label="Open bids" value={String(sideCount('bid'))} />
+      <Metric loading={loading} label="Open asks" value={book?.snapshot ? String(sideCount('ask')) : '—'} />
+      <Metric loading={loading} label="Open bids" value={book?.snapshot ? String(sideCount('bid')) : '—'} />
       <Metric loading={loading} small className="col-span-2 whitespace-nowrap lg:col-span-1" label={observationId ? 'Observed' : 'Latest full snapshot'} value={snapshotTime} openLabel={snapshotTime + ', open the collection schedule'} onOpen={() => { setScheduleOpen(true); }} badge={paused && <PausedBadge />} />
     </div>
+    <PriceMarkProvider>
     <div className={cn('grid grid-cols-1 items-start gap-6', beside && 'xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_auto_1fr]')}>
       <Card>
         <CardHeader><CardTitle>Bid and ask over time</CardTitle>{(loading || pricePoints.length > 0) && <CardDescription>Select a time to open its snapshot.</CardDescription>}</CardHeader>
-        <CardContent><PriceChart points={pricePoints} loading={loading} onSelect={openSnapshot} /></CardContent>
+        <CardContent><PriceChart points={pricePoints} loading={loading} onSelect={openSnapshot} marks={marks} /></CardContent>
       </Card>
       {/* What you can do here and what you have here. Beside the market on a wide screen, under the chart otherwise. */}
       <div className={cn('flex min-w-0 flex-col gap-4 empty:hidden', beside && 'xl:col-start-2 xl:row-span-3 xl:row-start-1')}>
@@ -324,14 +314,15 @@ function EventPage({ eventId, observationId, selectedType, join, event, collecti
         <CardContent>
           {!loading && !snapshot
             ? <p className="text-sm text-muted-foreground">No accepted snapshot yet.</p>
-            : <OrderBook key={(snapshot?.observationId ?? 'none') + ':' + ticketType} rows={book?.rows ?? []} ticketType={ticketType} loading={loading} mark={mark} />}
+            : <OrderBook key={(snapshot?.observationId ?? 'none') + ':' + ticketType} rows={bookRows} ticketType={ticketType} loading={loading} />}
         </CardContent>
       </Card>
       <CollapsibleCard title="Snapshot history" summary={loading ? <Skeleton className="h-5 w-24" /> : history.length === 0 ? 'No snapshots yet.' : history.length >= HISTORY_LIMIT ? HISTORY_LIMIT + '+ ' + pluralize('snapshot', HISTORY_LIMIT) : pluralize('snapshot', history.length, true)}>
-        <DataTable columns={historyColumns} compact={compactHistory} fold={{ rows: '@max-xl/table:hidden' }} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
+        <DataTable columns={historyColumns} fold={{ rows: '@max-xl/table:hidden' }} data={matchingHistory} filterColumn="observedAt" placeholder="Filter by date…" loading={loading} empty={'No snapshots yet.'} onRowClick={(entry) => { openSnapshot(entry.observationId); }}
           filters={[{ column: 'status', label: 'Status', options: [{ value: 'complete', label: 'Full' }, { value: 'partial', label: 'Partial' }] }]} initialSorting={[{ id: 'observedAt', desc: true }]} />
       </CollapsibleCard>
     </div>
+    </PriceMarkProvider>
     {live && isMobile && <EventActionBar title={event.title} actions={actions} pending={extra.pending} value={current} onValueChange={setAction} open={drawerOpen} onOpenChange={setDrawerOpen} />}
     <CollectionSchedule eventId={eventId} collecting={collecting} running={snapshotAction.running} canManage={isAdmin} onChanged={onRefreshed} open={scheduleOpen} onOpenChange={setScheduleOpen} />
   </Page></div>;

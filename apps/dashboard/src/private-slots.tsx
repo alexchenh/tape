@@ -1,14 +1,20 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { EventAction } from '@/components/event-actions';
+import type { PriceMark } from '@/lib/price-marks';
 import type { EXTRA_SETTINGS } from '@/private-paths';
 /** Places where a build can add its own panels. This copy renders nothing. */
 export function useEventActions(_props: { eventId: string; ticketType: string | null; onPlaced: () => void }): { actions: EventAction[]; pending: boolean } {
   return { actions: [], pending: false };
 }
 
-/** A label a build puts beside a price on an event's page. This copy adds none. */
-export function useRowMark(_eventId: string): () => string | null {
-  return () => null;
+/** Rows a build adds to an event's book. This copy adds none. */
+export function useBookRows<Row>(_eventId: string, rows: Row[], _snapshot: { observedAt: string; latest: boolean } | null): Row[] {
+  return rows;
+}
+
+/** Prices a build draws across an event's chart. This copy adds none. */
+export function useExtraPriceMarks(_eventId: string, _ticketType: string | null): PriceMark[] {
+  return [];
 }
 
 /** A build's own cards about what you have on an event. */

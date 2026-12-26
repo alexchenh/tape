@@ -207,6 +207,8 @@ async function mcpRoutes(request: Request, env: ChatEnv, viewer: Viewer, key: st
   if (!server) return notFound();
   if (sub === 'tools' && method === 'GET') {
     if (!allowedServerUrl(env, origin, server.url)) return errorResponse(400, 'server_url_not_allowed');
+    // Listing opens a connection to someone else's server, several requests each time.
+    if (!await consume(db, 'chat-mcp:' + userId, LIMITS.chatMcpPerUser)) return errorResponse(429, 'rate_limited');
     try {
       const client = await connectServer(env, userId, server);
       try {

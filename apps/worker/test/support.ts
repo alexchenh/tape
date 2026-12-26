@@ -97,8 +97,9 @@ export function createAuthHarness(extraEnv: Record<string, unknown> = {}) {
     const csrfToken = (await page.text()).match(/name="csrfToken" value="([^"]+)"/)![1];
     const cookie = page.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     message = '';
-    await call('/api/auth/signin/email', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrfToken, email, callbackUrl: 'https://tape.example/' }) });
-    const callback = await worker.fetch(new Request(message.match(/https:\/\/\S+/)![0], { headers: { cookie } }), env);
+    const sent = await call('/api/auth/signin/email', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrfToken, email, callbackUrl: 'https://tape.example/' }) });
+    const kept = [cookie, ...sent.headers.getSetCookie().map((value) => value.split(';')[0])].join('; ');
+    const callback = await worker.fetch(new Request(message.match(/https:\/\/\S+/)![0], { headers: { cookie: kept } }), env);
     return callback.headers.getSetCookie().map((value) => value.split(';')[0]).filter((value) => value.includes('session-token=')).join('; ');
   }
   const api = (cookie: string, path: string, init: RequestInit = {}) => call(path, { ...init, headers: { cookie, origin: 'https://tape.example', ...(init.headers || {}) } });

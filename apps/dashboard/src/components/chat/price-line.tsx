@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts';
+import { Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
-import { money, type AlertSide } from '@/lib/alerts';
+import { money, type AlertDirection, type AlertSide } from '@/lib/alerts';
 import { getJson } from '@/lib/api';
 import { priceSeries, type HistorySnapshot } from '@/lib/price-series';
 
@@ -17,12 +17,14 @@ type Props = {
   targetCents: number;
   /** What the dashed line is, such as "your alert". */
   targetName: string;
+  /** The side of the line a price has to reach, shaded. Left out, nothing is shaded. */
+  reach?: AlertDirection;
   /** What to say about where the latest price stands against it, or null for nothing. */
   note: (nowCents: number) => string | null;
 };
 
 /** One side's best price over time against the person's own price, small enough to sit in a row. */
-export function PriceLine({ eventId, ticketType, side, targetCents, targetName, note }: Props) {
+export function PriceLine({ eventId, ticketType, side, targetCents, targetName, reach, note }: Props) {
   const history = useQuery({
     queryKey: ['event-history', eventId],
     queryFn: () => getJson<{ history: HistorySnapshot[] }>('/api/events/' + encodeURIComponent(eventId) + '/history'),
@@ -43,10 +45,11 @@ export function PriceLine({ eventId, ticketType, side, targetCents, targetName, 
       <span><span className="text-muted-foreground">{config.cents.label} now </span><span className="font-medium">{money(now)}</span></span>
       {said && <span className="text-right text-muted-foreground">{said}</span>}
     </div>
-    <ChartContainer config={config} className="aspect-auto h-12 w-full" role="img" aria-label={`${config.cents.label} over time, now ${money(now)}, against ${targetName} at ${money(targetCents)}`}>
+    <ChartContainer config={config} className="aspect-auto h-12 w-full" role="img" aria-label={`${config.cents.label} over time, now ${money(now)}, against ${targetName} ${reach ? `of ${money(targetCents)} or ${reach}` : `at ${money(targetCents)}`}`}>
       <LineChart data={points} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
         <XAxis dataKey="at" type="number" scale="time" domain={['dataMin', 'dataMax']} hide />
         <YAxis domain={[low - pad, high + pad]} hide />
+        {reach && <ReferenceArea y1={reach === 'below' ? low - pad : targetCents} y2={reach === 'below' ? targetCents : high + pad} fill="var(--color-cents)" fillOpacity={0.14} stroke="none" />}
         <ReferenceLine y={targetCents} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
         <ChartTooltip cursor={false} content={<ChartTooltipContent
           labelFormatter={(_, items) => { const at = (items?.[0]?.payload as { at?: number } | undefined)?.at; return at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }}

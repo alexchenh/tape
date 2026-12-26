@@ -34,7 +34,7 @@ Usage: tape <command> [options]
   schedule <event-id>                   Show the collection schedule
   pause | resume                        Pause or resume collection for your events
   untrack <event-id>                    Stop tracking an event
-  alerts [<event-id>]                   List your price alerts (on one event, or on all of them)
+  alerts [<event-id>] [--event <name>]  List your price alerts (on one event, on events matching a name, or all)
   alert <event-id> <ask|bid> <below|above> <dollars> [--type <ticket type>]
                                         Email you when that price is reached
   edit-alert <event-id> <alert-id> <ask|bid> <below|above> <dollars> [--type <ticket type>]
@@ -54,7 +54,9 @@ Admin only:
   table <name> [--search <text>] [--sort <column>] [--asc] [--offset <n>] [--limit <n>]
                                         Read a table's rows, credentials hidden
   coverage                              When each event was last collected
-  chat-feedback                         Ratings and notes on chat answers (--json for the full text)
+  chat-feedback [--open]                Ratings and notes on chat answers (--json for the full text)
+  chat-feedback-update <id> [--done] [--reopen] [--note <text>]
+                                        Mark a rating done or open again, and note what was done
   pause-all | resume-all                Pause or resume collection for everyone
   event-schedule <event-id> <pause|resume|minutes>
                                         minutes: six values, - for the default, such as -,-,-,-,60,15
@@ -64,7 +66,7 @@ Config: TAPE_URL and TAPE_TOKEN, or the file saved by tape login (~/.config/tape
 Exit codes: 0 success, 1 the request failed, 2 bad usage or missing configuration.`;
 
 type Parsed = { positional: string[]; flags: Record<string, string | true> };
-const VALUE_FLAGS = new Set(['token', 'url', 'observation', 'type', 'table', 'row', 'actor', 'before', 'search', 'sort', 'offset', 'limit', ...PRIVATE_VALUE_FLAGS]);
+const VALUE_FLAGS = new Set(['event', 'token', 'url', 'observation', 'type', 'table', 'row', 'actor', 'before', 'search', 'sort', 'offset', 'limit', 'note', ...PRIVATE_VALUE_FLAGS]);
 
 function parse(argv: string[]): Parsed {
   const positional: string[] = [], flags: Record<string, string | true> = {};
@@ -153,7 +155,8 @@ const FORMATTERS: Record<string, (data: any) => string> = {
   restore_user: (data) => data.alreadyActive ? 'They were not archived.' : 'Restored.',
   rename_user: () => 'Name saved.',
   list_audit_log: (data) => data.entries.length === 0 ? 'No entries.' : pad([['ID', 'WHEN', 'WHO', 'CHANGE', 'ROW'], ...data.entries.map((e: any) => [e.id, e.at, e.actor, `${e.op} ${e.table}`, e.rowId])]) + (data.next ? `\nOlder: tape audit --before ${data.next}` : ''),
-  list_chat_feedback: (data) => data.feedback.length === 0 ? 'No feedback yet.' : data.feedback.map((f: any) => [`${f.at}  ${f.rating}  ${f.model}${f.mine ? '' : '  from ' + f.userId}`, f.note ? `  Note: ${f.note}` : '', f.question ? `  Asked: ${f.question.replace(/\s+/g, ' ').slice(0, 200)}` : '', f.answer ? `  Answer: ${f.answer.replace(/\s+/g, ' ').slice(0, 200)}` : ''].filter(Boolean).join('\n')).join('\n\n'),
+  list_chat_feedback: (data) => data.feedback.length === 0 ? 'No feedback yet.' : data.feedback.map((f: any) => [`${f.at}  ${f.rating}  ${f.model}${f.mine ? '' : '  from ' + f.userId}${f.doneAt ? '  done' : ''}`, `  ID: ${f.id}`, f.note ? `  Note: ${f.note}` : '', f.adminNote ? `  Done about it: ${f.adminNote}` : '', f.question ? `  Asked: ${f.question.replace(/\s+/g, ' ').slice(0, 200)}` : '', f.answer ? `  Answer: ${f.answer.replace(/\s+/g, ' ').slice(0, 200)}` : ''].filter(Boolean).join('\n')).join('\n\n'),
+  update_chat_feedback: (data) => data.doneAt ? 'Saved. Marked done.' : 'Saved. Still open.',
   list_tables: (data) => pad([['TABLE', 'ROWS'], ...data.tables.map((t: any) => [t.name, String(t.rows)])]),
   read_table: (data) => data.rows.length === 0 ? 'No rows.' : data.rows.map((row: any) => data.columns.map((column: any) => `${column.name}: ${String(row[column.name] ?? 'null').replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')).join('\n\n') + `\n\n${data.offset + 1}-${data.offset + data.rows.length} of ${data.total}`,
   get_coverage: (data) => pad([['ID', 'EVENT', 'LAST COLLECTED', 'PARTIAL'], ...data.events.map((e: any) => [e.eventId, e.title, e.latestObservedAt ?? '—', e.partialSnapshots ?? 0])]),
@@ -189,7 +192,7 @@ const COMMANDS: Record<string, Command> = {
   pause: { tool: 'set_collection_paused', positional: 0, args: () => ({ paused: true }) },
   resume: { tool: 'set_collection_paused', positional: 0, args: () => ({ paused: false }) },
   untrack: { tool: 'stop_tracking', positional: 1, args: ([eventId]) => ({ eventId }) },
-  alerts: { tool: 'list_alerts', positional: 1, optional: true, args: ([eventId]) => eventId ? { eventId } : {} },
+  alerts: { tool: 'list_alerts', positional: 1, optional: true, args: ([eventId], flags) => eventId ? { eventId } : typeof flags.event === 'string' ? { event: flags.event } : {} },
   alert: { tool: 'create_alert', positional: 4, args: ([eventId, side, direction, price], flags) => ({ eventId, side, direction, price: Number(price), ...(flags.type ? { ticketType: flags.type } : {}) }) },
   'edit-alert': { tool: 'update_alert', positional: 5, args: ([eventId, alertId, side, direction, price], flags) => ({ eventId, alertId, side, direction, price: Number(price), ...(flags.type ? { ticketType: flags.type } : {}) }) },
   'delete-alert': { tool: 'delete_alert', positional: 2, args: ([eventId, alertId]) => ({ eventId, alertId }) },
@@ -215,7 +218,8 @@ const COMMANDS: Record<string, Command> = {
   coverage: { tool: 'get_coverage', positional: 0, args: () => ({}) },
   tables: { tool: 'list_tables', positional: 0, args: () => ({}) },
   table: { tool: 'read_table', positional: 1, args: ([table], flags) => ({ table, ...(flags.search ? { search: flags.search } : {}), ...(flags.sort ? { sort: flags.sort } : {}), ...(flags.asc ? { direction: 'asc' } : {}), ...(flags.offset ? { offset: Number(flags.offset) } : {}), ...(flags.limit ? { limit: Number(flags.limit) } : {}) }) },
-  'chat-feedback': { tool: 'list_chat_feedback', positional: 0, args: () => ({}) },
+  'chat-feedback': { tool: 'list_chat_feedback', positional: 0, args: (_, flags) => flags.open ? { open: true } : {} },
+  'chat-feedback-update': { tool: 'update_chat_feedback', positional: 1, args: ([id], flags) => ({ id, ...(flags.done ? { done: true } : flags.reopen ? { done: false } : {}), ...(typeof flags.note === 'string' ? { note: flags.note } : {}) }) },
   'pause-all': { tool: 'set_global_collection', positional: 0, args: () => ({ paused: true }) },
   'resume-all': { tool: 'set_global_collection', positional: 0, args: () => ({ paused: false }) },
   'event-schedule': {

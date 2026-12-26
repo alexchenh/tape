@@ -69,10 +69,17 @@ function config(env: Env): AuthConfig {
       sendVerificationRequest({ identifier, url }) {
         const sent = (async () => {
           if (!await signupAllowed(identifier, env) || !env.AUTH_EMAIL || !env.AUTH_EMAIL_FROM) throw new Error('Email sign-in unavailable');
-          // Only a mail that is really about to be sent spends the per-address and overall budgets, and admins never lock themselves out.
-          if (!isAdminEmail(identifier, env)) {
-            const allowed = await consume(env.DB, 'signin:email:' + await sha256Hex(identifier.trim().toLowerCase()), LIMITS.signinPerEmail) && await consume(env.DB, 'signin:global', LIMITS.signinGlobal);
-            if (!allowed) throw new Error('Sign-in rate limited');
+          // Only a mail that is really about to be sent spends the per-address and shared budgets.
+          const address = identifier.trim().toLowerCase();
+          const admin = isAdminEmail(address, env);
+          if (!await consume(env.DB, 'signin:email:' + await sha256Hex(address), admin ? LIMITS.signinPerAdmin : LIMITS.signinPerEmail)) throw new Error('Sign-in rate limited');
+          if (!admin) {
+            const member = await env.DB.prepare('SELECT 1 AS member FROM users WHERE email = ?').bind(address).first();
+            // A spent shared budget sends nothing and answers like a sent link. An error here would tell members from strangers.
+            if (!await consume(env.DB, member ? 'signin:global:member' : 'signin:global:new', member ? LIMITS.signinGlobalMember : LIMITS.signinGlobalNew)) {
+              console.warn('Sign-in mail not sent: the shared hourly budget is spent', member ? 'for members' : 'for new addresses');
+              return;
+            }
           }
           await env.AUTH_EMAIL.send({ from: env.AUTH_EMAIL_FROM, to: identifier, subject: 'Your Tape sign-in link', ...signInEmail(url) });
         })();
@@ -96,14 +103,69 @@ function config(env: Env): AuthConfig {
   };
 }
 
+/** Remembers which address this browser asked a sign-in link for, so opening that link here needs no second step. */
+const SIGNIN_COOKIE = '__Host-tape-signin';
+
+async function signinCookie(email: string): Promise<string> {
+  return `${SIGNIN_COOKIE}=${await sha256Hex(email.trim().toLowerCase())}; Max-Age=900; Path=/; HttpOnly; Secure; SameSite=Lax`;
+}
+
+/** The part of the path Auth.js routes on. It drops empty segments, so `callback//email/` is the same route as `callback/email`. */
+function authRoute(url: URL): string {
+  return url.pathname.slice('/api/auth'.length).split('/').filter(Boolean).join('/');
+}
+
+/** True when the link's address is the one this browser asked for. Auth.js reads the last `email`, so more than one is refused. */
+async function askedHere(request: Request, url: URL): Promise<boolean> {
+  const emails = url.searchParams.getAll('email');
+  if (emails.length !== 1) return false;
+  const expected = (await signinCookie(emails[0])).split(';')[0];
+  return (request.headers.get('cookie') || '').split(';').some((part) => part.trim() === expected);
+}
+
+/** A browser says where a form was sent from. Anything that says neither is not a browser on another site. */
+function fromAnotherSite(request: Request, url: URL): boolean {
+  const origin = request.headers.get('origin');
+  return ['cross-site', 'same-site'].includes(request.headers.get('sec-fetch-site') || '') || (!!origin && origin !== 'null' && origin !== url.origin);
+}
+
+/** The dashboard's sign-in bundle, which draws a different card for each of these paths. */
+async function signInShell(env: Env & { ASSETS: NonNullable<Env['ASSETS']> }, url: URL): Promise<Response> {
+  const response = await env.ASSETS.fetch(new Request(new URL('/signin.html', url)));
+  const headers = new Headers(response.headers);
+  headers.set('cache-control', 'no-store');
+  // The address of the confirm step holds the link's token. It goes to no other site.
+  headers.set('referrer-policy', 'same-origin');
+  return new Response(response.body, { status: response.status, headers });
+}
+
+/** The button on the confirm step: someone on this site chose to sign in with a link this browser did not ask for. */
+async function confirmSignIn(request: Request, url: URL): Promise<Response> {
+  if (request.headers.get('sec-fetch-site') !== 'same-origin' && request.headers.get('origin') !== url.origin) return new Response('Forbidden', { status: 403 });
+  const form = await request.formData().catch(() => null);
+  const [email, token, callbackUrl] = ['email', 'token', 'callbackUrl'].map((name) => String(form?.get(name) ?? ''));
+  if (!email || !token) return new Response('Bad request', { status: 400 });
+  return new Response(null, { status: 303, headers: {
+    location: '/api/auth/callback/email?' + new URLSearchParams({ callbackUrl, token, email }),
+    'set-cookie': await signinCookie(email), 'cache-control': 'no-store'
+  } });
+}
+
 export async function handleAuth(request: Request, env: Env): Promise<Response> {
   if (!env.AUTH_SECRET || !env.AUTH_EMAIL_FROM || !env.AUTH_EMAIL) return new Response('Sign-in is not configured', { status: 503 });
   const url = new URL(request.url);
+  const route = authRoute(url);
+  // A sign-in link signs in whoever opens it, so someone could send another person a link to their own account. A browser
+  // that did not ask for the link is shown whose account it opens and has to press the button. Every method stops here:
+  // Auth.js also takes a POST on this route, without a CSRF check.
+  if (route === 'callback/email' && !await askedHere(request, url)) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Forbidden', { status: 403 });
+    if (env.ASSETS) return signInShell({ ...env, ASSETS: env.ASSETS }, url);
+    return new Response(authPage('confirm', '', '', url.searchParams), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin' } });
+  }
+  if (route === 'confirm' && request.method === 'POST') return confirmSignIn(request, url);
   if (request.method === 'GET' && ['/api/auth/signin', '/api/auth/verify-request', '/api/auth/error'].includes(url.pathname) && env.ASSETS) {
-    const response = await env.ASSETS.fetch(new Request(new URL('/signin.html', url)));
-    const headers = new Headers(response.headers);
-    headers.set('cache-control', 'no-store');
-    return new Response(response.body, { status: response.status, headers });
+    return signInShell({ ...env, ASSETS: env.ASSETS }, url);
   }
   if (request.method === 'GET' && ['/api/auth/signin', '/api/auth/verify-request', '/api/auth/error'].includes(url.pathname)) {
     const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' });
@@ -117,13 +179,19 @@ export async function handleAuth(request: Request, env: Env): Promise<Response> 
     }
     return new Response(authPage(page, token, url.searchParams.get('error') || ''), { headers });
   }
-  if (request.method === 'POST' && url.pathname === '/api/auth/signin/email' && await signinThrottled(request, env)) {
+  const sending = request.method === 'POST' && route === 'signin/email';
+  // Refused before anything is counted, or a form on another site could use up a visitor's hourly allowance.
+  if (sending && fromAnotherSite(request, url)) return new Response('Forbidden', { status: 403 });
+  if (sending && await signinThrottled(request, env)) {
     return new Response(null, { status: 303, headers: { location: '/api/auth/signin?error=RateLimit', 'cache-control': 'no-store' } });
   }
+  const asked = sending ? String((await request.clone().formData().catch(() => null))?.get('email') ?? '') : '';
   const response = await Auth(request, config(env));
-  if (request.method !== 'POST' || url.pathname !== '/api/auth/signout') return response;
+  const cookie = asked && response.headers.get('location')?.includes('/api/auth/verify-request') ? await signinCookie(asked)
+    : request.method === 'POST' && route === 'signout' ? clearImpersonationCookie() : null;
+  if (!cookie) return response;
   const headers = new Headers(response.headers);
-  headers.append('set-cookie', clearImpersonationCookie());
+  headers.append('set-cookie', cookie);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 

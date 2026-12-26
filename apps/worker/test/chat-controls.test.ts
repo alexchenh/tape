@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHAT_MODELS, chatModel, effortSettings, maxOutputTokens, modelEffort } from '../src/chat/models.ts';
+import { CHAT_MODELS, SUGGESTION_MODEL, chatModel, effortSettings, maxOutputTokens, modelEffort } from '../src/chat/models.ts';
 import { chatHarness } from './chat-support.ts';
 
 const CHAT = 'conversation-1';
@@ -74,19 +74,26 @@ test('a picture reaches the model and makes every change wait', async () => {
   assert.equal(detail.actions[0].state, 'pending');
 });
 
+/** Every model offered today takes pictures, so a test of one that does not borrows Inkling and takes its sight. */
+async function withoutSight(run: (id: string) => Promise<void>) {
+  const model = CHAT_MODELS[1];
+  model.vision = false;
+  try { await run(model.id); } finally { model.vision = true; }
+}
+
 test('only the newest pictures are sent again, and a model without sight gets none', async () => {
   const h = chatHarness();
   for (const text of ['a', 'b', 'c']) await h.say('alice', CHAT, { text, images: [PICTURE] });
   const files = () => JSON.stringify(h.prompts.at(-1)).match(/"type":"file"/g)?.length ?? 0;
   assert.equal(files(), 2);
-  await h.say('alice', CHAT, { text: 'd', model: '@cf/zai-org/glm-4.7-flash' });
+  await withoutSight(async (model) => { await h.say('alice', CHAT, { text: 'd', model }); });
   assert.equal(files(), 0);
 });
 
 test('a picture is refused for a model without sight, and anything that is not a picture for any', async () => {
   const h = chatHarness();
   const send = (extra: Record<string, unknown>) => h.call('alice', 'POST', '/api/chat/messages', { conversationId: CHAT, text: 'look', ...extra });
-  assert.equal((await send({ images: [PICTURE], model: '@cf/zai-org/glm-4.7-flash' })).data.error, 'images_not_supported');
+  await withoutSight(async (model) => assert.equal((await send({ images: [PICTURE], model })).data.error, 'images_not_supported'));
   for (const images of [['https://example.com/a.png'], ['data:text/html;base64,PGI+'], [PICTURE, PICTURE, PICTURE, PICTURE]]) assert.equal((await send({ images })).status, 400);
   assert.equal((await send({ text: '' })).status, 400);
   assert.equal(h.count('chat_messages'), 0);
@@ -112,11 +119,13 @@ test('only the owner renames or stops a conversation', async () => {
 });
 
 test('each model offers the efforts it takes, and is told them its own way', () => {
-  assert.deepEqual(CHAT_MODELS.map((model) => model.label), ['DeepSeek V4.1 Flash', 'Inkling 2 Small', 'GLM 4.7 Flash']);
-  const [deepseek, inkling, glm] = CHAT_MODELS;
+  assert.deepEqual(CHAT_MODELS.map((model) => model.label), ['DeepSeek V4.1 Flash', 'Inkling 2 Small']);
+  const [deepseek, inkling] = CHAT_MODELS;
   assert.deepEqual(effortSettings(deepseek, 'max'), { reasoningEffort: 'max' });
-  assert.deepEqual(effortSettings(glm, 'none'), { chatTemplateKwargs: { enable_thinking: false } });
-  assert.deepEqual(effortSettings(glm, 'high'), { chatTemplateKwargs: { enable_thinking: true } });
+  assert.deepEqual(effortSettings(SUGGESTION_MODEL, 'none'), { chatTemplateKwargs: { enable_thinking: false } });
+  assert.deepEqual(effortSettings(SUGGESTION_MODEL, 'high'), { chatTemplateKwargs: { enable_thinking: true } });
+  // A choice saved from when GLM was offered answers with the default.
+  assert.equal(chatModel(SUGGESTION_MODEL.id), deepseek);
   assert.equal(modelEffort(deepseek, 'medium'), 'low');
   assert.equal(modelEffort(inkling, 'medium'), 'medium');
   assert.equal(chatModel('@cf/openai/gpt-oss-120b'), deepseek);

@@ -175,7 +175,7 @@ test('rate limits count per key and reset after the window', async () => {
   assert.equal(await consume(db, 'k', limit, 2000), false);
   assert.equal(await consume(db, 'other', limit, 2000), true);
   assert.equal(await consume(db, 'k', limit, 61_000), true);
-  assert.ok(LIMITS.signinGlobal.limit * 24 <= 1000);
+  assert.ok((LIMITS.signinGlobalMember.limit + LIMITS.signinGlobalNew.limit) * 24 <= 1000);
   sqlite.close();
 });
 
@@ -204,10 +204,10 @@ test('open sign-up: a new address gets a link and becomes a member, and sign-in 
   const csrf = markup.match(/name="csrfToken" value="([^"]+)"/)?.[1] ?? (await (await call('/api/auth/csrf', { headers: { cookie: page.headers.getSetCookie().map((v) => v.split(';')[0]).join('; ') } })).json() as { csrfToken: string }).csrfToken;
   const cookie = page.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
   const submit = (email: string) => call('/api/auth/signin/email', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '203.0.113.9' }, body: new URLSearchParams({ csrfToken: csrf, email, callbackUrl: 'https://tape.example/' }) });
-  await submit('Newcomer@Example.com');
+  const sending = await submit('Newcomer@Example.com');
   const link = message.match(/https:\/\/\S+/)?.[0];
   assert.ok(link, 'an address that was never on a list still receives a sign-in link');
-  const callback = await worker.fetch(new Request(link, { headers: { cookie } }), env);
+  const callback = await worker.fetch(new Request(link, { headers: { cookie: [cookie, ...sending.headers.getSetCookie().map((v) => v.split(';')[0])].join('; ') } }), env);
   const session = callback.headers.getSetCookie().map((value) => value.split(';')[0]).filter((value) => value.includes('session-token=')).join('; ');
   assert.ok(session);
   const me = await (await call('/api/me', { headers: { cookie: session } })).json() as { email: string; role: string };
@@ -232,12 +232,12 @@ test('open sign-up: a new address gets a link and becomes a member, and sign-in 
   (env as unknown as { AUTH_EMAIL: { send(email: { html?: string }): Promise<void> } }).AUTH_EMAIL.send = async (email) => { sentCount++; assert.ok(email.html?.includes('Sign in'), 'sends an HTML version too'); };
   for (let i = 0; i < LIMITS.signinPerEmail.limit + 3; i++) await submit('spam@example.com');
   assert.equal(sentCount, LIMITS.signinPerEmail.limit);
-  assert.ok(sqlite.prepare("SELECT 1 FROM rate_limits WHERE key = 'signin:global'").get(), 'sent mail is counted overall');
+  assert.ok(sqlite.prepare("SELECT 1 FROM rate_limits WHERE key = 'signin:global:new'").get(), 'sent mail is counted overall');
 
   // Forged posts (bad CSRF) never spend the per-address or overall budgets, so they cannot lock real people out.
-  const before = (sqlite.prepare("SELECT count FROM rate_limits WHERE key = 'signin:global'").get() as { count: number }).count;
+  const before = (sqlite.prepare("SELECT count FROM rate_limits WHERE key = 'signin:global:new'").get() as { count: number }).count;
   for (let i = 0; i < 30; i++) await call('/api/auth/signin/email', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '198.51.100.' + i }, body: new URLSearchParams({ csrfToken: 'forged', email: 'victim@example.com' }) });
-  assert.equal((sqlite.prepare("SELECT count FROM rate_limits WHERE key = 'signin:global'").get() as { count: number }).count, before);
+  assert.equal((sqlite.prepare("SELECT count FROM rate_limits WHERE key = 'signin:global:new'").get() as { count: number }).count, before);
   assert.equal(sqlite.prepare('SELECT 1 FROM rate_limits WHERE key = ?').get('signin:email:' + await sha256Hex('victim@example.com')), undefined);
 
   // Admins are exempt from the per-address and overall budgets.

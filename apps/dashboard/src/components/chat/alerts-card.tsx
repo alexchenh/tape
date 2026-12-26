@@ -29,7 +29,7 @@ function AlertItem({ alert, eventId, title }: { alert: ChatAlert; eventId: strin
     </ItemContent>
     <ItemActions><Badge variant={!ended && alert.matched ? 'secondary' : 'outline'}>{ended ? 'Ended' : alertStatus(alert)}</Badge></ItemActions>
     {!ended && <ItemFooter>
-      <PriceLine eventId={eventId} ticketType={alert.ticketType} side={alert.side} targetCents={rule.priceCents} targetName="your alert"
+      <PriceLine eventId={eventId} ticketType={alert.ticketType} side={alert.side} targetCents={rule.priceCents} targetName="your alert" reach={alert.direction}
         note={(now) => { const gap = centsToGo(rule, now); return alert.matched || !gap ? null : money(gap) + ' to go'; }} />
     </ItemFooter>}
   </Item>;

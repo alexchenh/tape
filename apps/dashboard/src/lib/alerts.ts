@@ -1,3 +1,4 @@
+import type { PriceMark } from './price-marks.ts';
 import pluralize from 'pluralize';
 
 export type AlertSide = 'ask' | 'bid';
@@ -44,3 +45,9 @@ export function pickableEvents<T extends { tracking: boolean; ended: boolean; st
 
 /** How many more alerts can go on an event, given the ones the person has on it. */
 export const alertsLeft = (alerts: Array<{ event: { id: string } }>, eventId: string) => Math.max(0, MAX_ALERTS_PER_EVENT - alerts.filter((alert) => alert.event.id === eventId).length);
+
+/** The alerts the chart of one ticket type can show, each while its row is pointed at. One for any ticket type shows on each. */
+export const alertMarks = (alerts: readonly Alert[], ticketType: string | null): PriceMark[] => alerts
+  .filter((alert) => alert.ticketType === null || alert.ticketType === ticketType)
+  .map((alert) => ({ id: alert.id, side: alert.side, priceCents: alert.priceCents, name: 'Your alert ' + money(alert.priceCents), onPoint: true }));
+

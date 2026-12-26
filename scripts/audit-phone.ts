@@ -7,6 +7,8 @@
 //   backdrop    the backdrop behind a drawer, sheet or dialog still covers the screen after the page is scrolled.
 //   top         a solid, full-width bar is pinned to the top, also after scrolling. Without one, iOS 26 blurs the top of an installed app.
 //               This is WebKit's own rule, read at the top center. See https://github.com/rexdotsh/ios-pwa-top-blur
+//   heading     the title of an open drawer, sheet or dialog has room under it, and starts at the same left edge as what is under it.
+//               A confirmation (alert dialog) is centred on a phone on purpose, so only its room is checked.
 // Exits 1 with a list of what is wrong. It does not replace a look at a real iPhone.
 import type { CDPSession, Page } from 'playwright-core';
 import { walk } from './audit-walk.ts';
@@ -71,6 +73,38 @@ function collect(indicator: number): string[] {
       let el = document.elementFromPoint(innerWidth / 2, 4);
       while (el && !solid(el)) el = el.parentElement;
       if (!el || el === document.body || el === document.documentElement) out.push(`top: no solid bar is pinned to the top${scrollY ? ' once scrolled' : ''}, so iOS blurs what is there`);
+    }
+  }
+  // A title hidden for screen readers only, as in the command palette, has no place on screen to check.
+  for (const kind of ['drawer', 'sheet', 'dialog', 'alert-dialog']) {
+    for (const popup of document.querySelectorAll(`[data-open][data-slot="${kind === 'drawer' ? 'drawer-popup' : kind + '-content'}"]`)) {
+      const header = popup.querySelector(`[data-slot="${kind}-header"]`), title = popup.querySelector(`[data-slot="${kind}-title"]`);
+      if (!header || !title || title.getBoundingClientRect().width < 2 || header.getBoundingClientRect().width < 2) continue;
+      /** Where the words and controls inside an element really are: a centred title's box is as wide as a left one's. */
+      const marks = (root: Element, skip?: Element) => {
+        const found: DOMRect[] = [];
+        for (const el of [root, ...root.querySelectorAll('*')]) {
+          if (skip?.contains(el) || getComputedStyle(el).visibility === 'hidden') continue;
+          // A box with a side border starts at its border, not at the words set in from it.
+          if (el !== root && (el.matches('button, input, textarea, [role=tablist], [role=combobox], [role=checkbox], [role=radiogroup]') || parseFloat(getComputedStyle(el).borderLeftWidth) > 0)) found.push(el.getBoundingClientRect());
+          for (const node of el.childNodes) {
+            if (node.nodeType !== 3 || !node.textContent!.trim()) continue;
+            const range = document.createRange(); range.selectNodeContents(node); found.push(...range.getClientRects());
+          }
+        }
+        return found.filter((rect) => rect.width > 2 && rect.height > 2);
+      };
+      const heading = marks(header);
+      if (!heading.length) continue;
+      const bottom = Math.max(...heading.map((rect) => rect.bottom));
+      // A close button sits beside the title, so only what starts under the title's words counts.
+      const under = marks(popup, header).filter((rect) => rect.top >= bottom - 2);
+      if (!under.length) continue;
+      const room = Math.round(Math.min(...under.map((rect) => rect.top)) - bottom);
+      if (room < 12) out.push(`heading: ${name(title)} has ${room}px under it, and needs 12`);
+      const offset = Math.round(marks(title)[0]!.left - Math.min(...under.map((rect) => rect.left)));
+      // An empty state is centred, so it has no left edge to line up with.
+      if (kind !== 'alert-dialog' && !popup.querySelector('[data-slot=empty]') && Math.abs(offset) > 2) out.push(`heading: ${name(title)} starts ${offset}px from the left edge of what is under it`);
     }
   }
   // Every open modal brings its own backdrop, so fewer backdrops than modals means one opened without any.

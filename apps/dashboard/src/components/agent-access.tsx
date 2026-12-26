@@ -138,8 +138,7 @@ export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
     void copyPrompt(extra?.notice ?? `Copied. Paste it into ${target.name}.`, extra?.text);
   }
 
-  return <section aria-labelledby="agent-access-heading" className="space-y-6">
-    <h2 id="agent-access-heading" className="text-xl font-semibold tracking-tight">Agent access</h2>
+  return <div className="flex flex-col gap-6">
     {error && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 
     <Card>
@@ -224,5 +223,5 @@ export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
           : /* row-click-ok: a token has no page; the row holds Revoke */ <DataTable columns={tokenColumns} compact={compactTokens} fold={TOKEN_FOLD} data={tokens} empty="No tokens yet." searchable={false} footer={false} pageSize={tokens.length} />}
       </CardContent>
     </Card>
-  </section>;
+  </div>;
 }

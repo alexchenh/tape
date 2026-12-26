@@ -8,8 +8,12 @@ const HOUR = 3600, DAY = 86400;
 export const LIMITS = {
   signinPerEmail: { limit: 5, windowSeconds: HOUR },
   signinPerIp: { limit: 20, windowSeconds: HOUR },
-  // The account's Email Sending quota is 1,000 a day, shared with alerts, so 40 an hour stays under it.
-  signinGlobal: { limit: 40, windowSeconds: HOUR },
+  // Admin addresses have this instead of the per-address limit and the shared budgets, so nothing anyone else does can use it up.
+  signinPerAdmin: { limit: 10, windowSeconds: HOUR },
+  // Shared by everyone who is not an admin, split so that made-up addresses cannot use up what members need. The account's
+  // Email Sending quota is 1,000 a day, shared with alerts, so 40 an hour together stays under it.
+  signinGlobalMember: { limit: 20, windowSeconds: HOUR },
+  signinGlobalNew: { limit: 20, windowSeconds: HOUR },
   lookupPerUser: { limit: 10, windowSeconds: DAY },
   lookupGlobal: { limit: 100, windowSeconds: DAY },
   // Search as you type. A plain request is free; the browser it falls back to is not.
@@ -27,6 +31,12 @@ export const LIMITS = {
   // Chat messages each cost model tokens. This one has no admin exemption: it is a spending backstop.
   chatPerUser: { limit: 100, windowSeconds: DAY },
   chatSuggestionsPerUser: { limit: 3, windowSeconds: DAY },
+  // Paid web searches, and connections to a person's own tool servers. Neither has an admin exemption.
+  chatResearchPerUser: { limit: 50, windowSeconds: DAY },
+  chatMcpPerUser: { limit: 30, windowSeconds: HOUR },
+  // Registering an app over OAuth needs no account. Hosted assistants register from a few shared addresses, hence the room per address.
+  oauthRegisterPerIp: { limit: 20, windowSeconds: HOUR },
+  oauthRegisterGlobal: { limit: 60, windowSeconds: HOUR },
   // Per API token. Costly actions (lookup, refresh) also spend the per-user daily quotas above.
   tokenRequests: { limit: 120, windowSeconds: 60 }
 } as const satisfies Record<string, Limit>;

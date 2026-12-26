@@ -1,5 +1,6 @@
 <div align="center">
-  <h1><img src="apps/dashboard/public/tape-logo.png" alt="" width="36" align="top" /> Tape</h1>
+  <img src="apps/dashboard/public/tape-logo.png" alt="" width="72" />
+  <h1>Tape</h1>
   <p>Price history for live event tickets. Collect asks and bids, chart them, set alerts and ask an AI assistant about them.</p>
   <p><a href="https://tape.alexchen.dev"><strong>tape.alexchen.dev</strong></a></p>
   <p>
@@ -93,6 +94,8 @@ The rules are in [DESIGN.md](DESIGN.md), and lint rules and UI audits enforce ma
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance and [SECURITY.md](SECURITY.md) for reporting security issues.
+
+Releases go through a [Strix](https://github.com/usestrix/strix) pentest before they're published.
 
 ## License
 

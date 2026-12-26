@@ -410,6 +410,12 @@ test('the all-events list is the viewer\'s own alerts with their events, newest 
   assert.deepEqual(mine.alerts[0].event, { id: 'one', title: 'Event one', venue: 'Venue', startsAt: '2099-06-01T20:00:00-04:00', ended: false });
   assert.deepEqual(mine.alerts[2].event, { id: 'old', title: 'Old night', venue: 'Hall', startsAt: '2020-06-01T20:00:00-04:00', ended: true });
   assert.equal(mine.alerts[2].matched, true);
+  // A name or a venue narrows the list, in any case, to the events that have it.
+  const matching = async (event: string) => ((await (await s.api(s.cookie, '/api/alerts?event=' + encodeURIComponent(event))).json()) as { alerts: Array<{ priceCents: number }> }).alerts.map((alert) => alert.priceCents);
+  assert.deepEqual(await matching('OLD NI'), [7000]);
+  assert.deepEqual(await matching('venue'), [6000, 5000]);
+  assert.deepEqual(await matching('nobody'), []);
+  assert.deepEqual(await matching('  '), [6000, 5000, 7000]);
   // Bob sees only his own, and never Alice's.
   assert.deepEqual((await list(bob)).alerts.map((alert) => alert.priceCents), [9100]);
   assert.equal((await s.api(s.cookie, '/api/alerts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);

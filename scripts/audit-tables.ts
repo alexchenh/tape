@@ -20,7 +20,9 @@ const event = (id: number) => ({ id: 'long-' + id, title: LONG, venue: 'Brooklyn
 const TABLES: Table[] = [
   { path: '/alerts', shows: LONG, answers: { '/api/alerts': () => ({ alerts: [0, 1].map((id) => ({ id: 'a' + id, side: 'ask', direction: 'below', priceCents: 1234500, ticketType: 'GA (Entry Anytime)', matched: id === 1, lastSentAt: new Date(Date.now() - 19 * 3600e3).toISOString(), event: event(id) })) }) } },
   { path: '/events', shows: LONG, answers: { '/api/events': (real) => ({ ...real, events: real.events.map((item: object) => ({ ...item, title: LONG, venue: 'Brooklyn Army Terminal' })) }) } },
-  { path: '/events/demo-orchard', open: 'Snapshot history' },
+  // The order book has to fit. The history under it is read down a column of numbers, and may scroll on a phone.
+  { path: '/events/demo-orchard' },
+  { path: '/events/demo-orchard', open: 'Snapshot history', scrolls: true },
   // Its own people: a fresh database has nobody to list.
   { path: '/settings/users', shows: LONG, answers: { '/api/admin/users': () => ({ users: [0, 1].map((id) => ({ id: 'u' + id, name: LONG, email: 'dimitri.vegas.and.like.mike@example.com', role: id ? 'member' : 'admin', emailVerified: true, createdAt: '2026-01-01T12:00:00Z', createdAtEstimated: false, archivedAt: null, avatarUrl: null, canImpersonate: id === 1 })) }) }, scrolls: true },
   { path: '/settings/agent-access', shows: LONG, answers: {

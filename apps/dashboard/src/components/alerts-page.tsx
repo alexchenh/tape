@@ -9,8 +9,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { StillTape } from '@/components/tape-art';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { DataTable, SortHeader, type Compact, type TableFeatures } from '@/components/data-table';
 import { whereWhen } from '@/lib/short-when';
@@ -20,6 +18,7 @@ import { Page } from '@/components/page';
 import { StartTime } from '@/components/start-time';
 import { alertsLeft, alertSentence, alertStatus, MAX_ALERTS_PER_EVENT, money, pickableEvents, relativeTime, type AlertWithEvent } from '@/lib/alerts';
 import { eventHref, navigate, TRACK_EVENT_HREF } from '@/lib/router';
+import { EmptyState } from '@/components/empty-state';
 
 type PickableEvent = { id: string; title: string; venue: string; startsAt: string; tracking: boolean; ended: boolean };
 type AllAlerts = { alerts: AlertWithEvent[]; truncated: boolean };
@@ -195,14 +194,7 @@ export function AlertsPage({ events }: { events: PickableEvent[] }) {
   return <Page title="Alerts">
     {query.isError && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">Couldn’t load your alerts. Reload to try again.</div>}
     {alerts && alerts.length === 0
-      ? <Card><CardContent><Empty className="border-0">
-        <EmptyHeader>
-          <EmptyMedia><StillTape line="target" /></EmptyMedia>
-          <EmptyTitle>No alerts yet</EmptyTitle>
-          <EmptyDescription>Get an email and a notification when a price reaches your target.</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>{addButton}</EmptyContent>
-      </Empty></CardContent></Card>
+      ? <Card><CardContent><EmptyState kind="nothing-yet" line="target" className="border-0" title="No alerts yet" description="Get an email and a notification when a price reaches your target.">{addButton}</EmptyState></CardContent></Card>
       : !query.isError && <Card>
         <CardHeader><CardTitle>Your alerts</CardTitle><CardAction>{addButton}</CardAction></CardHeader>
         <CardContent className="space-y-3">

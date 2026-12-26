@@ -51,6 +51,18 @@ test('a read runs at once and its numbers are in the saved answer', async () => 
   assert.deepEqual(answered.detail.runs[0].steps.map((step: { kind: string }) => step.kind), ['model', 'tool', 'model']);
 });
 
+test('the last step has no tools, so a run of lookups still ends in an answer', async () => {
+  const h = chatHarness();
+  h.script(...Array.from({ length: 7 }, () => ({ tool: 'list_events', input: {} })), { text: 'Here is what I found.' });
+  const { detail } = await h.say('alice', CHAT);
+
+  assert.equal(h.model.doStreamCalls.length, 8);
+  assert.ok(h.model.doStreamCalls[6].tools?.length);
+  assert.ok(!h.model.doStreamCalls[7].tools?.length);
+  assert.match(JSON.stringify(h.model.doStreamCalls[7].prompt[0]), /no tool calls left/);
+  assert.match(JSON.stringify(detail.messages.at(-1)), /Here is what I found/);
+});
+
 test('a change waits, then runs the stored arguments once', async () => {
   const h = chatHarness();
   h.script(ALERT, { text: 'Waiting for you.' });
@@ -174,9 +186,14 @@ test('an order book is drawn from Tape, for the ticket type asked for', async ()
 
 test('reading alerts tells the model they are already on screen', async () => {
   const h = chatHarness();
-  h.script({ tool: 'list_alerts', input: {} }, { text: 'None yet.' });
+  h.sqlite.prepare("INSERT INTO event_alerts(id, user_id, event_id, side, ticket_type, direction, price_cents, matched, created_at) VALUES ('a1', 'dev-alice', 'alpha', 'ask', NULL, 'below', 5000, 0, 'x')").run();
+  h.script({ tool: 'list_alerts', input: {} }, { text: 'One.' });
   await h.say('alice', CHAT);
   assert.match(JSON.stringify(h.prompts.at(-1)), /on screen in a card/);
+  // An empty list draws no card, so the model is not told that one is showing.
+  h.script({ tool: 'list_alerts', input: { event: 'nobody' } }, { text: 'None.' });
+  await h.say('alice', CHAT);
+  assert.doesNotMatch(JSON.stringify(h.prompts.at(-1)!.at(-1)), /on screen in a card/);
 });
 
 test('a chart keeps the peak a sample would miss, says which points are partial, and leaves out agent submissions', async () => {

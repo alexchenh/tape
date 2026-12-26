@@ -55,6 +55,7 @@ test('commands make the same requests as the MCP tools', async () => {
     [['untrack', 'e'], 'DELETE', '/api/events/e/tracking'],
     [['alerts', 'e'], 'GET', '/api/events/e/alerts'],
     [['alerts'], 'GET', '/api/alerts'],
+    [['alerts', '--event', 'ocula'], 'GET', '/api/alerts?event=ocula'],
     [['alert', 'e', 'ask', 'below', '125.5'], 'POST', '/api/events/e/alerts', { side: 'ask', direction: 'below', priceCents: 12550, ticketType: null }],
     [['alert', 'e', 'bid', 'above', '90', '--type', 'General Admission'], 'POST', '/api/events/e/alerts', { side: 'bid', direction: 'above', priceCents: 9000, ticketType: 'General Admission' }],
     [['edit-alert', 'e', 'a1', 'bid', 'below', '80'], 'PATCH', '/api/events/e/alerts/a1', { side: 'bid', direction: 'below', priceCents: 8000, ticketType: null }],

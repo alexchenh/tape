@@ -17,9 +17,11 @@ export type ChatModel = {
 
 export const CHAT_MODELS: ChatModel[] = [
   { id: '@cf/deepseek-ai/deepseek-v4.1-flash-1214', label: 'DeepSeek V4.1 Flash', efforts: ['none', 'low', 'high', 'max'], defaultEffort: 'low', vision: true, price: { input: 0.3, cached: 0.006, output: 1.2 } },
-  { id: '@cf/thinkingmachines/inkling-2-small', label: 'Inkling 2 Small', efforts: ['low', 'medium', 'high', 'max'], defaultEffort: 'low', vision: true, price: { input: 0.3, cached: 0.1, output: 1 } },
-  { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', efforts: ['none', 'high'], defaultEffort: 'high', thinkingSwitch: true, vision: false, price: { input: 0.06, cached: 0.06, output: 0.4 } }
+  { id: '@cf/thinkingmachines/inkling-2-small', label: 'Inkling 2 Small', efforts: ['low', 'medium', 'high', 'max'], defaultEffort: 'low', vision: true, price: { input: 0.3, cached: 0.1, output: 1 } }
 ];
+
+/** Writes the prompts an empty chat offers. It is cheap, and it is not offered in the chat itself. */
+export const SUGGESTION_MODEL: ChatModel = { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', efforts: ['none', 'high'], defaultEffort: 'high', thinkingSwitch: true, vision: false, price: { input: 0.06, cached: 0.06, output: 0.4 } };
 
 /** The one setting that picks the model when a person has not. */
 export const DEFAULT_CHAT_MODEL = CHAT_MODELS[0].id;

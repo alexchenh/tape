@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { alertsLeft, alertSentence, alertStatus, money, parseDollars, pickableEvents, relativeTime } from '../src/lib/alerts.ts';
+import { alertMarks, alertsLeft, alertSentence, alertStatus, money, parseDollars, pickableEvents, relativeTime } from '../src/lib/alerts.ts';
 
 test('a typed price becomes whole cents, or nothing when it is not a price', () => {
   assert.equal(parseDollars('125.5'), 12550);
@@ -44,4 +44,9 @@ test('the room left on an event counts only the alerts on it', () => {
   assert.equal(alertsLeft(alerts, 'a'), 6);
   assert.equal(alertsLeft(alerts, 'c'), 10);
   assert.equal(alertsLeft(Array.from({ length: 12 }, () => ({ event: { id: 'a' } })), 'a'), 0);
+});
+
+test('the chart of a ticket type can show its alerts and those for any type, each only when pointed at', () => {
+  const alert = (id: string, ticketType: string | null) => ({ id, side: 'ask' as const, direction: 'below' as const, priceCents: 7000, ticketType, matched: false, lastSentAt: null });
+  assert.deepEqual(alertMarks([alert('a', 'GA'), alert('b', null), alert('c', 'VIP')], 'GA').map((mark) => [mark.id, mark.name, mark.onPoint]), [['a', 'Your alert $70.00', true], ['b', 'Your alert $70.00', true]]);
 });

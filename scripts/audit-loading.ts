@@ -18,7 +18,7 @@ import { DESKTOP, openBrowser, PHONE } from './audit-walk.ts';
 
 const base = process.argv[2] || 'http://localhost:8787';
 const shots = process.argv[3];
-/** How long after a wave is let through before the page is measured. */
+/** The least time after a wave is let through before the page is measured. */
 const SETTLE_MS = 700;
 const CLOSE = 8;
 /** Pages a member is told do not exist. */
@@ -73,6 +73,27 @@ function compare(stage: View, done: View): string[] {
   return problems;
 }
 
+/** Measures once the page has drawn something and stopped changing. A busy runner can take longer than SETTLE_MS to draw a wave. */
+async function settled(page: Page, held: Route[]): Promise<View> {
+  await page.waitForTimeout(SETTLE_MS);
+  let view = await page.evaluate(measure);
+  for (let tries = 0; tries < 20; tries++) {
+    const waiting = held.length;
+    await page.waitForTimeout(250);
+    const next = await page.evaluate(measure);
+    const still = held.length === waiting && JSON.stringify(next) === JSON.stringify(view);
+    view = next;
+    if (still && (view.title || view.frames.length || view.skeletons.length)) break;
+  }
+  return view;
+}
+
+/** Lets a held request through and waits for its answer, which on a busy runner takes longer than SETTLE_MS. Gives up after ten seconds. */
+async function answer(route: Route) {
+  const arrived = route.continue().then(async () => { await (await route.request().response())?.finished(); });
+  await Promise.race([arrived.catch(() => {}), new Promise((done) => setTimeout(done, 10_000))]);
+}
+
 /** Opens `path` holding everything back, then lets it through a wave at a time. Returns a measurement of each stage, the last one finished. */
 async function stages(page: Page, path: string, later: (url: URL) => boolean, name: string): Promise<View[]> {
   const held: Route[] = [];
@@ -80,11 +101,10 @@ async function stages(page: Page, path: string, later: (url: URL) => boolean, na
   await page.goto(base + path, { waitUntil: 'commit' });
   const views: View[] = [];
   for (let wave = 0; wave < 10; wave++) {
-    await page.waitForTimeout(SETTLE_MS);
-    views.push(await page.evaluate(measure));
+    views.push(await settled(page, held));
     if (shots && (wave === 0 || !held.length)) await page.screenshot({ path: `${shots}/${name}-${wave === 0 ? 'loading' : 'done'}.png` });
     if (!held.length) break;
-    await Promise.all(held.splice(0).map((route) => route.continue().catch(() => {})));
+    await Promise.all(held.splice(0).map(answer));
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   return views;

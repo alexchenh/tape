@@ -56,11 +56,11 @@ const HUMAN_ONLY: Record<string, string> = {
 type Route = { method: string; path: string };
 
 /** `:` stands for any one dynamic segment, so `/api/events/abc/alerts` and `/api/events/:id/alerts` compare equal. */
-const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':').replace(/EVENT_ID|ALERT_ID|OBSERVATION_ID|USER_ID|TABLE_NAME/g, ':');
+const normalize = (path: string) => path.split('?')[0].replace(/:[A-Za-z]+/g, ':').replace(/EVENT_ID|ALERT_ID|OBSERVATION_ID|USER_ID|TABLE_NAME|FEEDBACK_ID/g, ':');
 
 /** What each tool asks of the API, read from the registry itself. Placeholder arguments stand in for ids. */
 function toolRoutes(): Array<Route & { tool: string }> {
-  const args = { userId: 'USER_ID', table: 'TABLE_NAME', eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
+  const args = { userId: 'USER_ID', table: 'TABLE_NAME', eventId: 'EVENT_ID', alertId: 'ALERT_ID', observationId: 'OBSERVATION_ID', id: 'FEEDBACK_ID', url: 'https://www.crowdvolt.com/event/x', paused: true, side: 'ask', direction: 'below', price: 1 };
   // A build's own tools ask for its own routes, which route() does not list. That build tests them itself.
   return [...PUBLIC_TOOLS, ...ADMIN_TOOLS].flatMap((tool) => {
     const requests = [tool.request(args)];
@@ -165,6 +165,23 @@ test('the token allowlist opens exactly what the tools and agent support use, an
   for (const { tool, method, path } of toolRoutes()) assert.ok(tokenMayCall(method, concrete(path)), `${tool} (${method} ${path}) is refused for tokens, so the tool would fail with token_forbidden`);
   for (const key of Object.keys(AGENT_SUPPORT)) { const { method, path } = asRoute(key); assert.ok(tokenMayCall(method, concrete(path)), `${key} is agent support but tokens are refused`); }
   for (const key of Object.keys(HUMAN_ONLY)) { const { method, path } = asRoute(key); assert.equal(tokenMayCall(method, concrete(path)), false, `${key} is human only but a token may call it`); }
+});
+
+/** Lists that are not narrowed by event, with why. Anything else that lists takes `event`, so a question about one artist shows only that. */
+const NOT_BY_EVENT: Record<string, string> = {
+  list_events: 'It is the list of events. Its names are what the others are narrowed by.',
+  list_notifications: 'A short feed of the newest ones.',
+  list_users: 'People, not events.',
+  list_chat_feedback: 'Ratings of chat answers, not events.',
+  list_audit_log: 'Narrowed by table, row and actor.',
+  list_tables: 'The database\u2019s tables.'
+};
+
+test('every list an agent can read narrows to the event asked about, or says why not', () => {
+  const lists = TOOLS.filter((tool) => tool.name.startsWith('list_'));
+  const missing = lists.filter((tool) => !('event' in tool.input) && !(tool.name in NOT_BY_EVENT)).map((tool) => tool.name);
+  assert.deepEqual(missing, [], `These lists cannot be narrowed to one event, so a question about one shows all of them. Give each an \`event\` input (see list_alerts), or add it to NOT_BY_EVENT with the reason: ${missing.join(', ')}`);
+  assert.deepEqual(Object.keys(NOT_BY_EVENT).filter((name) => !lists.some((tool) => tool.name === name && !('event' in tool.input))), [], 'remove the entries that no longer apply');
 });
 
 test('track_event documents the best-effort first collection result', () => {

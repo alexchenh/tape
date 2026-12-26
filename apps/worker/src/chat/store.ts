@@ -164,29 +164,42 @@ const FEEDBACK_TEXT = 8000;
 const spoken = (message: StoredMessage) => (message.parts as Array<{ type?: string; text?: unknown }>)
   .flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').slice(0, FEEDBACK_TEXT);
 
-/** A rating replaces the one before, note included. No rating removes all of it. */
+/** A rating replaces the one before, note included, and is new to the admin again. No rating removes all of it. */
 export async function rateRun(db: D1Database, userId: string, id: string, value: 1 | -1 | null, note: string | null, now: string): Promise<boolean> {
   const run = await db.prepare('SELECT conversation_id AS conversationId FROM chat_runs WHERE id = ? AND user_id = ?').bind(id, userId).first<{ conversationId: string }>();
   if (!run) return false;
-  if (value === null) return changed(await db.prepare('UPDATE chat_runs SET feedback = NULL, feedback_note = NULL, feedback_at = NULL, feedback_question = NULL, feedback_answer = NULL WHERE id = ? AND user_id = ?').bind(id, userId).run());
+  if (value === null) return changed(await db.prepare('UPDATE chat_runs SET feedback = NULL, feedback_note = NULL, feedback_at = NULL, feedback_question = NULL, feedback_answer = NULL, feedback_done_at = NULL, feedback_admin_note = NULL WHERE id = ? AND user_id = ?').bind(id, userId).run());
   const messages = await listMessages(db, userId, run.conversationId);
   const at = messages.findIndex((message) => message.runId === id);
   const question = at < 0 ? undefined : messages.slice(0, at).reverse().find((message) => message.role === 'user');
   // The messages may be gone by now (asked again in another tab), so what was copied before stays.
-  return changed(await db.prepare('UPDATE chat_runs SET feedback = ?, feedback_note = ?, feedback_at = ?, feedback_question = COALESCE(?, feedback_question), feedback_answer = COALESCE(?, feedback_answer) WHERE id = ? AND user_id = ?')
+  return changed(await db.prepare('UPDATE chat_runs SET feedback = ?, feedback_note = ?, feedback_at = ?, feedback_question = COALESCE(?, feedback_question), feedback_answer = COALESCE(?, feedback_answer), feedback_done_at = NULL WHERE id = ? AND user_id = ?')
     .bind(value, note, now, question ? spoken(question) : null, at < 0 ? null : spoken(messages[at]), id, userId).run());
 }
 
-export type Feedback = { id: string; at: string; rating: 'good' | 'bad'; note: string | null; question: string | null; answer: string | null; tools: string[]; model: string; effort: string; mode: string; userId: string; mine: boolean };
+export type Feedback = { id: string; at: string; rating: 'good' | 'bad'; note: string | null; question: string | null; answer: string | null; tools: string[]; model: string; effort: string; mode: string; userId: string; mine: boolean; doneAt: string | null; adminNote: string | null };
 
-/** Your own ratings, and other people's where they wrote a note: a note is something they chose to send. Newest first. */
-export async function listFeedback(db: D1Database, viewerId: string): Promise<Feedback[]> {
-  const rows = (await db.prepare('SELECT id, COALESCE(feedback_at, started_at) AS at, feedback, feedback_note AS note, feedback_question AS question, feedback_answer AS answer, steps_json AS stepsJson, model, effort, mode, user_id AS userId FROM chat_runs WHERE feedback IS NOT NULL AND (user_id = ? OR feedback_note IS NOT NULL) ORDER BY at DESC LIMIT 100')
+/** What an admin is shown: their own ratings, and other people's where a note was written. */
+const LISTED = 'feedback IS NOT NULL AND (user_id = ? OR feedback_note IS NOT NULL)';
+
+/** Your own ratings, and other people's where they wrote a note: a note is something they chose to send. Newest first. `open` leaves out what is done. */
+export async function listFeedback(db: D1Database, viewerId: string, open = false): Promise<Feedback[]> {
+  const rows = (await db.prepare('SELECT id, COALESCE(feedback_at, started_at) AS at, feedback, feedback_note AS note, feedback_question AS question, feedback_answer AS answer, steps_json AS stepsJson, model, effort, mode, user_id AS userId, feedback_done_at AS doneAt, feedback_admin_note AS adminNote FROM chat_runs WHERE ' + LISTED + (open ? ' AND feedback_done_at IS NULL' : '') + ' ORDER BY at DESC LIMIT 100')
     .bind(viewerId).all<Omit<Feedback, 'rating' | 'tools' | 'mine'> & { feedback: 1 | -1; stepsJson: string }>()).results;
   return rows.map(({ feedback, stepsJson, ...row }) => ({
     ...row, rating: feedback > 0 ? 'good' : 'bad', mine: row.userId === viewerId,
     tools: json<RunStep[]>(stepsJson, []).flatMap((step) => step.kind === 'tool' ? [step.name] : [])
   }));
+}
+
+/** Marks a listed rating done or open again, and keeps a note of what was done. What is left out stays as it was. */
+export async function markFeedback(db: D1Database, viewerId: string, id: string, change: { done?: boolean; note?: string }, now: string): Promise<{ id: string; doneAt: string | null; adminNote: string | null } | null> {
+  const sets: string[] = [], binds: unknown[] = [];
+  // Marked done twice keeps the first time.
+  if (change.done !== undefined) { sets.push(change.done ? 'feedback_done_at = COALESCE(feedback_done_at, ?)' : 'feedback_done_at = NULL'); if (change.done) binds.push(now); }
+  if (change.note !== undefined) { sets.push('feedback_admin_note = ?'); binds.push(change.note || null); }
+  if (!changed(await db.prepare(`UPDATE chat_runs SET ${sets.join(', ')} WHERE id = ? AND ${LISTED}`).bind(...binds, id, viewerId).run())) return null;
+  return db.prepare('SELECT id, feedback_done_at AS doneAt, feedback_admin_note AS adminNote FROM chat_runs WHERE id = ?').bind(id).first<{ id: string; doneAt: string | null; adminNote: string | null }>();
 }
 
 export async function getSettings(db: D1Database, userId: string): Promise<Settings> {

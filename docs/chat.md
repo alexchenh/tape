@@ -1,4 +1,4 @@
-# Chat (prototype)
+# Chat
 
 A page in the dashboard where you ask about your events and prices, get charts, and change things by confirming them. It is off unless the Flagship flag `chat` is on for you.
 
@@ -15,7 +15,7 @@ A page in the dashboard where you ask about your events and prices, get charts, 
 - **Stop** ends an answer, from this tab or another, and keeps what was said. Esc does the same from the message box. A tool that was already running may still finish.
 - **Queue.** Send while an answer is being written and the message waits its turn. Queued messages can be sent now, edited or removed. Stopping or an error pauses the queue, and so does opening a page that already has one.
 - **Try again** asks the last question again. The old answer is removed, and anything still waiting for your click there is turned down. Changes already made stay. A sent message can't be edited.
-- **Pictures.** Attach, paste or drop up to three. The page shrinks each one before sending. Only the newest two messages with pictures are sent to the model again, and GLM cannot read them.
+- **Pictures.** Attach, paste or drop up to three. The page shrinks each one before sending. Only the newest two messages with pictures are sent to the model again.
 - **Thinking** is shown folded under each answer and is not sent back to the model.
 - Select text in a message and press **Add to chat** to ask about it. It is sent as a quote above your words, and more than one passage can be added.
 - Copy a message or an answer, rename a conversation, and search conversations by title.
@@ -35,7 +35,9 @@ A proposal stores the exact tool and arguments. Confirming sends only the propos
 
 A card says what the click will do. Stopping an event shows how many of your alerts go with it.
 
-Once a conversation has read outside content (web research, a picture or an MCP server), every change in it waits, whatever the mode. A switched-on MCP server counts from the first message, because the server writes the tool descriptions the model reads.
+Once a conversation has read outside content (web research, a picture or an MCP server) or words other people wrote (the user list, the audit log or raw table rows), every change in it waits, whatever the mode. A switched-on MCP server counts from the first message, because the server writes the tool descriptions the model reads. Event names and ticket types come from the marketplace and do not count.
+
+Each person gets 100 messages and 50 web searches a day, and can list a server’s tools 30 times an hour. A server’s reply reaches the chat as content only. Two tools whose names come out the same in the chat are both left out.
 
 ## If you leave mid-answer
 
@@ -72,7 +74,6 @@ One value sets the default model: `CHAT_MODELS[0]` in `apps/worker/src/chat/mode
 | --- | --- | --- |
 | DeepSeek V4.1 Flash (default) | Off, Low, High, Max. It treats Medium as High, so Medium is not offered. | Yes |
 | Inkling 2 Small | Low, Medium, High, Max. It thinks even when told not to, so Off is not offered. | Yes |
-| GLM 4.7 Flash | Off or On | No |
 
 Measured with `pnpm chat:eval` on 21 December 2026:
 
@@ -80,7 +81,6 @@ Measured with `pnpm chat:eval` on 21 December 2026:
 | --- | --- | --- | --- |
 | DeepSeek V4.1 Flash (default) | 12 of 12 | about $0.0008 with a warm cache, $0.003 to $0.004 for the first | about 3 s |
 | Inkling 2 Small | 11 of 12: asked in words where it should have proposed | about $0.003 | about 2 s |
-| GLM 4.7 Flash | 7 of 7 run | about $0.0009 | up to 24 s |
 
 These runs were at the old default settings. Each person can send 100 messages a day (`apps/worker/src/limits.ts`).
 
@@ -89,6 +89,7 @@ These runs were at the old default settings. Each person can send 100 messages a
 - `pnpm check` runs the safety tests with a scripted model: no network and no cost (`apps/worker/test/chat.test.ts`).
 - `pnpm chat:eval --url http://localhost:8787` asks a real model a fixed set of questions against the seeded data and checks the answers. It costs a few cents. `--model a,b` compares models, `--only <case>` runs one.
 - A thumbs down is the place to find the next eval case. `pnpm tape chat-feedback --json` (or the `list_chat_feedback` tool) lists your own ratings and every note people sent, each with its question, answer and tools. Admins only, and the chat itself does not get this tool.
+- Once a rating is fixed or settled, mark it done with a note of what was done (`update_chat_feedback`, or `pnpm tape chat-feedback-update <id> --done --note …`). `--open` lists what is left. A rating its owner changes is open again.
 
 ## Web research
 

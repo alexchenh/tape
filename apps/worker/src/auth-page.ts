@@ -1,7 +1,11 @@
-type Page = 'signin' | 'verify' | 'error';
+type Page = 'signin' | 'verify' | 'error' | 'confirm';
 
-export function authPage(page: Page, csrfToken = '', error = ''): string {
-  const content = page === 'verify'
+const escape = (value: string) => value.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
+export function authPage(page: Page, csrfToken = '', error = '', link = new URLSearchParams()): string {
+  const content = page === 'confirm'
+    ? `<h1>Finish signing in</h1><p>This browser didn’t ask for this link. It signs you in as ${escape(link.get('email') ?? '')}.</p><form method="post" action="/api/auth/confirm">${['email', 'token', 'callbackUrl'].map((name) => `<input type="hidden" name="${name}" value="${escape(link.get(name) ?? '')}">`).join('')}<button class="button" type="submit">Sign in</button></form>`
+    : page === 'verify'
     ? `<h1>Check your email</h1><p>We sent you a sign-in link. Open it to continue to Tape.</p><div class="notice">If you don’t see it, check your spam folder or request a new link.</div><a class="button secondary" href="/api/auth/signin">Back to sign in</a>`
     : page === 'error'
       ? `<h1>Unable to sign in</h1><p>${error === 'Verification' ? 'This sign-in link has expired or has already been used. Request a new one to continue.' : 'We couldn’t sign you in. Please try again.'}</p><a class="button secondary" href="/api/auth/signin">Back to sign in</a>`

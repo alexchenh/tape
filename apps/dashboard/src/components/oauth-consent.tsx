@@ -97,10 +97,12 @@ function Consent({ details, onDecide }: { details: Details; onDecide: (decision:
         <AlertDescription>Continue only if you just started connecting it from there. Any program on your computer could be listening.</AlertDescription>
       </Alert>}
       <div className="space-y-2 text-sm">
+        {/* oxlint-disable-next-line react/forbid-elements -- labels a list inside the consent card */}
         <h2 className="font-medium">It will be able to</h2>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{(details.admin ? [...CAN, ...ADMIN_CAN] : CAN).map((line) => <li key={line}>{line}</li>)}</ul>
       </div>
       <div className="space-y-2 text-sm">
+        {/* oxlint-disable-next-line react/forbid-elements -- labels a list inside the consent card */}
         <h2 className="font-medium">It won’t be able to</h2>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{(details.admin ? ADMIN_CANNOT : CANNOT).map((line) => <li key={line}>{line}</li>)}</ul>
       </div>

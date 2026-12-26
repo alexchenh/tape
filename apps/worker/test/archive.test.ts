@@ -16,10 +16,11 @@ function setup() {
     const csrfToken = (await page.text()).match(/name="csrfToken" value="([^"]+)"/)![1];
     const cookie = page.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     message = '';
-    await call('/api/auth/signin/email', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrfToken, email, callbackUrl: 'https://tape.example/' }) });
+    const sent = await call('/api/auth/signin/email', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrfToken, email, callbackUrl: 'https://tape.example/' }) });
     const link = message.match(/https:\/\/\S+/)?.[0];
     assert.ok(link, 'a magic link was sent to ' + email);
-    const callback = await worker.fetch(new Request(link, { headers: { cookie } }), env);
+    const kept = [cookie, ...sent.headers.getSetCookie().map((value) => value.split(';')[0])].join('; ');
+    const callback = await worker.fetch(new Request(link, { headers: { cookie: kept } }), env);
     return callback.headers.getSetCookie().map((value) => value.split(';')[0]).filter((value) => value.includes('session-token=')).join('; ');
   }
   const api = (cookie: string, path: string, init: RequestInit = {}) => call(path, { ...init, headers: { cookie, origin: 'https://tape.example', ...(init.headers || {}) } });
