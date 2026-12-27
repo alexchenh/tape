@@ -88,6 +88,7 @@ The rules are in [DESIGN.md](DESIGN.md), and lint rules and UI audits enforce ma
 | [Running your own copy](docs/self-hosting.md) | Deploying, writing a collector adapter and upgrading |
 | [Architecture](docs/architecture.md) | Diagrams, tech stack, repository layout and the collection schedule |
 | [Development](docs/development.md) | The dev server, chat on your machine and the scripts |
+| [CI and releases](docs/ci.md) | The checks, deploys, self-hosted runners and how this copy is published |
 | [AI chat](docs/chat.md) | Permission modes, safety rules, models, cost and evals |
 | [Agent access](docs/agent-access.md) | MCP, OAuth, API tokens and the CLI |
 
@@ -95,7 +96,7 @@ The rules are in [DESIGN.md](DESIGN.md), and lint rules and UI audits enforce ma
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance and [SECURITY.md](SECURITY.md) for reporting security issues.
 
-A release can be pentested with [Strix](https://github.com/usestrix/strix) before it is published.
+Security testing uses [Strix](https://github.com/usestrix/strix), an open source AI pentesting tool, with thanks to its team. [How releases are checked](docs/ci.md#publishing-this-copy).
 
 ## License
 
