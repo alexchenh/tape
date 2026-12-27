@@ -295,7 +295,10 @@ test('the daily message limit stops before the model is called', async () => {
 
 test('a server address must be another https host, and its token is sealed and never sent back', async () => {
   const production = { ENVIRONMENT: 'production' } as Env;
-  for (const url of ['http://example.com/mcp', 'https://tape.example/mcp', 'http://localhost:1/mcp', 'file:///etc/passwd', 'not a url']) {
+  const refusedUrls = ['http://example.com/mcp', 'https://tape.example/mcp', 'http://localhost:1/mcp', 'file:///etc/passwd', 'not a url',
+    'https://tape.example./mcp', 'https://localhost/mcp', 'https://localhost./mcp', 'https://127.0.0.1/mcp', 'https://2130706433/mcp', 'https://10.0.0.1/mcp',
+    'https://[::1]/mcp', 'https://intranet/mcp', 'https://db.internal/mcp', 'https://printer.local/mcp'];
+  for (const url of refusedUrls) {
     assert.equal(allowedServerUrl(production, 'https://tape.example', url), null, url);
   }
   assert.ok(allowedServerUrl(production, 'https://tape.example', 'https://example.com/mcp'));

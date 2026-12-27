@@ -223,6 +223,19 @@ const callTool = async (client: Client, name: string, args: Record<string, unkno
 };
 const rawMcp = (s: Setup, init: RequestInit) => entry.fetch(new Request(MCP_URL, init), s.env, context);
 
+test('/mcp takes one message in a request, and measures the body it reads', async () => {
+  const s = setup();
+  const { token } = await s.mint('member:alice');
+  const send = async (body: BodyInit) => {
+    const response = await rawMcp(s, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body, duplex: 'half' } as RequestInit);
+    return [response.status, ((await response.json()) as { error?: string }).error];
+  };
+  const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+  assert.deepEqual(await send(JSON.stringify([list, { ...list, id: 2 }])), [400, 'batch_not_supported']);
+  assert.deepEqual(await send(new Blob([JSON.stringify({ ...list, params: { pad: 'x'.repeat(301 * 1024) } })]).stream()), [413, 'payload_too_large']);
+  assert.deepEqual(await send(JSON.stringify(list)), [200, undefined]);
+});
+
 test('the SDK client connects to /mcp with an API token and lists the registry\'s tools with their schemas', async () => {
   const s = setup();
   const { token } = await s.mint('member:alice');

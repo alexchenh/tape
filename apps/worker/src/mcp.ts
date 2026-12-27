@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
 import { ADMIN_TOOLS, describeError, PUBLIC_TOOLS, type ToolRequest } from '../../../packages/contracts/src/agent.ts';
-import { errorResponse } from './http.ts';
+import { errorResponse, parseBody } from './http.ts';
 import { PRIVATE_INSTRUCTIONS, PRIVATE_TOOLS } from '../../../packages/contracts/src/private-agent.ts';
 import { privateToolsEnabled } from './private-routes.ts';
 import { SERVER_ICONS } from './mcp-icon.ts';
@@ -18,6 +18,8 @@ import type { Viewer } from './tenancy.ts';
  */
 
 const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. To browse every event Tape has, call list_events with scope "all"; to follow one of them, call join_event with its id. To add an event Tape does not have yet, find it by name, artist or venue with search_events, then call track_event with its url. Read prices with get_order_book (latest order book) and get_history (past snapshots), and call create_alert to get an email and a notification when the best ask or bid reaches a price. Tape also manages the events you track and your notifications. It cannot write price data.';
+
+const MAX_BODY = 300 * 1024;
 
 export type Dispatch = (request: Request, viewer: Viewer, agentId: string) => Promise<Response>;
 
@@ -51,13 +53,19 @@ export async function handleMcp(request: Request, env: Env, principal: Principal
   const origin = request.headers.get('origin');
   if (origin && origin !== url.origin) return errorResponse(403, 'invalid_origin');
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
-  if (Number(request.headers.get('content-length') || 0) > 300 * 1024) return errorResponse(413, 'payload_too_large');
   const admitted = await admit(principal, request, env);
   if (!admitted.ok) {
     return Response.json({ error: admitted.code, message: describeError(admitted.code, admitted.status) }, { status: admitted.status, headers: admitted.status === 401 ? { 'www-authenticate': 'Bearer error="invalid_token"' } : {} });
   }
+  let message: unknown;
+  // Measured as read: a streamed request names no length.
+  try { message = await parseBody(request, MAX_BODY); } catch (error) {
+    return (error as Error).message === 'payload_too_large' ? errorResponse(413, 'payload_too_large') : errorResponse(400, 'invalid_json');
+  }
+  // A request spends one unit of the token's budget, so it carries one message.
+  if (Array.isArray(message)) return errorResponse(400, 'batch_not_supported');
   const server = buildServer(url.origin, admitted.viewer, principal.agentId, dispatch, await privateToolsEnabled(env, admitted.viewer));
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
-  return transport.handleRequest(request);
+  return transport.handleRequest(request, { parsedBody: message });
 }

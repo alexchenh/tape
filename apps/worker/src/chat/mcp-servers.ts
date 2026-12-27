@@ -26,13 +26,20 @@ async function openToken(env: Env, userId: string, sealed: string): Promise<stri
   return new TextDecoder().decode(open);
 }
 
-/** An https address that is not this app, so an added server cannot be a way back into Tape's own tools. */
+/** Without the dot a name may end in, which would otherwise read as another host. */
+const canonical = (host: string) => host.replace(/\.+$/, '');
+/** A name on the public internet: not an IP address, a bare host or a private suffix. */
+const publicName = (host: string) => host.includes('.') && !host.startsWith('[') && !/^[\d.]+$/.test(host) && !/\.(localhost|local|internal|home\.arpa)$/.test(host);
+
+/** A public https address that is not this app, so an added server cannot be a way back into Tape's own tools. */
 export function allowedServerUrl(env: Env, origin: string, value: string): URL | null {
   let url: URL;
   try { url = new URL(value); } catch { return null; }
   const local = env.ENVIRONMENT === 'development' && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
   if (url.username || url.password || (url.protocol !== 'https:' && !local)) return null;
-  if (url.hostname === env.PUBLIC_HOSTNAME || url.host === new URL(origin).host) return null;
+  if (local) return url.host === new URL(origin).host ? null : url;
+  const host = canonical(url.hostname);
+  if (!publicName(host) || host === canonical(env.PUBLIC_HOSTNAME ?? '') || host === canonical(new URL(origin).hostname)) return null;
   return url;
 }
 

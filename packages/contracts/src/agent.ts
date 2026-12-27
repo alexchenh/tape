@@ -313,6 +313,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   search_limit: 'Today\'s event searches are used up. Ask the person for the CrowdVolt link, or try tomorrow.',
   invalid_json: 'The request body was not valid JSON.',
   payload_too_large: 'The request was too large.',
+  batch_not_supported: 'Send one message in each request.',
   not_found: 'No such event, snapshot, token or table.',
   not_tracking: 'Track this event first. Anyone can read it, but only people who track it can refresh it, change its schedule or add snapshots.',
   impersonating: 'This is not available while viewing as another person.',

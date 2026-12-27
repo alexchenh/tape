@@ -95,7 +95,7 @@ The rules are in [DESIGN.md](DESIGN.md), and lint rules and UI audits enforce ma
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance and [SECURITY.md](SECURITY.md) for reporting security issues.
 
-Releases go through a [Strix](https://github.com/usestrix/strix) pentest before they're published.
+A release can be pentested with [Strix](https://github.com/usestrix/strix) before it is published.
 
 ## License
 
