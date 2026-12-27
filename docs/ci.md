@@ -5,7 +5,7 @@ Tape is developed in a private repository, and this public copy is generated fro
 The rules apply to coding agents as much as to people, so they are checks that fail and not advice.
 
 ```mermaid
-flowchart LR
+flowchart TD
   pr[Pull request] --> checks[check, danger,<br/>public copy, audits]
   checks -->|all pass| main[Merge to main]
   main --> check[check] --> deploy[Migrate D1, then deploy]
