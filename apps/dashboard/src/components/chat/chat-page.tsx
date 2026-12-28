@@ -12,13 +12,19 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '
 import { getJson } from '@/lib/api';
 import { CHAT_COLUMN, chatError, conversationQueryKey, sendJson, type ChatOptions, type ConversationDetail } from '@/lib/chat';
 import { readDraft } from '@/lib/chat-drafts';
+import { lastChat, noteChat } from '@/lib/chat-resume';
+import { useExternalEffect } from '@/lib/effects';
 import { navigate } from '@/lib/router';
 import { rearmFullAccessWarning } from '@/components/chat/full-access-banner';
 
 /** Null when there is no such conversation, which is its own screen and not a failed request. */
 async function openConversation(id: string): Promise<ConversationDetail | null> {
   const response = await fetch('/api/chat/conversations/' + encodeURIComponent(id));
-  if (response.status === 404) return null;
+  if (response.status === 404) {
+    // One we went back to unasked, since deleted somewhere else: open a new chat instead of reporting it missing.
+    if (lastChat() === id && !readDraft('pending', id) && !readDraft('draft', id)) { noteChat(null); navigate('/chat', true); }
+    return null;
+  }
   if (!response.ok) throw new Error(chatError(undefined, response.status));
   return response.json() as Promise<ConversationDetail>;
 }
@@ -42,6 +48,15 @@ export function ChatPage({ conversationId }: { conversationId: string | undefine
     gcTime: 0, staleTime: Infinity
   });
   const startNew = () => { setDraft(newDraft()); navigate('/chat'); };
+  // The conversation on screen, or null for a new chat. Undefined until the server has said there is one.
+  const onScreen = isDraft ? (draft.used ? id : null) : saved.data ? id : undefined;
+  useExternalEffect(() => {
+    if (onScreen === undefined) return;
+    const note = () => noteChat(onScreen);
+    note();
+    document.addEventListener('visibilitychange', note);
+    return () => { document.removeEventListener('visibilitychange', note); note(); };
+  }, [onScreen], 'Keeps which chat is on screen, and when it was left, for the way back to Chat.');
 
   const loaded = options.data;
   const settings = loaded?.settings;

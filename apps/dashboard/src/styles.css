@@ -182,6 +182,13 @@
 }
 
 
+/* The on-screen keyboard covers the window without resizing it, so a dialog centres in what is left and scrolls if it must. The search palette places itself. */
+:root[data-keyboard] :is([data-slot='dialog-content']:not(:has([data-slot='command'])), [data-slot='alert-dialog-content']) {
+  top: calc(var(--visible-top) + var(--visible-height) / 2);
+  max-height: calc(var(--visible-height) - 1rem);
+  overflow-y: auto;
+}
+
 /* A checked switch is lime, so its thumb is ink, and in light it takes an ink edge to stand off the page. */
 [data-slot='switch-thumb'][data-checked] { background-color: var(--primary-foreground); }
 :root:not(.dark) [data-slot='switch'][data-checked] { border-color: var(--primary-text); }

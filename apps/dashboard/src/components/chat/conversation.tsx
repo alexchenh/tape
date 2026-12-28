@@ -21,13 +21,13 @@ import { getJson } from '@/lib/api';
 import { CHAT_COLUMN, chatError, conversationQueryKey, sendJson, type ChatOptions, type ConversationDetail } from '@/lib/chat';
 import { addToQuote, splitQuote, withQuote } from '@/lib/chat-quote';
 import { readDraft, readQueue, writeDraft, writeQueue, type Outgoing, type Queued } from '@/lib/chat-drafts';
+import { shownPrompts } from '@/lib/chat-prompts';
 import { runningTool, unanswered } from '@/lib/chat-recovery';
 import { namedEvents } from '@/lib/event-links';
 import { useExternalEffect } from '@/lib/effects';
 import { cn } from '@/lib/utils';
 import { FullAccessBanner } from '@/components/chat/full-access-banner';
 
-const SUGGESTIONS = ['What are my tracked events priced at?', 'Chart one event’s price history', 'Which event has the widest spread?'];
 
 /** The code of a message the route turned away. The transport hands over its JSON body as the error's text. */
 function refusalCode(error: Error) {
@@ -307,11 +307,16 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
     queryKey: ['chat', 'suggestions'], queryFn: () => getJson<{ prompts: string[] | null }>('/api/chat/suggestions'),
     enabled: messages.length === 0, staleTime: 3_600_000, refetchOnWindowFocus: false
   });
-  const suggestions = own.data?.prompts ?? SUGGESTIONS;
+  const suggestions = shownPrompts(own.data?.prompts);
+  // One that has been asked makes way for the next, without waiting for the server to say so.
+  const ask = (suggestion: string) => {
+    send({ text: suggestion, images: [] });
+    client.setQueryData<{ prompts: string[] | null }>(['chat', 'suggestions'], (old) => old?.prompts ? { prompts: old.prompts.filter((prompt) => prompt !== suggestion) } : old);
+  };
 
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
     {messages.length === 0 ? <ChatEmpty>
-      <EmptyContent className={cn('max-w-md', own.isPending && 'invisible')}>{suggestions.map((suggestion) => <Button key={suggestion} variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => send({ text: suggestion, images: [] })}>{suggestion}</Button>)}</EmptyContent>
+      <EmptyContent className={cn('max-w-md', own.isPending && 'invisible')}>{suggestions.map((suggestion) => <Button key={suggestion} variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => { ask(suggestion); }}>{suggestion}</Button>)}</EmptyContent>
     </ChatEmpty> : <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller className="flex-1">
         <MessageScrollerViewport aria-label="Conversation">

@@ -10,7 +10,7 @@ import { allowedServerUrl, connectServer, sealToken } from './mcp-servers.ts';
 import { CHAT_MODES, DEFAULT_CHAT_MODE, type ChatMode } from './policy.ts';
 import { streamTurn } from './run.ts';
 import * as store from './store.ts';
-import { refreshSuggestions, starterPrompts } from './suggestions.ts';
+import { offered, refreshSuggestions } from './suggestions.ts';
 import { runClaimed, type ToolContext } from './tools.ts';
 
 /** The chat's routes. They are for a signed-in person: an API token or agent grant never reaches them (see tokens.ts). */
@@ -136,7 +136,7 @@ export async function handleChat(request: Request, env: ChatEnv, viewer: Viewer,
       deps.defer?.(refreshSuggestions(visit)
         .catch((error) => console.log(JSON.stringify({ chat: 'suggestions_error', error: String(error).slice(0, 300) }))));
     }
-    return ok({ prompts: stored?.prompts ?? await starterPrompts(visit) });
+    return ok({ prompts: await offered(visit, stored?.prompts ?? null) });
   }
   if (resource === 'messages' && !key && method === 'POST') return sendMessage(request, env, viewer, deps);
   if (resource === 'conversations') {

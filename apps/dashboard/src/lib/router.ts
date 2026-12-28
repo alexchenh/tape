@@ -1,4 +1,5 @@
 import { EXTRA_EVENT_TABS, EXTRA_PATHS, EXTRA_SETTINGS, MOVED_PATHS } from '../private-paths.ts';
+import { lastChat } from './chat-resume.ts';
 
 export { EXTRA_EVENT_TABS, EXTRA_PATHS };
 /** Read by the table audit. */
@@ -97,7 +98,10 @@ export function legacyHashPath(hash: string): string | null {
 }
 
 export function navigate(href: string, replace = false) {
-  if (replace) window.history.replaceState(null, '', href); else window.history.pushState(null, '', href);
+  // Chat, reached from another page, goes back to the conversation left a moment ago. Asked for from chat itself, it is a new one.
+  const last = href === '/chat' && !window.location.pathname.startsWith('/chat') ? lastChat() : null;
+  const to = last ? '/chat/' + last : href;
+  if (replace) window.history.replaceState(null, '', to); else window.history.pushState(null, '', to);
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo(0, 0);
 }

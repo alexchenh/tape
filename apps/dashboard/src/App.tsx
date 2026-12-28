@@ -523,6 +523,16 @@ function Dashboard() {
   const pages = navPages(extraPages, chat.enabled);
   const isMobile = useIsMobile();
   const keyboard = useKeyboardViewport();
+  // Dialogs are portals centred in the window, so the keyboard's numbers go to the root, where styles.css moves them into view.
+  const visibleTop = keyboard?.top;
+  const visibleHeight = keyboard?.height;
+  useExternalEffect(() => {
+    const root = document.documentElement;
+    if (visibleHeight === undefined) { delete root.dataset.keyboard; return; }
+    root.dataset.keyboard = '';
+    root.style.setProperty('--visible-top', `${visibleTop}px`);
+    root.style.setProperty('--visible-height', `${visibleHeight}px`);
+  }, [visibleTop, visibleHeight], 'Tells the stylesheet what the on-screen keyboard leaves in view.');
   const extraPage = route.page === 'extra' ? extraPages.find((item) => item.path === route.path) : undefined;
   const activePage = route.page === 'extra' ? route.path : route.page === 'settings' ? 'settings' : route.page === 'home' ? 'home' : route.page === 'alerts' ? 'alerts' : route.page === 'chat' ? 'chat' : 'events';
   const pageTitle = route.page === 'extra' ? extraPage?.label ?? 'Not found' : route.page === 'settings' ? 'Settings' : route.page === 'notfound' ? 'Not found' : route.page === 'event' ? (events.find((item) => item.id === route.eventId)?.title ?? 'Event') : route.page === 'home' ? 'Overview' : route.page === 'alerts' ? 'Alerts' : route.page === 'chat' ? 'Chat' : route.page === 'welcome' ? 'Welcome' : 'Events';

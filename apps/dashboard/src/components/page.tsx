@@ -10,12 +10,13 @@ export function Page({ title, details, actions, children }: {
   title: string | null;
   /** Lines under the title. While the title loads, pass placeholders for the lines it will have. */
   details?: ReactNode;
-  /** Buttons beside it. */
+  /** Buttons beside it, or under it on a phone. */
   actions?: ReactNode;
   children?: ReactNode;
 }) {
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    {/* A phone always stacks. Wrapping to fit would move a button when its label changes, such as to “Syncing…”. */}
+    <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:justify-between">
       <div>
         {title === null ? <>
           <h1 className="sr-only">Loading</h1>

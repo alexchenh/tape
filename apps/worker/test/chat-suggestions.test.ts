@@ -117,6 +117,35 @@ test('someone without the chat gets none, and no model is called', async () => {
   assert.equal(h.prompts.length, 0);
 });
 
+test('one they have asked today makes way for a spare, and is offered again the day after', async () => {
+  const h = chatHarness();
+  const spare = 'How has Alpha moved this month?';
+  h.script({ text: `${WRITTEN}\n${spare}` });
+  await visit(h);
+  assert.deepEqual(await visit(h), [...PROMPTS, spare]);
+  await h.say('bob', 'conversation-bob', { text: PROMPTS[1] });
+  await h.say('alice', 'conversation-alice', { text: PROMPTS[0] });
+  assert.deepEqual(await visit(h), [PROMPTS[1], PROMPTS[2], spare]);
+  h.sqlite.prepare("UPDATE chat_messages SET created_at = ?").run(new Date(Date.now() - 25 * 3_600_000).toISOString());
+  assert.deepEqual(await visit(h), [...PROMPTS, spare]);
+});
+
+test('an asked one is also taken from the plain ones that stand in until prompts are written', async () => {
+  const h = chatHarness();
+  h.script({ text: 'I cannot help with that.' });
+  await visit(h);
+  await h.say('alice', 'conversation-alice', { text: STARTERS[0] });
+  assert.deepEqual(await visit(h), STARTERS.slice(1));
+});
+
+test('with every written one asked, plain ones naming their events take their place', async () => {
+  const h = chatHarness();
+  h.script({ text: WRITTEN });
+  await visit(h);
+  for (const [index, text] of PROMPTS.entries()) await h.say('alice', 'conversation-' + index, { text });
+  assert.deepEqual(await visit(h), STARTERS);
+});
+
 test('only prompts that ask to see something are kept', () => {
   assert.equal(readPrompts('Delete my Alpha alert now\nStop tracking Alpha today\nWhat is Alpha at today?'), null);
   assert.equal(readPrompts('What is at https://example.invalid today?\nShow [this](x) to me please\nIs Alpha up?'), null);

@@ -258,8 +258,8 @@ export async function activeSince(db: D1Database, userId: string, since: string)
 }
 
 /** What the person typed lately, across their chats. */
-export async function recentQuestions(db: D1Database, userId: string): Promise<string[]> {
-  const rows = (await db.prepare("SELECT parts_json AS partsJson FROM chat_messages WHERE user_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT 20").bind(userId).all<{ partsJson: string }>()).results;
+export async function recentQuestions(db: D1Database, userId: string, { since = '', limit = 20 } = {}): Promise<string[]> {
+  const rows = (await db.prepare("SELECT parts_json AS partsJson FROM chat_messages WHERE user_id = ? AND role = 'user' AND created_at >= ? ORDER BY created_at DESC LIMIT ?").bind(userId, since, limit).all<{ partsJson: string }>()).results;
   return rows.flatMap((row) => json<Array<{ type?: string; text?: string }>>(row.partsJson, []).flatMap((part) => part.type === 'text' && part.text ? [part.text.slice(0, 200)] : []));
 }
 
