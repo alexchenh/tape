@@ -185,7 +185,7 @@ function Servers() {
   const set = (key: keyof typeof NO_SERVER) => (event: { target: { value: string } }) => { setForm({ ...form, [key]: event.target.value }); add.reset(); };
   const submit = (event: FormEvent) => { event.preventDefault(); if (form.name && form.url.trim()) add.mutate(undefined); };
   return <div className="space-y-4">
-    <Alert><AlertTitle>A server sees what the chat sends it</AlertTitle><AlertDescription>Add only MCP servers you trust. While one is switched on, every change waits for your click, in any mode.</AlertDescription></Alert>
+    <Alert><AlertTitle>A server sees what the chat sends it</AlertTitle><AlertDescription>Add only MCP servers you trust. While one is on, Full access works like Auto.</AlertDescription></Alert>
     {(update.error ?? remove.error) && <p role="alert" className="text-sm text-destructive">{(update.error ?? remove.error)!.message}</p>}
     <Listed query={query} rows={query.data?.servers} empty="No servers yet.">
       {(server) => <div key={server.id} className="space-y-2">

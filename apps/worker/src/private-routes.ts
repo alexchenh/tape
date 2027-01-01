@@ -31,6 +31,9 @@ export async function handlePrivatePage(_env: Env, _eventId: string, _page: Reco
 /** Work of this build's own on the quarter-hour tick. `at` is the tick's scheduled time, and `due` the events it queued a snapshot of. */
 export async function handlePrivateTick(_env: Env, _at: Date, _due: string[]): Promise<void> {}
 
+/** Work of this build's own on the six-hour tick. */
+export async function handlePrivateMaintenance(_env: Env, _at: Date): Promise<void> {}
+
 /** Work of this build's own after a snapshot a person requested. */
 export async function handlePrivateRefresh(_env: Env, _eventId: string, _userId: string): Promise<void> {}
 

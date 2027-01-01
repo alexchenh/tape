@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { EventAction } from '@/components/event-actions';
 import type { PriceMark } from '@/lib/price-marks';
-import type { EXTRA_SETTINGS } from '@/private-paths';
+import type { EXTRA_ADMIN, EXTRA_SETTINGS } from '@/private-paths';
 /** Places where a build can add its own panels. This copy renders nothing. */
 export function useEventActions(_props: { eventId: string; ticketType: string | null; onPlaced: () => void }): { actions: EventAction[]; pending: boolean } {
   return { actions: [], pending: false };
@@ -31,6 +31,7 @@ export function ChatExtraResults(_props: { results: Array<{ name: string; output
 export const CHAT_COPY = {
   fullAccessDescription: 'Everything runs without a click, including deletes and admin actions.',
   fullAccessWarning: 'Changes run without a click, including deletes and admin actions.',
+  outsideContent: 'This chat has outside content. Deletes need your approval.',
   moneyWarning: 'Double-check these details before confirming.',
   unknownMoneyOutcome: 'It may or may not have happened. Check before trying again.',
   acknowledgmentRequired: 'Tick the box to confirm before continuing.'
@@ -92,3 +93,6 @@ export type ExtraPage = {
 export function useExtraPages(): ExtraPage[] {
   return [];
 }
+
+/** Admin pages a build adds. This copy adds none. */
+export const EXTRA_ADMIN_VIEWS: Array<{ section: (typeof EXTRA_ADMIN)[number]; label: string; element: (ready: boolean) => ReactNode }> = [];

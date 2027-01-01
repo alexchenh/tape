@@ -64,13 +64,13 @@ test('nothing is removed for a message of another conversation or person', async
   assert.deepEqual(textsOf(await detailOf(h)), ['mine', 'Done.']);
 });
 
-test('a picture reaches the model and makes every change wait', async () => {
+test('a picture reaches the model and counts as outside content', async () => {
   const h = chatHarness();
-  h.script(ALERT, { text: 'Waiting.' });
+  h.script({ tool: 'stop_tracking', input: { eventId: 'alpha' } }, { text: 'Waiting.' });
   const { detail } = await h.say('alice', CHAT, { text: '', images: [PICTURE], mode: 'dangerously' }) as { detail: Detail };
   assert.equal(detail.messages[0].parts[0].url, PICTURE);
   assert.match(JSON.stringify(h.prompts[0]), /"type":"file"/);
-  assert.equal(h.count('event_alerts'), 0);
+  assert.equal(h.count('user_events'), 2);
   assert.equal(detail.actions[0].state, 'pending');
 });
 

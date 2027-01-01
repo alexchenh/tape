@@ -56,7 +56,7 @@ flowchart LR
 
 ## How a chat turn runs
 
-Every chat message goes through the permission allowlist in `apps/worker/src/chat/policy.ts`. A tool that is not on a list always waits for a click. Once a conversation has read outside content (web research, a picture, or an enabled MCP server), every change waits regardless of mode.
+Every chat message goes through the permission allowlist in `apps/worker/src/chat/policy.ts`. A tool that is not on a list always waits for a click. Once a conversation has read outside content (web research, a picture, or an enabled MCP server), full access runs only the easy-to-undo changes that auto runs, and saving a memory waits.
 
 ```mermaid
 sequenceDiagram
@@ -77,7 +77,7 @@ sequenceDiagram
   Run->>AI: streamText() with instructions, memories, skills, tools
   AI-->>Run: Tool call
   Run->>Tools: gate(name, args)
-  alt Read tool or allowed by mode & untainted
+  alt Read tool or allowed by mode (full access counts as auto once tainted)
     Tools->>API: Dispatch as user (agentId: chat)
     API->>D1: Read/write with quotas & audit log
     API-->>Tools: JSON result

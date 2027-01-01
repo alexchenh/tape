@@ -22,11 +22,12 @@ import { CHAT_COLUMN, chatError, conversationQueryKey, sendJson, type ChatOption
 import { addToQuote, splitQuote, withQuote } from '@/lib/chat-quote';
 import { readDraft, readQueue, writeDraft, writeQueue, type Outgoing, type Queued } from '@/lib/chat-drafts';
 import { shownPrompts } from '@/lib/chat-prompts';
-import { runningTool, unanswered } from '@/lib/chat-recovery';
+import { RESUME_MS } from '@/lib/chat-resume';
+import { runningTool, serverAhead, unanswered } from '@/lib/chat-recovery';
 import { namedEvents } from '@/lib/event-links';
 import { useExternalEffect } from '@/lib/effects';
 import { cn } from '@/lib/utils';
-import { FullAccessBanner } from '@/components/chat/full-access-banner';
+import { FullAccessBanner, OutsideContentBanner } from '@/components/chat/full-access-banner';
 
 
 /** The code of a message the route turned away. The transport hands over its JSON body as the error's text. */
@@ -101,9 +102,13 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
   // The queued message that goes as soon as the tool that is running returns.
   const [steering, setSteering] = useState<string | null>(null);
   const [unsent, setUnsent] = useState(false);
+  // The server's messages this page shows as they are, or null once it has sent something and has its own.
+  const [taken, setTaken] = useState(saved?.messages ?? null);
   // Actions and traces are the server's, read back after each answer, and every few seconds while one is owed.
   const detail = useQuery({
     queryKey: conversationQueryKey(id), queryFn: () => getJson<ConversationDetail>('/api/chat/conversations/' + id), enabled: answered, ...(saved && { initialData: saved }),
+    // The page reads a conversation as it opens it, so this one only reads when told to. It is kept as long as Chat goes back to it.
+    staleTime: Infinity, gcTime: RESUME_MS,
     refetchInterval: (query) => {
       const owed = unanswered(query.state.data, Date.now());
       return owed === 'answering' ? POLL_MS : owed === 'stalled' ? LATE_POLL_MS : false;
@@ -175,6 +180,7 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
 
   /** Sends a message. With `replace`, that earlier question and everything after it go first. */
   const send = (message: Outgoing, replace?: { id: string; list?: UIMessage[] }) => {
+    setTaken(null);
     const list = replace?.list ?? messages;
     const cut = replace ? list.findIndex((item) => item.id === replace.id) : -1;
     let replaceFrom: string | undefined;
@@ -206,13 +212,14 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
 
   // The server can be ahead: it went on writing after this page lost the stream, or another tab asked. Its copy then replaces ours.
   const server = detail.data?.messages;
-  const asked = (list: ReadonlyArray<{ role: string }>) => list.filter((message) => message.role === 'user').length;
-  const behind = !busy && !unsent && !!server && server.at(-1)?.role === 'assistant' && asked(server) >= asked(messages) && (messages.at(-1)?.role === 'user' || status === 'error');
+  // Until something is sent from here, the messages are only a copy of what the server had, and each newer read of it replaces them.
+  const ahead = !busy && !unsent && !!server && (taken ? taken !== server : serverAhead(server, messages, status === 'error'));
   useExternalEffect(() => {
-    if (!behind) return;
+    if (!ahead) return;
     setMessages(server as UIMessage[]);
+    setTaken((current) => current && server);
     clearError();
-  }, [behind, detail.dataUpdatedAt, server, setMessages, clearError], 'Copies what the server saved into the chat client, which keeps its own message store.');
+  }, [ahead, detail.dataUpdatedAt, server, setMessages, clearError], 'Copies what the server saved into the chat client, which keeps its own message store.');
   // Judged at the time of the last read, so each poll judges it again. An answer this page has in full is not owed, however old that read is.
   const whole = status === 'ready' && messages.at(-1)?.role === 'assistant';
   const owed = busy || unsent || whole ? null : unanswered(detail.data, detail.dataUpdatedAt);
@@ -290,10 +297,9 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [steering, toolRunning, answering, next?.id], 'Follows the chat client, which runs outside React: a message waiting on a tool goes when the tool returns.');
 
-  // Outside content, or a server that is on, makes every change wait whatever mode is picked.
+  // With outside content, or a server that is on, Full access runs only what Auto does.
   const outside = useQuery({ queryKey: ['chat', 'servers'], queryFn: () => getJson<{ servers: Array<{ enabled: boolean }> }>('/api/chat/servers') });
-  const tainted = !!detail.data?.conversation.tainted;
-  const asksAnyway = tainted || !!outside.data?.servers.some((item) => item.enabled);
+  const heldBack = !!detail.data?.conversation.tainted || !!outside.data?.servers.some((item) => item.enabled);
 
   const actions = new Map((detail.data?.actions ?? []).map((action) => [action.id, action]));
   const events = namedEvents(messages.flatMap((message) => message.parts));
@@ -353,9 +359,7 @@ export function Conversation({ id, saved, options, choices, onChoices, onStarted
         <AlertDescription>{refusalCode(error) ? chatError(refusalCode(error)!, 0) : unsent ? 'It’s still here. Check your connection and send it again.' : error.message || 'The answer stopped. Try again.'}</AlertDescription>
         {!unsent && lastAsked && <AlertAction><Button size="sm" variant="outline" onClick={retry}>Try again</Button></AlertAction>}
       </Alert>}
-      {tainted && <p className="text-xs text-muted-foreground">This conversation has outside content, so every change now waits for your click.</p>}
-      {/* Outside content makes every change wait for a click, whatever the mode says, so there is nothing to warn about then. */}
-      {choices.mode === 'dangerously' && !asksAnyway && <FullAccessBanner />}
+      {choices.mode === 'dangerously' && (heldBack ? <OutsideContentBanner key={'outside ' + id} chatId={id} /> : <FullAccessBanner key="full-access" />)}
       <QueuedMessages queue={queue} paused={paused} steering={toolRunning && next?.id === steering} onResume={() => setPaused(false)} onSendNow={sendNow} onEdit={editQueued} onRemove={(item) => updateQueue((items) => items.filter((other) => other.id !== item.id))} />
       <Composer value={box} formRef={composer} onText={(text) => fill({ ...boxRef.current, text })} onRemoveQuote={() => fill({ ...boxRef.current, quote: undefined })} onPictures={(change) => fill({ ...boxRef.current, images: change(boxRef.current.images) })}
         onSubmit={submit} onSteer={steer} onSendQueued={next && (() => sendNow(next))} answering={answering} stopping={stopping && answering} onStop={() => stop()}

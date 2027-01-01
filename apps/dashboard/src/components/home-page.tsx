@@ -191,14 +191,15 @@ function Chart({ series, bids, focus, onOpen, height = 'card', emptySelection = 
       {drawn.flatMap((item, index) => {
         const dim = current !== null && current !== item.id;
         const line = (key: string, dashed: boolean) => {
+          const alone = (dashed ? bidOf(item) : item)?.points.length === 1;
           return <Line key={item.id + key} dataKey={key} className="cursor-pointer" onClick={() => { onOpen(item); }} onMouseEnter={() => { setOverLine(item.id); }} onMouseLeave={() => { setOverLine(null); }} type="monotone" connectNulls stroke={'var(--color-' + key + ')'} strokeWidth={current === item.id ? 3 : 2} strokeOpacity={dim ? 0.2 : 1} strokeDasharray={dashed ? '5 4' : undefined} legendType={dashed ? 'none' : undefined} isAnimationActive={false}
             dot={(dotProps: { cx?: number; cy?: number; payload?: Record<string, number | string>; index?: number }) => {
               const { cx, cy, payload } = dotProps;
               if (cx === undefined || cy === undefined || !payload || typeof payload[key] !== 'number') return <g key={item.id + key + String(dotProps.index)} />;
               return <g key={item.id + key + String(dotProps.index)} data-hit="" className="cursor-pointer" onMouseEnter={(event) => { const box = event.currentTarget.ownerSVGElement?.getBoundingClientRect(); setHover({ id: item.id, key, value: payload[key] as number, row: payload, x: box && cx > box.width / 2 ? cx - 200 : cx + 12, y: box && cy > box.height / 2 ? cy - 70 : cy + 12 }); }} onMouseLeave={() => { setHover(null); }} onClick={() => { onOpen(item); }}>
                 <circle cx={cx} cy={cy} r={10} fill="transparent" />
-                {/* Every snapshot has its point: events are collected at different times, which the shared time axis can't show. */}
-                <circle cx={cx} cy={cy} r={3} strokeWidth={2} stroke={'var(--color-' + key + ')'} fill="var(--background)" strokeOpacity={dim ? 0.2 : 1} />
+                {/* Snapshots show on the highlighted event alone. A single one is all there is to draw, so it always shows. */}
+                {(current === item.id || alone) && <circle cx={cx} cy={cy} r={3} strokeWidth={2} stroke={'var(--color-' + key + ')'} fill="var(--background)" strokeOpacity={dim ? 0.2 : 1} />}
               </g>;
             }}
             activeDot={false} />;

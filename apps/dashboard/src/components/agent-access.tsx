@@ -133,9 +133,12 @@ export function AgentAccessPage({ isAdmin }: { isAdmin: boolean }) {
       window.open(target.action.url, '_blank', 'noopener,noreferrer');
       return;
     }
-    if (target.action.kind === 'copy-and-open') window.open(target.action.url, '_blank', 'noopener,noreferrer');
-    const extra = target.action.kind === 'copy-and-open' ? target.action.copy : undefined;
-    void copyPrompt(extra?.notice ?? `Copied. Paste it into ${target.name}.`, extra?.text);
+    if (target.action.kind === 'copy') {
+      void copyPrompt(`Copied. Paste it into ${target.name}.`);
+      return;
+    }
+    window.open(target.action.url, '_blank', 'noopener,noreferrer');
+    void copyPrompt(target.action.copy.notice, target.action.copy.text);
   }
 
   return <div className="flex flex-col gap-6">

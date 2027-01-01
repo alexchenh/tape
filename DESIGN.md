@@ -150,7 +150,7 @@ Corners: one base radius, `--radius: 0.5rem` in `styles.css`; every `rounded-*` 
 
 - Clickable rows (tables and lists) show hover with a muted background only. Never underline the text on hover.
 - A chart draws at most five selected event series, so no two series share a color. The Overview starts with the five earliest events with data, and the selection may be empty. Use the event chips under the chart to choose which events appear; unselected events are disabled at the five-event limit. Deselect all clears the selection, and Reset restores the default five.
-- The Overview puts a point on its lines for every snapshot, because its events are collected at different times. An event's chart has one schedule, so its lines carry no dots: each snapshot is a short tick between the plot and the dates, and a series with a single price keeps its point.
+- The Overview draws plain lines. Pointing at a line, or at its event in the list below, puts a point on that line for every snapshot, because its events are collected at different times. An event's chart has one schedule, so its lines carry no dots: each snapshot is a short tick between the plot and the dates, and a series with a single price keeps its point.
 - Price history marks partial snapshots with hollow points. Only their tooltips say "Partial snapshot"; full snapshot tooltips have no status line.
 - An event's chart draws your own prices as faint dashed lines in the side's color. Pointing at, tapping or focusing its row draws that line in full, with its price in a tag on the price axis. The tag sits over the axis, never over the chart, and the row already says what the price is. An alert's line is dotted and drawn only then: with every alert on it the chart gets noisy. A price off the chart is a short line on the edge it lies past, so the market alone sets the scale. Do not write the same standing out in the row.
 - Page: `h1` at `text-2xl font-semibold tracking-tight`, one line of muted description under it.
@@ -189,12 +189,16 @@ The Events page has a ticker tape under its header: each event you track that ha
 - While the on-screen keyboard is up, a dialog centres in what is left in view, and scrolls if it is taller than that. The command palette keeps its own place. Drawers are not covered by this rule.
 - The sidebar footer (on a phone, the avatar in the header) is shadcn's `nav-user` menu: avatar, name (the word Account when there is no name), email and an up/down chevron. It opens to the side (below on a phone). The menu has a header with the same identity, Settings, Send feedback and Log out. Nothing else goes in it. Notifications stay in the top bar.
 - There is no Account page. `/account` redirects to the Profile tab. Log out is an action, not a page.
-- Settings (`/settings`) has tabs for its pages: Profile (the default: name, picture and signed-in email), Price collection, Agent access and Appearance (`/settings/<page>`). A build may add tabs after Profile through `useExtraSettings`. Admins also get an Admin tab, which holds Users, Audit log and Data behind a `Segmented` switch (`/settings/users`, `/settings/audit-log`, `/settings/data`). The old `/admin/users` and `/audit` addresses redirect there. The URL is the selected tab, and each tab navigates to its own address. On narrow screens, the tab list scrolls horizontally. An unknown page shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
+- Settings (`/settings`) has tabs for its pages: Profile (the default: name, picture and signed-in email), Price collection, Agent access and Appearance (`/settings/<page>`). A build may add tabs after Profile through `useExtraSettings`. Admins also get an Admin tab, which holds Users, Health, Audit log and Data behind a `Segmented` switch (`/settings/users`, `/settings/health`, `/settings/audit-log`, `/settings/data`). The old `/admin/users` and `/audit` addresses redirect there. The URL is the selected tab, and each tab navigates to its own address. On narrow screens, the tab list scrolls horizontally. An unknown page shows the not-found view. The breadcrumb reads Settings / <page>. `/agent-access` redirects to `/settings/agent-access`.
 - An amber dot on the menu button (and on the Settings item and the Price collection tab) means collection is paused.
 
 ## Data
 
 The Data page (`/settings/data?table=<name>`) is a read-only view of the database for admins. A searchable list of tables with their row counts sits beside the rows on a wide screen, and is a `Select` above them below `lg`. Rows are a `DataTable` in server mode, newest first, with column names in mono because they are field names. A row opens a sheet with every field and pretty-printed JSON. Credentials are masked by the server (`apps/worker/src/data-explorer.ts`), never by the page, and read as a Hidden badge. There is no editing.
+
+## Health
+
+The Health page (`/settings/health`) is for admins and answers one question: is price collection working? One card carries a state badge (destructive only when most tries fail or collection has stopped) and the numbers behind it. A second card lists events behind schedule and recent failed tries, each row opening its event. The owner's email about a failing or stopped collector links here.
 
 ## Email addresses
 

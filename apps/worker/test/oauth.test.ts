@@ -6,6 +6,7 @@ import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotoc
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { Env } from '../src/platform.ts';
 import { ADMIN_TOOLS, PUBLIC_TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { PRIVATE_ADMIN_TOOLS } from '../../../packages/contracts/src/private-agent.ts';
 import { LIMITS } from '../src/limits.ts';
 import { createDb, loadEntry, memoryKv } from './support.ts';
 
@@ -175,7 +176,7 @@ test('an OAuth grant gets the same access as an API token and no more', async ()
   const app = new TestApp();
   const { client } = await connectWithOAuth(s, app, '1');
   // An admin's grant is offered the admin tools too, and they work.
-  assert.equal((await client.listTools()).tools.length, PUBLIC_TOOLS.length + ADMIN_TOOLS.length);
+  assert.equal((await client.listTools()).tools.length, PUBLIC_TOOLS.length + ADMIN_TOOLS.length + PRIVATE_ADMIN_TOOLS.length);
   assert.equal((await client.callTool({ name: 'list_users', arguments: {} }) as { isError?: boolean }).isError, undefined);
   assert.equal((await client.callTool({ name: 'list_events', arguments: {} }) as { isError?: boolean }).isError, undefined);
   // The access token is only good at /mcp. The REST API and dashboard routes refuse it.

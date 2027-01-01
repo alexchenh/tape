@@ -25,3 +25,10 @@ export function unanswered(saved: Recoverable | undefined, now: number): 'answer
 export function runningTool(message: { role: string; parts: ReadonlyArray<{ type: string; state?: string }> } | undefined): boolean {
   return message?.role === 'assistant' && message.parts.some((part) => (part.type.startsWith('tool-') || part.type === 'dynamic-tool') && part.state === 'input-available');
 }
+
+type Said = ReadonlyArray<{ role: string }>;
+const questions = (list: Said) => list.filter((message) => message.role === 'user').length;
+
+/** Whether the server's copy holds an answer this page is missing: it lost the stream, or another tab asked. */
+export const serverAhead = (server: Said, shown: Said, failed: boolean) =>
+  server.at(-1)?.role === 'assistant' && questions(server) >= questions(shown) && (shown.at(-1)?.role === 'user' || failed);

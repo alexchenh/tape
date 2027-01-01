@@ -31,7 +31,8 @@ import { listFeedback, markFeedback } from './chat/store.ts';
 import { createAlert, deleteAlert, listAllAlerts, listAlerts, parseAlertRule, updateAlert } from './alerts.ts';
 import { listNotifications, markRead, openNotification } from './notifications.ts';
 import { getSchedule, parseSchedulePatch, updateCadence, updateSchedule } from './schedule.ts';
-import { handlePrivateQueue, handlePrivateRoute, handlePrivatePage, handlePrivateRefresh, handlePrivateTick } from './private-routes.ts';
+import { alertOnUnhealthy, collectionHealth } from './collection-health.ts';
+import { handlePrivateQueue, handlePrivateRoute, handlePrivatePage, handlePrivateRefresh, handlePrivateMaintenance, handlePrivateTick } from './private-routes.ts';
 import { handleChat } from './chat/routes.ts';
 
 export function hostAllowed(request: Request, env: Env) {
@@ -396,7 +397,7 @@ async function coverageApi(env: Env) {
     "SELECT e.id AS eventId, e.title, MAX(s.observed_at) AS latestObservedAt, SUM(CASE WHEN s.status = 'partial' THEN 1 ELSE 0 END) AS partialSnapshots FROM events e LEFT JOIN snapshots s ON s.event_id = e.id AND s.source = 'collector' GROUP BY e.id ORDER BY e.starts_at"
   ).all();
   const gaps = await env.DB.prepare('SELECT event_id AS eventId, observed_at AS observedAt, reason, details_json AS details FROM coverage_gaps ORDER BY observed_at DESC LIMIT 200').all();
-  return json({ events: result.results, gaps: gaps.results });
+  return json({ health: await collectionHealth(env.DB), events: result.results, gaps: gaps.results }, { headers: { 'cache-control': 'no-store' } });
 }
 
 async function statusApi(env: Env, viewer: Viewer) {
@@ -767,11 +768,13 @@ export default {
       console.log(JSON.stringify({ tick: scheduledAt, queued: due.length }));
       // Last, so a failure here cannot hold back a collection.
       await handlePrivateTick(env, new Date(controller.scheduledTime), due);
+      await alertOnUnhealthy(env, new Date(controller.scheduledTime));
       return;
     }
     if (controller.cron === '0 */6 * * *') {
       const system = { ...env, DB: auditedDb(env.DB, 'system:maintenance') };
       await cleanup(system);
+      await handlePrivateMaintenance(env, new Date(controller.scheduledTime));
       await refreshCatalog(system);
     }
   }

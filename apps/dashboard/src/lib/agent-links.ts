@@ -1,6 +1,6 @@
 export const MAX_AGENT_URL_LENGTH = 8_000;
 
-export type AgentPromptTargetId = 'claude' | 'chatgpt' | 'grok' | 'devin';
+export type AgentPromptTargetId = 'claude' | 'chatgpt' | 'grok' | 'gemini';
 export type AgentPromptTargetKind = 'Web';
 
 export type AgentPromptTarget = {
@@ -10,7 +10,7 @@ export type AgentPromptTarget = {
   action:
     | { kind: 'open'; url: string }
     | { kind: 'copy' }
-    | { kind: 'copy-and-open'; url: string; copy?: { text: string; notice: string } };
+    | { kind: 'copy-and-open'; url: string; copy: { text: string; notice: string } };
 };
 
 export type AgentPromptMenu =
@@ -19,30 +19,23 @@ export type AgentPromptMenu =
 
 type PrefillTarget = {
   kind: 'prefill';
-  id: Exclude<AgentPromptTargetId, 'devin' | 'claude'>;
+  id: Exclude<AgentPromptTargetId, 'claude' | 'gemini'>;
   name: string;
   targetKind: AgentPromptTargetKind;
   buildUrl: (prompt: string) => string;
 };
 
-type CopyAndOpenTarget = {
-  kind: 'copy-and-open';
-  id: 'devin';
-  name: 'Devin';
-  targetKind: 'Web';
-  url: string;
-};
-
-/** Claude web cannot add a connector from a chat, so this opens the Add custom connector dialog with the server URL prefilled. */
+/** For an app that adds a server from its own settings, not from a chat: copy the server URL and open that screen. */
 type ConnectorTarget = {
   kind: 'connector';
-  id: 'claude';
-  name: 'Claude';
+  id: 'claude' | 'gemini';
+  name: string;
   targetKind: 'Web';
+  notice: string;
   buildUrl: (serverUrl: string) => string;
 };
 
-type AgentPromptTargetDefinition = PrefillTarget |CopyAndOpenTarget | ConnectorTarget;
+type AgentPromptTargetDefinition = PrefillTarget | ConnectorTarget;
 
 const TARGETS: AgentPromptTargetDefinition[] = [
   {
@@ -50,7 +43,8 @@ const TARGETS: AgentPromptTargetDefinition[] = [
     id: 'claude',
     name: 'Claude',
     targetKind: 'Web',
-    // Documented install link: https://claude.com/docs/connectors/building/directory-vs-custom
+    // Documented install link, which fills in the form: https://claude.com/docs/connectors/building/directory-vs-custom
+    notice: 'Copied the Tape URL. In Claude, confirm Add custom connector. If the form is empty, paste it.',
     buildUrl: (serverUrl) => 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Tape&connectorUrl=' + encodeURIComponent(serverUrl)
   },
   {
@@ -68,11 +62,13 @@ const TARGETS: AgentPromptTargetDefinition[] = [
     buildUrl: (prompt) => 'https://grok.com/?q=' + encodeURIComponent(prompt)
   },
   {
-    kind: 'copy-and-open',
-    id: 'devin',
-    name: 'Devin',
+    kind: 'connector',
+    id: 'gemini',
+    name: 'Gemini',
     targetKind: 'Web',
-    url: 'https://app.devin.ai'
+    notice: 'Copied the Tape URL. In Gemini, open Connected Apps, add a custom app and paste it.',
+    // Gemini has no link that fills in the form or a prompt. This is the Connected Apps link from https://support.google.com/gemini/answer/17209137
+    buildUrl: () => 'https://gemini.google.com/apps'
   }
 ];
 
@@ -86,17 +82,8 @@ function buildTarget(definition: AgentPromptTargetDefinition, prompt: string, or
       action: {
         kind: 'copy-and-open',
         url: definition.buildUrl(serverUrl),
-        copy: { text: serverUrl, notice: 'Copied the Tape URL. In Claude, confirm Add custom connector. If the form is empty, paste it.' }
+        copy: { text: serverUrl, notice: definition.notice }
       }
-    };
-  }
-
-  if (definition.kind === 'copy-and-open') {
-    return {
-      id: definition.id,
-      name: definition.name,
-      kind: definition.targetKind,
-      action: { kind: 'copy-and-open', url: definition.url }
     };
   }
 

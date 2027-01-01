@@ -4,6 +4,8 @@ export const EXTRA_PATHS: string[] = [];
 export const EXTRA_FLAGS: string[] = [];
 /** Settings tabs a build adds. This copy adds none. */
 export const EXTRA_SETTINGS = [] as const;
+/** Admin pages a build adds. This copy adds none. */
+export const EXTRA_ADMIN = [] as const;
 /** Old addresses of those pages. This copy has none. */
 export const MOVED_PATHS: Record<string, string> = {};
 /** Tabs a build adds to the event page's action card, by name, so the UI audits can open them. */

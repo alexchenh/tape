@@ -1,4 +1,5 @@
-import { CalendarDays, MessageSquareText, Users, ScrollText, CircleUserRound, Settings } from 'lucide-react';
+import { Activity, CalendarDays, MessageSquareText, Users, ScrollText, CircleUserRound, Settings } from 'lucide-react';
+import { EXTRA_ADMIN_VIEWS } from '@/private-slots';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { useExternalEffect } from '@/lib/effects';
 import type { NavPage } from '@/lib/pages';
@@ -24,8 +25,10 @@ export function CommandPalette({ pages, settings, events, isAdmin, open, onOpenC
     ...settings.map(({ section, label, keywords }) => ({ label, value: keywords ? `${label} ${keywords}` : label, href: settingsHref(section), icon: Settings })),
     { label: 'Settings', value: 'Settings', href: '/settings', icon: Settings },
     ...(isAdmin ? [
+      { label: 'Health', value: 'Health', href: '/settings/health', icon: Activity },
       { label: 'Audit log', value: 'Audit log', href: '/settings/audit-log', icon: ScrollText },
-      { label: 'Users', value: 'Users', href: '/settings/users', icon: Users }
+      { label: 'Users', value: 'Users', href: '/settings/users', icon: Users },
+      ...EXTRA_ADMIN_VIEWS.map(({ section, label }) => ({ label, value: label, href: settingsHref(section), icon: Settings }))
     ] : [])
   ];
 

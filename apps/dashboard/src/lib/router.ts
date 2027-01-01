@@ -1,11 +1,11 @@
-import { EXTRA_EVENT_TABS, EXTRA_PATHS, EXTRA_SETTINGS, MOVED_PATHS } from '../private-paths.ts';
+import { EXTRA_ADMIN, EXTRA_EVENT_TABS, EXTRA_PATHS, EXTRA_SETTINGS, MOVED_PATHS } from '../private-paths.ts';
 import { lastChat } from './chat-resume.ts';
 
-export { EXTRA_EVENT_TABS, EXTRA_PATHS };
+export { EXTRA_ADMIN, EXTRA_EVENT_TABS, EXTRA_PATHS };
 /** Read by the table audit. */
 export { EXTRA_FLAGS, EXTRA_TABLES } from '../private-paths.ts';
 
-export const SETTINGS_SECTIONS = ['profile', ...EXTRA_SETTINGS, 'collection', 'agent-access', 'appearance', 'users', 'audit-log', 'data'] as const;
+export const SETTINGS_SECTIONS = ['profile', ...EXTRA_SETTINGS, 'collection', 'agent-access', 'appearance', 'users', 'health', 'audit-log', 'data', ...EXTRA_ADMIN] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** The URL of a settings page. */

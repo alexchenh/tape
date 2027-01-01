@@ -37,12 +37,29 @@ export function ChatEmpty({ children }: { children: ReactNode }) {
 /** The Customize button before there is anything to customize. */
 export const CustomizeLoading = () => <Button variant="outline" disabled><Settings2 /><span className="max-sm:sr-only">Customize</span></Button>;
 
+/** Widths of the lines in each stand-in answer, so they read as paragraphs. */
+const ANSWERS = [['w-11/12', 'w-full', 'w-3/5'], ['w-full', 'w-4/5', 'w-11/12', 'w-2/5'], ['w-5/6', 'w-1/2'], ['w-full', 'w-11/12', 'w-2/3']];
+const QUESTIONS = ['w-3/5', 'w-2/5', 'w-1/2', 'w-1/3'];
+
+/** Questions on the right and answers in lines of text, at the sizes of real ones. It sits at the foot, where a conversation opens. */
+function MessagesLoading() {
+  return <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden" aria-hidden>
+    <div className={cn(CHAT_COLUMN, 'flex shrink-0 flex-col gap-6 py-2')}>
+      {ANSWERS.map((lines, turn) => <div key={turn} className="flex flex-col gap-6">
+        <Skeleton className={cn('h-10 max-w-80 self-end rounded-xl', QUESTIONS[turn])} />
+        <div className="flex flex-col">
+          {lines.map((width, line) => <span key={line} className="flex h-6 items-center"><Skeleton className={cn('h-3', width)} /></span>)}
+          <span className="mt-2 flex h-8 items-center"><Skeleton className="h-3 w-32" /></span>
+        </div>
+      </div>)}
+    </div>
+  </div>;
+}
+
 /** The messages and the message box before they arrive. `saved` is a conversation with messages to come. */
 export function ChatBodyLoading({ saved }: { saved: boolean }) {
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
-    {saved ? <div className="min-h-0 flex-1 overflow-hidden" aria-hidden>
-      <div className={cn(CHAT_COLUMN, 'flex flex-col gap-6 py-2')}><Skeleton className="h-10 w-1/2 self-end" /><Skeleton className="h-24 w-full" /></div>
-    </div> : <ChatEmpty>
+    {saved ? <MessagesLoading /> : <ChatEmpty>
       <EmptyContent className="max-w-md" aria-hidden><Skeleton className="h-8 w-72 max-w-full" /><Skeleton className="h-8 w-56" /><Skeleton className="h-8 w-64 max-w-full" /></EmptyContent>
     </ChatEmpty>}
     {/* The composer's own parts, so the box is the size it will be. */}
@@ -50,7 +67,7 @@ export function ChatBodyLoading({ saved }: { saved: boolean }) {
       <InputGroup>
         <InputGroupTextarea name="message" aria-label="Message" placeholder="Ask about your events and prices" autoComplete="off" rows={2} className="max-h-48 min-h-10 md:min-h-16" disabled />
         <InputGroupAddon align="block-end" className="gap-1">
-          <Skeleton className="h-8 w-48" />
+          <Skeleton className="size-8" /><Skeleton className="h-8 w-16" /><Skeleton className="h-8 w-28" />
           <span className="ml-auto" />
           <InputGroupButton size="icon-sm" variant="default" aria-label="Send" disabled><ArrowUp /></InputGroupButton>
         </InputGroupAddon>

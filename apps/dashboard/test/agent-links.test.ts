@@ -35,10 +35,14 @@ test('builds prompt destinations with the expected URLs and accurate kinds', () 
       action: { kind: 'open', url: 'https://grok.com/?q=Set%20up%20Tape.%0AKeep%20the%20token%20private.' }
     },
     {
-      id: 'devin',
-      name: 'Devin',
+      id: 'gemini',
+      name: 'Gemini',
       kind: 'Web',
-      action: { kind: 'copy-and-open', url: 'https://app.devin.ai' }
+      action: {
+        kind: 'copy-and-open',
+        url: 'https://gemini.google.com/apps',
+        copy: { text: 'https://tape.example.test/mcp', notice: 'Copied the Tape URL. In Gemini, open Connected Apps, add a custom app and paste it.' }
+      }
     }
   ]);
 });
@@ -62,7 +66,7 @@ test('oversized encoded links copy the prompt for that target', () => {
   assert.equal(menu.targets[3].action.kind, 'copy-and-open');
 });
 
-test('lists Claude, ChatGPT, Grok and Devin in that order, all web', () => {
+test('lists Claude, ChatGPT, Grok and Gemini in that order, all web', () => {
   const menu = buildAgentPromptMenu('short', false, ORIGIN);
   assert.equal(menu.kind, 'send');
   if (menu.kind !== 'send') return;
@@ -70,6 +74,6 @@ test('lists Claude, ChatGPT, Grok and Devin in that order, all web', () => {
     ['Claude', 'Web'],
     ['ChatGPT', 'Web'],
     ['Grok', 'Web'],
-    ['Devin', 'Web']
+    ['Gemini', 'Web']
   ]);
 });

@@ -22,13 +22,14 @@ import { useEventAlerts } from '@/components/alerts';
 import { alertMarks } from '@/lib/alerts';
 import { EventActionBar, EventActions } from '@/components/event-actions';
 import { AlertsPage } from '@/components/alerts-page';
-import { EventActivity, useEventActions, useExtraPages, useBookRows, useExtraPriceMarks, useExtraSettings, useWelcomeStep } from '@/private-slots';
+import { EXTRA_ADMIN_VIEWS, EventActivity, useEventActions, useExtraPages, useBookRows, useExtraPriceMarks, useExtraSettings, useWelcomeStep } from '@/private-slots';
 import { Welcome } from '@/components/welcome';
 import { OrderBook, type QuoteRow } from '@/components/order-book';
 import { CollectionSchedule, PausedBadge, useSchedule } from '@/components/collection-schedule';
 import { AuditPage } from '@/components/audit-page';
 import { AdminUsersPage } from '@/components/admin-users-page';
 import { DataExplorerPage } from '@/components/data-explorer-page';
+import { HealthPage } from '@/components/health-page';
 import { onRefreshBusy, onRefreshSaved, useRefresh } from '@/lib/refresh-store';
 import { eventHref, interceptLinks, TRACK_EVENT_HREF, legacyHashPath, movedPath, navigate, parseLocation, settingsHref, type Route, type SettingsSection, welcomeHref } from '@/lib/router';
 import { HomePage } from '@/components/home-page';
@@ -353,7 +354,7 @@ const settingsTabs = (extra: readonly SettingsTab[]): SettingsTab[] => [
   { section: 'appearance', label: 'Appearance', listed: true }
 ];
 /** The pages inside the Admin tab, which only admins have. */
-const ADMIN_VIEWS = [{ value: 'users', label: 'Users' }, { value: 'audit-log', label: 'Audit log' }, { value: 'data', label: 'Data' }] as const;
+const ADMIN_VIEWS: Array<{ value: SettingsSection; label: string }> = [{ value: 'users', label: 'Users' }, { value: 'health', label: 'Health' }, { value: 'audit-log', label: 'Audit log' }, { value: 'data', label: 'Data' }, ...EXTRA_ADMIN_VIEWS.map(({ section, label }) => ({ value: section, label }))];
 const isAdminSection = (section: SettingsSection) => ADMIN_VIEWS.some((view) => view.value === section);
 const settingsLabel = (section: SettingsSection, tabs: readonly SettingsTab[]) => isAdminSection(section) ? 'Admin' : tabs.find((tab) => tab.section === section)?.label ?? 'Settings';
 
@@ -370,7 +371,7 @@ function SettingsPage({ section, tabs, collectionPaused, isAdmin, children }: { 
         </TabsList>
       </div>
     </Tabs>
-    {inAdmin && <Segmented label="Admin page" value={section as (typeof ADMIN_VIEWS)[number]['value']} options={[...ADMIN_VIEWS]} onChange={(next) => { navigate(settingsHref(next)); }} />}
+    {inAdmin && <Segmented label="Admin page" value={section} options={ADMIN_VIEWS} onChange={(next) => { navigate(settingsHref(next)); }} />}
     {children}
   </Page>;
 }
@@ -642,8 +643,10 @@ function Dashboard() {
           {route.section === 'collection' && <CollectionSettings isAdmin={isAdmin} collector={status} switching={switching} setCollectorPaused={setCollectorPaused} setMyPaused={setMyPaused} />}
           {route.section === 'agent-access' && <AgentAccessPage isAdmin={isAdmin} />}
           {route.section === 'users' && <AdminUsersPage ready={isAdmin} />}
+          {route.section === 'health' && <HealthPage ready={isAdmin} />}
           {route.section === 'audit-log' && <AuditPage ready={isAdmin} />}
           {route.section === 'data' && <DataExplorerPage ready={isAdmin} table={route.table} />}
+          {EXTRA_ADMIN_VIEWS.find((view) => view.section === route.section)?.element(isAdmin)}
         </SettingsPage>}
         {route.page === 'notfound' && <EventNotFound />}
       </div>

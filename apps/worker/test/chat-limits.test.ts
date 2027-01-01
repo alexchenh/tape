@@ -66,14 +66,14 @@ test('web searches and tool listings each run out', async (t) => {
   assert.equal(searches, 0);
 });
 
-test('once the user list or the audit log is in a conversation, later changes wait', async () => {
+test('once the user list or the audit log is in a conversation, later deletes wait', async () => {
   for (const tool of ['list_users', 'list_audit_log']) {
     const h = chatHarness({ FLAGS: { getBooleanValue: async () => true } });
-    h.script({ tool, input: {} }, { tool: 'create_alert', input: { eventId: 'alpha', side: 'ask', direction: 'below', price: 80 } }, { text: 'Waiting.' });
+    h.script({ tool, input: {} }, { tool: 'stop_tracking', input: { eventId: 'alpha' } }, { text: 'Waiting.' });
     const send = await h.fetcher('http://localhost/api/chat/messages', { method: 'POST', headers: { 'x-crowdvolt-dev-auth': '1', origin: 'http://localhost', 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: CHAT, text: 'Show me.', mode: 'dangerously' }) });
     assert.equal(send.status, 200);
     await send.text();
     assert.equal((h.sqlite.prepare('SELECT tainted FROM chat_conversations WHERE id = ?').get(CHAT) as { tainted: number }).tainted, 1, tool);
-    assert.equal(h.count('event_alerts'), 0, tool);
+    assert.deepEqual(h.sqlite.prepare('SELECT tool, state FROM chat_actions').all().map((row) => ({ ...row })), [{ tool: 'stop_tracking', state: 'pending' }], tool);
   }
 });

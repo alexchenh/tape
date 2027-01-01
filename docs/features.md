@@ -15,7 +15,7 @@
 Chat is optional and sits behind a feature flag. It uses the same tools as MCP through the Worker's own router, so permissions, limits and the audit log apply to it.
 
 - There are three permission modes. **Auto** is the default: it runs changes that are easy to undo and asks before the rest. **Ask** asks before every change. **Full access** does not ask.
-- Once a conversation has read outside content (web research, a picture or an MCP server), every change waits for a click.
+- Once a conversation has read outside content (web research, a picture or an MCP server), deletes, admin actions and saved memories wait for a click, even in Full access.
 - It draws price charts straight from D1, so the model never types a price.
 - It can research the web with Exa, including pages as they were on a past date.
 - Each person has their own memory, instructions, skills and remote MCP servers.

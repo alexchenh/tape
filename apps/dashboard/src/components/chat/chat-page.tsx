@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { SquarePen } from 'lucide-react';
 import { ChatBodyLoading, ChatFrame, CustomizeLoading } from '@/components/chat/chat-frame';
 import { ChatHistory } from '@/components/chat/chat-history';
@@ -12,21 +12,23 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '
 import { getJson } from '@/lib/api';
 import { CHAT_COLUMN, chatError, conversationQueryKey, sendJson, type ChatOptions, type ConversationDetail } from '@/lib/chat';
 import { readDraft } from '@/lib/chat-drafts';
-import { lastChat, noteChat } from '@/lib/chat-resume';
+import { lastChat, noteChat, RESUME_MS } from '@/lib/chat-resume';
 import { useExternalEffect } from '@/lib/effects';
 import { navigate } from '@/lib/router';
 import { rearmFullAccessWarning } from '@/components/chat/full-access-banner';
 
 /** Null when there is no such conversation, which is its own screen and not a failed request. */
-async function openConversation(id: string): Promise<ConversationDetail | null> {
-  const response = await fetch('/api/chat/conversations/' + encodeURIComponent(id));
+async function openConversation(id: string, client: QueryClient, signal: AbortSignal): Promise<ConversationDetail | null> {
+  const response = await fetch('/api/chat/conversations/' + encodeURIComponent(id), { signal });
   if (response.status === 404) {
     // One we went back to unasked, since deleted somewhere else: open a new chat instead of reporting it missing.
     if (lastChat() === id && !readDraft('pending', id) && !readDraft('draft', id)) { noteChat(null); navigate('/chat', true); }
     return null;
   }
   if (!response.ok) throw new Error(chatError(undefined, response.status));
-  return response.json() as Promise<ConversationDetail>;
+  const detail = await response.json() as ConversationDetail;
+  client.setQueryData(conversationQueryKey(id), detail);
+  return detail;
 }
 
 const newDraft = () => ({ id: crypto.randomUUID() as string, used: false });
@@ -41,11 +43,12 @@ export function ChatPage({ conversationId }: { conversationId: string | undefine
   if (conversationId && conversationId !== draft.id && draft.used) setDraft(newDraft());
   const id = conversationId ?? draft.id;
   const isDraft = id === draft.id;
-  const options = useQuery({ queryKey: ['chat', 'options'], queryFn: () => getJson<ChatOptions>('/api/chat/options') });
+  const options = useQuery({ queryKey: ['chat', 'options'], queryFn: () => getJson<ChatOptions>('/api/chat/options'), gcTime: RESUME_MS });
   const saved = useQuery({
-    queryKey: [...conversationQueryKey(id), 'open'], queryFn: () => openConversation(id), enabled: !isDraft,
-    // Read afresh each time it is opened: the view below starts from this and then keeps its own messages.
-    gcTime: 0, staleTime: Infinity
+    queryKey: [...conversationQueryKey(id), 'open'], queryFn: ({ signal }) => openConversation(id, client, signal), enabled: !isDraft,
+    // One seen lately shows at once from the copy the view below keeps up to date, and is still read afresh each time it is opened.
+    // Not while a message may still be on its way: only the server knows whether it arrived, or belongs back in the box.
+    initialData: () => readDraft('pending', id) ? undefined : client.getQueryData<ConversationDetail>(conversationQueryKey(id)), initialDataUpdatedAt: 0, gcTime: 0
   });
   const startNew = () => { setDraft(newDraft()); navigate('/chat'); };
   // The conversation on screen, or null for a new chat. Undefined until the server has said there is one.
@@ -69,7 +72,8 @@ export function ChatPage({ conversationId }: { conversationId: string | undefine
     void sendJson('PUT', '/api/chat/settings', { instructions: loaded.settings.instructions, ...next })
       .then(() => client.invalidateQueries({ queryKey: ['chat', 'options'] })).catch(() => {});
   }
-  const failed = options.error ?? (isDraft ? null : saved.error);
+  // What is already on screen outlives a failed read of it.
+  const failed = (loaded ? null : options.error) ?? (isDraft || saved.data ? null : saved.error);
   // Nothing on the server but words kept here: the page closed before its first message arrived. It opens as a new chat holding them.
   const unsent = !isDraft && saved.data === null && !!(readDraft('pending', id) || readDraft('draft', id));
   const fresh = isDraft || unsent;

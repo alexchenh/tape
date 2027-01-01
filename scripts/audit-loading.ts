@@ -13,7 +13,7 @@
 // Exits 1 with a list of what is wrong.
 import { mkdirSync } from 'node:fs';
 import { type Page, type Route } from 'playwright-core';
-import { EXTRA_PATHS, SETTINGS_SECTIONS } from '../apps/dashboard/src/lib/router.ts';
+import { EXTRA_ADMIN, EXTRA_PATHS, SETTINGS_SECTIONS } from '../apps/dashboard/src/lib/router.ts';
 import { DESKTOP, openBrowser, PHONE } from './audit-walk.ts';
 
 const base = process.argv[2] || 'http://localhost:8787';
@@ -22,7 +22,7 @@ const shots = process.argv[3];
 const SETTLE_MS = 700;
 const CLOSE = 8;
 /** Pages a member is told do not exist. */
-const ADMIN_ONLY = ['users', 'audit-log', 'data'];
+const ADMIN_ONLY: string[] = ['users', 'health', 'audit-log', 'data', ...EXTRA_ADMIN];
 
 type Box = { x: number; y: number; w: number; h: number; field?: boolean };
 type View = { title: Box | null; frames: Box[]; skeletons: Box[]; height: number; empty: boolean };

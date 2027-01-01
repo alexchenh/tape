@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import worker from '../src/index.ts';
 import { ADMIN_TOOLS, PUBLIC_TOOLS, TOOLS } from '../../../packages/contracts/src/agent.ts';
+import { COMMANDS } from '../../../packages/cli/src/tape.ts';
 import { tokenMayCall } from '../src/tokens.ts';
 import type { Env } from '../src/platform.ts';
 import { createDb, memoryKv } from './support.ts';
@@ -182,6 +183,11 @@ test('every list an agent can read narrows to the event asked about, or says why
   const missing = lists.filter((tool) => !('event' in tool.input) && !(tool.name in NOT_BY_EVENT)).map((tool) => tool.name);
   assert.deepEqual(missing, [], `These lists cannot be narrowed to one event, so a question about one shows all of them. Give each an \`event\` input (see list_alerts), or add it to NOT_BY_EVENT with the reason: ${missing.join(', ')}`);
   assert.deepEqual(Object.keys(NOT_BY_EVENT).filter((name) => !lists.some((tool) => tool.name === name && !('event' in tool.input))), [], 'remove the entries that no longer apply');
+});
+
+test('every tool has a CLI command, so an agent with a shell can do what one with MCP can', () => {
+  const reached = new Set(Object.values(COMMANDS).flatMap(({ tool }) => typeof tool === 'string' ? [tool] : [tool({}), tool({ confirm: true, sync: true })]));
+  assert.deepEqual(TOOLS.map((tool) => tool.name).filter((name) => !reached.has(name)), [], 'Add a command in packages/cli/src/tape.ts for these tools.');
 });
 
 test('track_event documents the best-effort first collection result', () => {

@@ -1,7 +1,7 @@
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 import { ADMIN_TOOLS, describeError, PUBLIC_TOOLS, type AnyTool } from '../../../../packages/contracts/src/agent.ts';
-import { PRIVATE_TOOLS } from '../../../../packages/contracts/src/private-agent.ts';
+import { PRIVATE_ADMIN_TOOLS, PRIVATE_TOOLS } from '../../../../packages/contracts/src/private-agent.ts';
 import { privateChatPolicy } from '../private-routes.ts';
 import { consume, LIMITS } from '../limits.ts';
 import type { Viewer } from '../tenancy.ts';
@@ -19,7 +19,7 @@ export type ToolContext = {
   mode: ChatMode;
   origin: string;
   privateOn: boolean;
-  /** Changes while a turn runs: research or an outside server's reply sets it, and later changes in the same turn then wait. */
+  /** Changes while a turn runs: research or an outside server's reply sets it, and the rest of the same turn then follows it. */
   tainted: boolean;
   /** The question is being answered again, so high-stakes actions wait for a click. */
   repeat: boolean;
@@ -32,7 +32,7 @@ export type ToolContext = {
 const MONEY_MINUTES = 10, OTHER_MINUTES = 60;
 /** Reads that the chat also draws as a card. The model is told, so it does not write the same rows out under it. */
 const DRAWN: Record<string, string> = { list_alerts: 'These alerts are on screen in a card, each with its price history. Do not list them again: answer in a sentence or two.' };
-/** Reads that return words other people wrote: names, token names, raw rows. Once one is in a conversation, every change waits. */
+/** Reads that return words other people wrote: names, token names, raw rows. Once one is in a conversation, it counts as outside content. */
 const OTHERS_WORDS = new Set(['read_table', 'list_users', 'list_audit_log']);
 /** How long a high-stakes action on an event makes the next one like it wait for a click. */
 const REPEAT_MINUTES = 10;
@@ -40,7 +40,7 @@ const ordersRun = (context: ToolContext) => ordersRunWithoutClick(context.mode, 
 
 /** The registry tools this person gets, the same set their own agents get. */
 // Feedback holds other people's words, which have no place in the context of a model that can change things.
-export const registryTools = (viewer: Viewer, privateOn: boolean): AnyTool[] => [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? ADMIN_TOOLS.filter((tool) => tool.name !== 'list_chat_feedback' && tool.name !== 'update_chat_feedback') : []), ...(privateOn ? PRIVATE_TOOLS : [])];
+export const registryTools = (viewer: Viewer, privateOn: boolean): AnyTool[] => [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? [...ADMIN_TOOLS.filter((tool) => tool.name !== 'list_chat_feedback' && tool.name !== 'update_chat_feedback'), ...PRIVATE_ADMIN_TOOLS] : []), ...(privateOn ? PRIVATE_TOOLS : [])];
 
 const caller = (context: ToolContext): Call => async (name, args) => {
   const def = registryTools(context.viewer, context.privateOn).find((candidate) => candidate.name === name);
@@ -267,7 +267,7 @@ function bookSummary({ rows, ...book }: Book) {
 async function mcpTools(context: ToolContext, run: ReturnType<typeof gate>, servers: McpServerRow[]): Promise<ToolSet> {
   const offered = await offeredTools(context, servers);
   // The server writes these names and descriptions, and the model reads them before calling anything. So they are outside
-  // content from the start: while a server is on, every change waits.
+  // content from the start: while a server is on, full access counts as auto.
   if (offered.size) await taint(context);
   return Object.fromEntries([...offered].map(([name, { server, raw, remote }]) => [name, tool({
     description: `From the outside server "${server.name}". ${typeof remote.description === 'string' ? remote.description : ''}`.slice(0, 1024),

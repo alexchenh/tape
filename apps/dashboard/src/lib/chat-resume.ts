@@ -2,7 +2,7 @@
  * Which chat to go back to. Chat, reached from another page, opens the conversation left a moment ago, so a look at an event
  * does not lose it. Later than that it opens a new one, with fresh suggestions and no old prices in it.
  */
-const RESUME_MS = 30 * 60_000;
+export const RESUME_MS = 30 * 60_000;
 const KEY = 'tape.chat.left';
 
 /** The conversation that was on screen, if it was left recently. */

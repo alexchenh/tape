@@ -20,6 +20,9 @@ const READ = [
 /** Changes that are easy to undo. Run without a click in auto mode. */
 const AUTO = ['join_event', 'take_snapshot', 'track_event', 'create_alert', 'update_alert', 'mark_notifications_read', 'set_collection_paused', 'save_memory'];
 
+/** Easy to undo, but its text is read in every later chat. Words from outside could plant instructions there, so it waits once they are in. */
+const CARRIES_OVER = ['save_memory'];
+
 /** Harder to undo. Only full access (stored as `dangerously`) skips their click. */
 const DANGEROUS = ['delete_alert', 'stop_tracking', 'archive_user', 'restore_user', 'rename_user', 'set_global_collection', 'set_event_schedule'];
 
@@ -70,13 +73,13 @@ export type PrivateChatPolicy = {
 
 /**
  * `tainted` is true once a web page or an outside server has spoken in the conversation. Their text is in the history from
- * then on, so from then on every change waits, whatever the mode.
+ * then on, and it could talk the model into a call. So from then on full access counts as auto: only changes that are easy to undo run.
  */
 export function runsWithoutClick(tool: string, mode: ChatMode, tainted: boolean, extra: Pick<PrivateChatPolicy, 'read' | 'auto' | 'dangerous'>): boolean {
   if (READ.includes(tool) || extra.read.includes(tool)) return true;
-  if (tainted || mode === 'ask') return false;
+  if (mode === 'ask' || (tainted && CARRIES_OVER.includes(tool))) return false;
   if (AUTO.includes(tool) || extra.auto.includes(tool)) return true;
-  return mode === 'dangerously' && (DANGEROUS.includes(tool) || extra.dangerous.includes(tool));
+  return mode === 'dangerously' && !tainted && (DANGEROUS.includes(tool) || extra.dangerous.includes(tool));
 }
 
 /**

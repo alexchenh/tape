@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
 import { ADMIN_TOOLS, describeError, PUBLIC_TOOLS, type ToolRequest } from '../../../packages/contracts/src/agent.ts';
 import { errorResponse, parseBody } from './http.ts';
-import { PRIVATE_INSTRUCTIONS, PRIVATE_TOOLS } from '../../../packages/contracts/src/private-agent.ts';
+import { PRIVATE_ADMIN_TOOLS, PRIVATE_INSTRUCTIONS, PRIVATE_TOOLS } from '../../../packages/contracts/src/private-agent.ts';
 import { privateToolsEnabled } from './private-routes.ts';
 import { SERVER_ICONS } from './mcp-icon.ts';
 import type { Env } from './platform.ts';
@@ -17,7 +17,7 @@ import type { Viewer } from './tenancy.ts';
  * and rate rule applies unchanged. The tools come from the shared registry in packages/contracts, the same one the CLI uses.
  */
 
-const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. To browse every event Tape has, call list_events with scope "all"; to follow one of them, call join_event with its id. To add an event Tape does not have yet, find it by name, artist or venue with search_events, then call track_event with its url. Read prices with get_order_book (latest order book) and get_history (past snapshots), and call create_alert to get an email and a notification when the best ask or bid reaches a price. Tape also manages the events you track and your notifications. It cannot write price data.';
+const INSTRUCTIONS = 'Tape tracks CrowdVolt ticket prices. To browse every event Tape has, call list_events with scope "all"; to follow one of them, call join_event with its id. To add an event Tape does not have yet, find it by name, artist or venue with search_events, then call track_event with its url. Read prices with get_order_book (latest order book) and get_history (past snapshots), and call create_alert to get an email and a notification when the best ask or bid reaches a price. Tape also manages the events you track and your notifications. It cannot write price data. Tools are added often, so list them again when one seems to be missing rather than relying on a saved list.';
 
 const MAX_BODY = 300 * 1024;
 
@@ -33,7 +33,7 @@ function toolResult(status: number, body: unknown) {
 
 function buildServer(origin: string, viewer: Viewer, agentId: string, dispatch: Dispatch, withPrivate: boolean) {
   const server = new McpServer({ name: 'tape', title: 'Tape', version: '0.2.0', websiteUrl: origin, icons: SERVER_ICONS }, { instructions: withPrivate ? INSTRUCTIONS + PRIVATE_INSTRUCTIONS : INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
-  const tools = [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? ADMIN_TOOLS : []), ...(withPrivate ? PRIVATE_TOOLS : [])];
+  const tools = [...PUBLIC_TOOLS, ...(viewer.role === 'admin' ? [...ADMIN_TOOLS, ...PRIVATE_ADMIN_TOOLS] : []), ...(withPrivate ? PRIVATE_TOOLS : [])];
   for (const tool of tools) {
     server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: tool.input, annotations: tool.annotations }, async (args: Record<string, unknown>) => {
       const api: ToolRequest = tool.request(args);

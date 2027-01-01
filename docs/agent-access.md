@@ -5,7 +5,7 @@ Let an AI agent use Tape without a browser: through a remote MCP server or the `
 ## Set up
 
 1. Sign in, open **Account** in the sidebar and scroll to **Agent access**, then open **Send to agent**.
-2. Select **ChatGPT** or **Grok** to open a prefilled prompt. Select **Claude** to copy the server URL and open Claude’s Add custom connector dialog with the name and URL filled in. Select **Devin** to copy the prompt and open Devin in a new tab. Choose **Copy prompt** to copy it without opening another app.
+2. Select **ChatGPT** or **Grok** to open a prefilled prompt. Select **Claude** to copy the server URL and open Claude’s Add custom connector dialog with the name and URL filled in. Select **Gemini** to copy the server URL and open Gemini’s Connected Apps, where you add it as a custom app (Google offers this to adults in the US on a personal account). Choose **Copy prompt** to copy it without opening another app.
 3. If a prompt is too long for a target URL, select that target to copy the prompt, then paste it into the app.
 4. A prompt with a newly created token only offers **Copy prompt**. Tape never puts a token in a URL.
 5. For MCP, your client opens a browser where you sign in to Tape and approve it. No token is involved (see [Connecting by sign-in](#connecting-by-sign-in)).
@@ -43,6 +43,8 @@ The OAuth state (registered apps, grants and tokens) lives in the Workers KV nam
 Endpoint: `POST /mcp` (streamable HTTP, stateless, JSON responses), built on the official `@modelcontextprotocol/sdk`. It accepts an OAuth access token or an API token as `Authorization: Bearer <token>`. The tools come from the registry in `packages/contracts/src/agent.ts` (zod schemas), which the CLI also uses.
 
 With sign-in (no token):
+
+An app that writes its own client may save the tools it saw when it connected, and then report that Tape cannot do something it can. Tools are added often: ask the app to list Tape's tools again (`tools/list`).
 
 ~~~sh
 claude mcp add --transport http tape https://<your-tape-host>/mcp   # then /mcp in Claude Code, Authenticate
@@ -95,7 +97,7 @@ An admin's connections also get these. The role is read on every request. For an
 | `read_table` | One page of a table's rows, with search and sort. Credentials read as `[hidden]` | `GET /api/admin/data/:table` |
 | `list_chat_feedback` | Ratings and notes on the in-app chat's answers, with the question and answer, and what was done about each | `GET /api/admin/chat-feedback` |
 | `update_chat_feedback` | Mark a rating done or open again, and note what was done | `PATCH /api/admin/chat-feedback/{id}` |
-| `get_coverage` | When each event was last collected, and recent gaps | `GET /api/coverage` |
+| `get_coverage` | Whether collection is working, when each event was last collected, and recent gaps | `GET /api/coverage` |
 | `set_global_collection` | Pause or resume collection for everyone | `POST /api/collector-state` |
 | `set_event_schedule` | Pause one event, or collect it faster | `POST /api/events/:id/schedule` |
 
@@ -136,7 +138,7 @@ Or set `TAPE_URL` and `TAPE_TOKEN`. Every command takes `--json`. Exit codes: 0 
 
 ## Keeping up with the dashboard
 
-`apps/worker/test/agent-parity.test.ts` is part of `pnpm check`. It reads the signed-in routes from `route()` in `src/index.ts` and asks the router which methods the per-event routes answer. Each route must be covered by a tool, listed as agent support (`GET /api/me`, used by `tape login`), or listed as `HUMAN_ONLY` with a reason. It also checks that the token allowlist opens every tool's route and refuses every human-only one. Adding a route, or a method on a per-event route, without deciding fails the build and names the route. It does not see a method added to a literal route that is not one of the per-event routes unless the path and method sit in one `url.pathname === '…' && request.method === '…'` line, which is how those routes are written today.
+`apps/worker/test/agent-parity.test.ts` is part of `pnpm check`. It reads the signed-in routes from `route()` in `src/index.ts` and asks the router which methods the per-event routes answer. Each route must be covered by a tool, listed as agent support (`GET /api/me`, used by `tape login`), or listed as `HUMAN_ONLY` with a reason. It also checks that the token allowlist opens every tool's route and refuses every human-only one. It also fails when a tool has no CLI command. Adding a route, or a method on a per-event route, without deciding fails the build and names the route. It does not see a method added to a literal route that is not one of the per-event routes unless the path and method sit in one `url.pathname === '…' && request.method === '…'` line, which is how those routes are written today.
 
 ## Price data is read-only
 

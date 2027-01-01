@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PRIVATE_ERROR_MESSAGES, PRIVATE_TOOLS } from './private-agent.ts';
+import { PRIVATE_ADMIN_TOOLS, PRIVATE_ERROR_MESSAGES, PRIVATE_TOOLS } from './private-agent.ts';
 
 /**
  * The agent surface: one registry of tools, each mapped to one Worker API request. The MCP server (`/mcp`) and the
@@ -272,7 +272,7 @@ export const ADMIN_TOOLS: AnyTool[] = [
   tool({
     name: 'get_coverage',
     title: 'Check collection coverage',
-    description: 'Admin only. For every event, when it was last collected and how many partial snapshots it has, with the most recent collection gaps.',
+    description: 'Admin only. Whether price collection is working, with events behind schedule and recent failed tries. Also, for every event, when it was last collected and how many partial snapshots it has, with the most recent collection gaps.',
     input: {},
     annotations: { readOnlyHint: true },
     request: () => ({ method: 'GET', path: '/api/coverage' })
@@ -294,7 +294,7 @@ export const ADMIN_TOOLS: AnyTool[] = [
 ];
 
 /** Every tool a request can be built from, including any a build adds. */
-export const TOOLS: AnyTool[] = [...PUBLIC_TOOLS, ...ADMIN_TOOLS, ...PRIVATE_TOOLS];
+export const TOOLS: AnyTool[] = [...PUBLIC_TOOLS, ...ADMIN_TOOLS, ...PRIVATE_ADMIN_TOOLS, ...PRIVATE_TOOLS];
 
 /** One plain sentence per error code the agent surface can return, shared by the MCP server and the CLI. */
 export const ERROR_MESSAGES: Record<string, string> = {

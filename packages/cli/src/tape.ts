@@ -159,7 +159,7 @@ const FORMATTERS: Record<string, (data: any) => string> = {
   update_chat_feedback: (data) => data.doneAt ? 'Saved. Marked done.' : 'Saved. Still open.',
   list_tables: (data) => pad([['TABLE', 'ROWS'], ...data.tables.map((t: any) => [t.name, String(t.rows)])]),
   read_table: (data) => data.rows.length === 0 ? 'No rows.' : data.rows.map((row: any) => data.columns.map((column: any) => `${column.name}: ${String(row[column.name] ?? 'null').replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')).join('\n\n') + `\n\n${data.offset + 1}-${data.offset + data.rows.length} of ${data.total}`,
-  get_coverage: (data) => pad([['ID', 'EVENT', 'LAST COLLECTED', 'PARTIAL'], ...data.events.map((e: any) => [e.eventId, e.title, e.latestObservedAt ?? '—', e.partialSnapshots ?? 0])]),
+  get_coverage: (data) => `Collection: ${data.health.state}. ${data.health.recent.succeeded} of ${data.health.recent.tries} tries stored a snapshot in the last ${data.health.recent.hours} hours.\n\n` + pad([['ID', 'EVENT', 'LAST COLLECTED', 'PARTIAL'], ...data.events.map((e: any) => [e.eventId, e.title, e.latestObservedAt ?? '—', e.partialSnapshots ?? 0])]),
   set_global_collection: (data) => data.paused ? 'Collection paused for everyone.' : 'Collection resumed for everyone.',
   set_event_schedule: () => 'Schedule saved.',
   list_notifications: (data) => data.notifications.length === 0 ? 'No notifications. They appear when a price alert fires.' : `${data.unread} unread\n` + pad([['ID', 'WHEN', 'STATE', 'NOTIFICATION'], ...data.notifications.map((n: any) => [n.id, n.createdAt, n.readAt ? 'read' : 'unread', `${n.title}. ${n.body}`])]),
@@ -180,7 +180,7 @@ export type Command = {
   failed?(data: any): boolean;
 };
 
-const COMMANDS: Record<string, Command> = {
+export const COMMANDS: Record<string, Command> = {
   events: { tool: 'list_events', positional: 0, args: (_, flags) => flags.all ? { scope: 'all' } : {} },
   search: { tool: 'search_events', positional: 1, args: ([query], flags) => ({ query, ...(flags.live ? { live: true } : {}) }) },
   track: { tool: 'track_event', positional: 1, args: ([url]) => ({ url }) },

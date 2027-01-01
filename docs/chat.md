@@ -36,7 +36,7 @@ A proposal stores the exact tool and arguments. Confirming sends only the propos
 
 A card says what the click will do. Stopping an event shows how many of your alerts go with it.
 
-Once a conversation has read outside content (web research, a picture or an MCP server) or words other people wrote (the user list, the audit log or raw table rows), every change in it waits, whatever the mode. A switched-on MCP server counts from the first message, because the server writes the tool descriptions the model reads. Event names and ticket types come from the marketplace and do not count.
+Once a conversation has read outside content (web research, a picture or an MCP server) or words other people wrote (the user list, the audit log or raw table rows), Full access runs only what Auto runs, because that text could talk the model into a call. Deletes and admin actions wait for a click, and so does saving a memory, which later chats would read. A switched-on MCP server counts from the first message, because the server writes the tool descriptions the model reads. Event names and ticket types come from the marketplace and do not count.
 
 Each person gets 100 messages and 50 web searches a day, and can list a server’s tools 30 times an hour. A server’s reply reaches the chat as content only. Two tools whose names come out the same in the chat are both left out.
 

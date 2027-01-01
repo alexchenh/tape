@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { STALL_MS, unanswered, runningTool } from '../src/lib/chat-recovery.ts';
+import { serverAhead, STALL_MS, unanswered, runningTool } from '../src/lib/chat-recovery.ts';
 
 const asked = Date.parse('2026-12-01T12:00:00Z');
 const at = (ms: number) => new Date(asked + ms).toISOString();
@@ -29,4 +29,13 @@ test('a tool is running from the moment its input is complete until its result a
   assert.equal(runningTool(answer({ type: 'tool-list_events', state: 'output-available' }, { type: 'text', state: 'streaming' })), false);
   assert.equal(runningTool({ role: 'user', parts: [] }), false);
   assert.equal(runningTool(undefined), false);
+});
+
+test('an answer the page is missing is taken from the server, and one it is ahead with is not lost', () => {
+  const user = { role: 'user' }, answer = { role: 'assistant' };
+  assert.equal(serverAhead([user, answer], [user], false), true);
+  assert.equal(serverAhead([user, answer], [user, answer], true), true, 'the stream broke partway');
+  assert.equal(serverAhead([user, answer], [user, answer], false), false);
+  assert.equal(serverAhead([user, answer], [user, answer, user], false), false, 'the new question is not saved yet');
+  assert.equal(serverAhead([user], [user], false), false);
 });
